@@ -50,7 +50,7 @@ for (const width of [390, 1280]) test(`payee uploads survive reload and reset at
   if (width === 390) {
     await entry.getByRole('button', { name: '字段模式：完整', exact: true }).click();
   }
-  await entry.getByRole('textbox', { name: '商家 / 平台', exact: true }).fill('我的图标商店');
+  await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).fill('我的图标商店');
   await expect(entry.getByRole('button', { name: '我的图标商店', exact: true }).locator('img')).toHaveAttribute('src', source);
   await entry.getByRole('button', { name: '取消', exact: true }).click();
   await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();

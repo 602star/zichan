@@ -30,8 +30,8 @@ export async function addAndExtract(page, form, image) {
   const item = form.locator('.zc-attachment-item').last();
   await expect(item.getByText(image.name, { exact: true })).toBeVisible();
   await item.getByRole('button', { name: '提取信息', exact: true }).click();
-  const panel = page.locator('.zc-attachment-processing');
-  await expect(panel.locator('.zc-attachment-file-tools > summary')).toHaveText('图片信息与重新提取', { timeout: 120_000 });
+  const panel = page.getByRole('dialog', { name: '提取附件信息', exact: true });
+  await expect(panel.getByRole('button', { name: '重新识别', exact: true })).toBeVisible({ timeout: 120_000 });
   await expect(panel.getByRole('alert')).toHaveCount(0);
   return panel;
 }

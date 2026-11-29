@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
+import { openLedgerSection } from '../ledger-navigation.mjs';
 
 test.use({ viewport: { width: 1280, height: 1000 }, timezoneId: 'Asia/Shanghai' });
 test.setTimeout(90_000);
@@ -13,6 +14,12 @@ async function home(page) {
 }
 async function editor(page) { return page.getByRole('dialog', { name: '新增日历事项', exact: true }); }
 async function save(page, form) { await form.getByRole('button', { name: '保存事项', exact: true }).click(); await expect(form).toBeHidden(); }
+async function calendarSettings(page) {
+  await openLedgerSection(page, 'settings', 'ledger');
+  const settings = page.getByRole('region', { name: '日历显示与导入导出', exact: true });
+  await expect(settings).toBeVisible();
+  return settings;
+}
 
 test('home calendar persists lunar birthdays, recurrence exceptions, completion and display preferences', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-16T12:00:00+08:00'));
@@ -47,16 +54,16 @@ test('home calendar persists lunar birthdays, recurrence exceptions, completion 
   await save(page, form);
   await expect(calendar.locator('.zc-home-calendar-selected')).toContainText('这次生日改为家人聚餐');
   await expect(calendar.locator('.zc-home-calendar-selected')).not.toContainText('家人的农历生日');
-  await calendar.getByText('日历显示与导入导出', { exact: true }).click();
-  await calendar.getByRole('checkbox', { name: '农历', exact: true }).uncheck();
-  await expect(calendar.getByRole('checkbox', { name: '农历', exact: true })).not.toBeChecked();
-  await calendar.getByRole('checkbox', { name: '节日与节气', exact: true }).uncheck();
+  let settings = await calendarSettings(page);
+  await settings.getByRole('checkbox', { name: '农历', exact: true }).uncheck();
+  await expect(settings.getByRole('checkbox', { name: '农历', exact: true })).not.toBeChecked();
+  await settings.getByRole('checkbox', { name: '节日与节气', exact: true }).uncheck();
+  await expect(settings.getByRole('status').filter({ hasText: '日历显示设置已保存到本机' })).toBeVisible();
+  calendar = await home(page);
   await expect(calendar.locator('.zc-home-calendar-subdate')).toHaveCount(0);
-  await expect(calendar.getByRole('status').filter({ hasText: '日历显示设置已保存到本机' })).toBeVisible();
-  await page.reload(); calendar = await home(page);
-  await calendar.getByText('日历显示与导入导出', { exact: true }).click();
-  await expect(calendar.getByRole('checkbox', { name: '农历', exact: true })).not.toBeChecked();
-  await expect(calendar.getByRole('checkbox', { name: '节日与节气', exact: true })).not.toBeChecked();
+  await page.reload(); settings = await calendarSettings(page);
+  await expect(settings.getByRole('checkbox', { name: '农历', exact: true })).not.toBeChecked();
+  await expect(settings.getByRole('checkbox', { name: '节日与节气', exact: true })).not.toBeChecked();
   expect(errors).toEqual([]);
 });
 
@@ -80,16 +87,16 @@ test('home calendar works offline, renders all views and imports daily events wi
     if (view !== '月') { await calendar.evaluate(node => window.scrollTo({ top: window.scrollY + node.getBoundingClientRect().top - 120 })); await page.screenshot({ path: test.info().outputPath(`calendar-view-${view}.png`) }); }
   }
   await context.setOffline(false);
-  await calendar.getByText('日历显示与导入导出', { exact: true }).click();
   await calendar.locator('.zc-home-calendar-selected').scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('calendar-selected-day.png') });
+  const settings = await calendarSettings(page);
   const buffer = Buffer.from('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:calendar-e2e-import\r\nSUMMARY:导入的安排\r\nDTSTART;VALUE=DATE:20261116\r\nDTEND;VALUE=DATE:20261117\r\nEND:VEVENT\r\nEND:VCALENDAR');
   for (let i = 0; i < 2; i++) {
-    await calendar.getByLabel('导入日历文件').setInputFiles({ name: 'calendar.ics', mimeType: 'text/calendar', buffer });
-    await expect(calendar.getByRole('status').filter({ hasText: '已导入 1 条' })).toBeVisible();
+    await settings.getByLabel('导入日历文件').setInputFiles({ name: 'calendar.ics', mimeType: 'text/calendar', buffer });
+    await expect(settings.getByRole('status').filter({ hasText: '已导入 1 条' })).toBeVisible();
   }
+  await home(page);
   await expect(calendar.locator('.zc-home-calendar-selected .zc-home-calendar-item').filter({ hasText: '导入的安排' })).toHaveCount(1);
-  await calendar.getByText('日历显示与导入导出', { exact: true }).click();
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     await calendar.evaluate(node => window.scrollTo({ top: window.scrollY + node.getBoundingClientRect().top - 120 }));
@@ -108,12 +115,13 @@ test('home calendar works offline, renders all views and imports daily events wi
 test('Sunday-first weeks include selected Sundays and agenda filters reset pagination', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-16T12:00:00+08:00'));
   await openLedger(page); const calendar = await home(page);
-  await calendar.getByText('日历显示与导入导出', { exact: true }).click();
+  const settings = await calendarSettings(page);
   const file = Buffer.from('BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:agenda-regression\nSUMMARY:每日安排\nDTSTART;VALUE=DATE:20261116\nDTEND;VALUE=DATE:20261117\nRRULE:FREQ=DAILY;COUNT=40\nEND:VEVENT\nEND:VCALENDAR');
-  await calendar.getByLabel('导入日历文件').setInputFiles({ name: 'agenda.ics', mimeType: 'text/calendar', buffer: file });
-  await expect(calendar.getByRole('status').filter({ hasText: '已导入 1 条' })).toBeVisible();
-  await calendar.getByRole('combobox', { name: '每周开始', exact: true }).selectOption('0');
-  await expect(calendar.getByRole('status').filter({ hasText: '日历显示设置已保存到本机' })).toBeVisible();
+  await settings.getByLabel('导入日历文件').setInputFiles({ name: 'agenda.ics', mimeType: 'text/calendar', buffer: file });
+  await expect(settings.getByRole('status').filter({ hasText: '已导入 1 条' })).toBeVisible();
+  await settings.getByRole('combobox', { name: '每周开始', exact: true }).selectOption('0');
+  await expect(settings.getByRole('status').filter({ hasText: '日历显示设置已保存到本机' })).toBeVisible();
+  await home(page);
   await calendar.getByRole('button', { name: '日历定位日期', exact: true }).click();
   const picker = page.getByRole('dialog', { name: '日历定位日期', exact: true });
   await expect(picker.locator('.weekday').first()).toHaveText('日');
@@ -150,11 +158,12 @@ test('home starts compact, expands in place and preserves the selected date and 
   expect(compact.height).toBeLessThan(560);
   const positions = await calendar.evaluate(node => ({ board: node.querySelector('.zc-home-calendar-board').getBoundingClientRect().right, selected: node.querySelector('.zc-home-calendar-selected').getBoundingClientRect().left }));
   expect(positions.selected).toBeGreaterThan(positions.board);
-  await calendar.getByText('日历显示与导入导出', { exact: true }).click();
+  const settings = await calendarSettings(page);
   const events = Array.from({ length: 6 }, (_, i) => `BEGIN:VEVENT\nUID:compact-${i}\nSUMMARY:紧凑布局测试安排${i + 1}${i === 0 ? '，包含较长的日常安排说明以检查换行和内容边界' : ''}\nDTSTART;VALUE=DATE:20261117\nDTEND;VALUE=DATE:20261118\nEND:VEVENT`).join('\n');
-  await calendar.getByLabel('导入日历文件').setInputFiles({ name: 'compact.ics', mimeType: 'text/calendar', buffer: Buffer.from(`BEGIN:VCALENDAR\n${events}\nEND:VCALENDAR`) });
-  await expect(calendar.getByRole('status').filter({ hasText: '已导入 6 条' })).toBeVisible();
-  await calendar.getByText('日历显示与导入导出', { exact: true }).click();
+  await settings.getByLabel('导入日历文件').setInputFiles({ name: 'compact.ics', mimeType: 'text/calendar', buffer: Buffer.from(`BEGIN:VCALENDAR\n${events}\nEND:VCALENDAR`) });
+  await expect(settings.getByRole('status').filter({ hasText: '已导入 6 条' })).toBeVisible();
+  await openLedgerSection(page, 'dashboard');
+  await expect(calendar).toHaveClass(/is-condensed/);
   await calendar.getByRole('button', { name: /^2026-11-17，/ }).click();
   await expect(calendar.locator('.zc-home-calendar-selected .zc-home-calendar-item')).toHaveCount(3);
   await calendar.getByRole('button', { name: '筛选事项', exact: true }).click();

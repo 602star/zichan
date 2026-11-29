@@ -33,11 +33,10 @@ test('LAN HTTP uses current attachment for OCR and local masking without persist
   await expect(panel.getByLabel('实付金额候选',{exact:true})).toHaveValue('49.9');
   await panel.getByRole('tab',{name:/^图片与隐私/}).click();
   const privacy=panel.getByRole('region',{name:'附件隐私核对',exact:true});
-  await expect(privacy).toContainText('已执行本地码图检测');
-  await privacy.getByRole('checkbox',{name:'已检查整张图片并确认隐私遮盖',exact:true}).check();
-  await expect(page.getByRole('dialog',{name:'附件处理',exact:true}).getByRole('button',{name:'确认并应用',exact:true})).toBeEnabled();
+  await expect(privacy).toContainText('已遮盖');
+  await expect(panel.getByRole('button',{name:'已核对打码并应用',exact:true})).toBeEnabled();
   await page.screenshot({path:test.info().outputPath('attachment-http-mobile.png')});
   expect(external).toEqual([]);expect(resources).toHaveLength(4);expect(new Set(resources).size).toBe(4);
-  await page.getByRole('dialog',{name:'附件处理',exact:true}).getByRole('button',{name:'确认并应用',exact:true}).click();
+  await panel.getByRole('button',{name:'已核对打码并应用',exact:true}).click();
   await expect(form.getByLabel(/^金额/)).toHaveValue('49.9');await form.getByRole('button',{name:'保存',exact:true}).click();await expect(form).toBeHidden();
 });

@@ -28,10 +28,10 @@ test('contextual platforms, aliases and personal history share a single optional
   await entry.getByLabel('描述', { exact: true }).fill('平台目录第一次使用');
   const originalCategory = await entry.getByLabel(/^分类/).textContent();
   const originalAccount = await entry.getByLabel('收付款账户').textContent();
-  await entry.getByRole('textbox', { name: '商家 / 平台', exact: true }).click();
+  await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).click();
   await expect(entry.getByRole('button', { name: '滴滴出行', exact: true })).toBeVisible();
   await expect(entry.getByRole('button', { name: '神州租车', exact: true })).toHaveCount(0);
-  await entry.getByRole('textbox', { name: '商家 / 平台', exact: true }).fill('JD');
+  await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).fill('JD');
   await entry.getByRole('button', { name: '京东', exact: true }).click();
   await expect(entry.getByLabel(/^分类/)).toHaveText(originalCategory);
   await expect(entry.getByLabel('收付款账户')).toHaveText(originalAccount);
@@ -41,7 +41,7 @@ test('contextual platforms, aliases and personal history share a single optional
   await expect(entry).toBeHidden();
   await page.getByRole('button', { name: '+ 记账', exact: true }).click();
   entry = page.getByRole('dialog', { name: '新增 · 日常收支' });
-  await entry.getByRole('textbox', { name: '商家 / 平台', exact: true }).click();
+  await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).click();
   await expect(entry.getByRole('button', { name: '京东', exact: true })).toBeVisible();
   await entry.getByRole('button', { name: '常用对象', exact: true }).click();
   await expect(entry.getByRole('button', { name: '京东', exact: true })).toBeVisible();
@@ -50,14 +50,14 @@ test('contextual platforms, aliases and personal history share a single optional
   await expect(entry.getByRole('button', { name: '大麦', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/payee-picker-desktop.png' });
   await entry.getByLabel(/^类型/).selectOption('income');
-  await expect(entry.getByRole('textbox', { name: '付款方', exact: true })).toBeVisible();
-  await entry.getByRole('textbox', { name: '付款方', exact: true }).fill('项目合作方');
+  await expect(entry.getByRole('combobox', { name: '付款方', exact: true })).toBeVisible();
+  await entry.getByRole('combobox', { name: '付款方', exact: true }).fill('项目合作方');
   await entry.getByLabel(/^金额/).fill('200');
   await entry.getByRole('button', { name: '保存', exact: true }).last().click();
   await expect(entry).toBeHidden();
   await page.getByText('平台目录第一次使用', { exact: true }).first().click();
   await page.getByRole('button', { name: '编辑流水', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('textbox', { name: '商家 / 平台', exact: true })).toHaveValue('京东');
+  await expect(page.getByRole('dialog').getByRole('combobox', { name: '商家 / 平台', exact: true })).toHaveValue('京东');
 });
 
 test('scene browsing stays usable on a phone and custom counterpart text saves directly', async ({ page }) => {
@@ -65,7 +65,7 @@ test('scene browsing stays usable on a phone and custom counterpart text saves d
   await register(page);
   const entry = page.getByRole('dialog');
   await entry.getByRole('button', { name: '字段模式：完整', exact: true }).click();
-  const input = entry.getByRole('textbox', { name: '商家 / 平台', exact: true });
+  const input = entry.getByRole('combobox', { name: '商家 / 平台', exact: true });
   await input.click();
   await entry.getByRole('button', { name: '按场景浏览', exact: true }).click();
   for (const name of ['外卖与餐饮', '商超与生鲜', '电商购物', '打车与用车', '旅行与住宿', '电影与演出', '会员与数字服务', '通信缴费', '快递物流']) {
@@ -80,5 +80,5 @@ test('scene browsing stays usable on a phone and custom counterpart text saves d
   await expect(entry).toBeHidden();
   await page.locator('.zc-transaction-row').filter({ hasText: '自定义交易对象' }).getByRole('button', { name: '打开 自定义交易对象 的流水操作', exact: true }).click();
   await page.getByRole('button', { name: '编辑流水', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('textbox', { name: '商家 / 平台', exact: true })).toHaveValue('楼下便利店');
+  await expect(page.getByRole('dialog').getByRole('combobox', { name: '商家 / 平台', exact: true })).toHaveValue('楼下便利店');
 });

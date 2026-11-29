@@ -48,6 +48,7 @@ test('daily cards keep complete totals, recent dates open, and expose bulk discl
   await expect(records.getByText('更早电影记录', { exact: true })).toBeVisible();
   await search.fill('');
   await expect(records.locator('.zc-transaction-day')).toHaveCount(4);
+  await records.getByRole('button', { name: /今天 · 2026-11-17/ }).click();
   await expect(records.getByText('今天的午餐', { exact: true })).toBeVisible();
   for (const width of [1024, 820, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });

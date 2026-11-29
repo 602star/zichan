@@ -398,7 +398,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
   useEffect(() => {
     if ((workspace === 'composer' || supportsContinue || amountFirst) && creating && !compactView && draftReady && !pendingDraft && !touched.current) {
       const active = document.activeElement;
-      if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement) return;
+      if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
       focusAttempts.current = 0;
       setPendingFocus('amount');
     }
@@ -721,11 +721,13 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
               <button type="button" className="zc-btn zc-btn--danger" onClick={() => setDeleteOpen(true)} disabled={busy || iconBusy}>{deleteLabel}</button>
             )}
             {!compactView && onSaveContinue && (
-              <label className="zc-entry-retain-inline" title="保留日期、账户、币种和分类；金额与描述每次重新填写。">
-                <input type="checkbox" checked={retainEntryFields} aria-describedby={`${formId}-continue-note`} onChange={(event) => onRetainEntryFieldsChange?.(event.target.checked)} />
-                <span>沿用常用字段</span>
+              <div className="zc-entry-retain-inline" title="保留日期、账户、币种和分类；金额与描述每次重新填写。">
+                <label>
+                  <input type="checkbox" checked={retainEntryFields} aria-describedby={`${formId}-continue-note`} onChange={(event) => onRetainEntryFieldsChange?.(event.target.checked)} />
+                  <span>沿用常用字段</span>
+                </label>
                 <span id={`${formId}-continue-note`} className="zc-sr-only">保留日期、账户、币种和分类；金额与描述每次重新填写。</span>
-              </label>
+              </div>
             )}
           </div>
           <div className="zc-modal-footer-actions">

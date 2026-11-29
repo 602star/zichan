@@ -84,7 +84,7 @@ test('custom category paths remain fully visible and refunds occupy the amount c
   await expect(original.locator('.zc-refund-net')).toHaveText('净支出 834.56 CNY');
   await original.locator('.zc-transaction-summary-title').click();
   await expect(page.locator('.zc-undo-toast')).toHaveCount(0, { timeout: 15_000 });
-  for (const paper of ['文献纸 · 墨朱', '青灰纸 · 墨朱', '紫灰纸 · 墨朱']) for (const mode of ['浅色', '深色']) {
+  for (const paper of ['文献纸 · 焦墨', '青檀纸 · 松烟', '紫云纸 · 茄绀']) for (const mode of ['浅色', '深色']) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await go(page, 'settings', 'appearance');
     await page.getByRole('tab', { name: '外观', exact: true }).click();

@@ -33,7 +33,7 @@ for (const [width, scheme] of [[1280, 'light'], [390, 'dark']]) {
     await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
     await entry.click();
     await form.locator('.zc-entry-draft-list > summary').click();
-  await form.getByRole('button', { name: '恢复这份草稿', exact: true }).first().click();
+  await form.getByRole('button', { name: '恢复', exact: true }).first().click();
     await expect(category).toContainText('公交');
     await form.getByLabel('交易时间', { exact: true }).fill('12:00');
     await expect(category).toContainText('公交');

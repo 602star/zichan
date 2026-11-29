@@ -131,8 +131,6 @@ export function AttachmentProcessing({ file, pdfPages, values, versions, manual,
   const { recognized: recognizedFields, unrecognized: unrecognizedFields, recognizedValue } = partitionCaptureFields(
     order,
     values,
-    selected,
-    edits,
     recognizedCurrencyId,
   );
   const choicesFor = (source: typeof captureFields[number][0]) => source === 'currency' ? assets : (order?.fields[source].candidates ?? []).map((row) => ({ value: row.value, label: row.value }));
@@ -285,7 +283,7 @@ export function AttachmentProcessing({ file, pdfPages, values, versions, manual,
               </div>
             )}
             {order?.documentKind === 'invoice' && (
-              <p className="zc-caption" role="note">发票仅提取票面信息，开票日期独立保存，请确认未与支付账单重复记账。</p>
+              <p className="zc-caption" role="note">发票仅提取票面信息，不证明已经付款；开票日期独立保存，请确认未与支付账单重复记账。</p>
             )}
             {busy && (
               <div className="zc-attachment-recognizing" role="status">
@@ -299,6 +297,7 @@ export function AttachmentProcessing({ file, pdfPages, values, versions, manual,
                 {progress?.storage === 'session' && <span className="zc-meta">使用本页临时资源，原图不上传。</span>}
               </div>
             )}
+            {!busy && progress?.storage === 'session' && <p className="zc-meta">使用本页临时资源，原图不上传。</p>}
             {!busy && recognizedFields.length === 0 && (
               <p className="zc-caption">未自动识别出明确字段。可展开下方手动补填，或仅在左侧处理图片隐私后应用。</p>
             )}

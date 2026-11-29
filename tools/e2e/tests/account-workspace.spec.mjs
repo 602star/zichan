@@ -140,7 +140,7 @@ test('account workspace applies separate defaults, preserves old records and wor
   await page.getByRole('button', { name: '账户管理与默认收支', exact: true }).click();
   await expect(page.getByRole('heading', { name: '默认收支账户', exact: true })).toBeVisible();
 
-  for (const paper of ['文献纸 · 墨朱', '青灰纸 · 墨朱', '紫灰纸 · 墨朱']) for (const mode of ['浅色', '深色']) {
+  for (const paper of ['文献纸 · 焦墨', '青檀纸 · 松烟', '紫云纸 · 茄绀']) for (const mode of ['浅色', '深色']) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await go(page, 'settings', 'appearance');
     await page.getByRole('tab', { name: '外观', exact: true }).click();

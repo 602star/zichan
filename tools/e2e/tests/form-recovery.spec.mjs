@@ -14,8 +14,8 @@ test('points at the field that blocks a save instead of only refusing', async ({
   await page.getByRole('button', { name: '保存', exact: true }).click();
 
   // The refusal now names the fields and offers a jump, instead of a bare "请检查标出的必填项".
-  const recovery = form.getByRole('alert');
-  await expect(recovery).toContainText('需要处理');
+  const recovery = form.locator('.zc-modal-error-summary');
+  await expect(recovery).toContainText('待修正');
   await expect(form.getByText('金额必须大于 0', { exact: true })).toBeVisible();
   await expect(amount).toBeFocused();
 

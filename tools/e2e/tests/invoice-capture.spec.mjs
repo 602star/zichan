@@ -43,14 +43,13 @@ test('mobile invoice total and identifiers are editable and opening date stays s
   await expect(panel.getByLabel('价税合计候选', { exact: true })).toHaveValue('113');
   await expect(panel.getByRole('note')).toContainText('不证明已经付款');
   await expect(panel.getByRole('checkbox', { name: '交易日期', exact: true })).toBeHidden();
-  await panel.locator('summary').filter({ hasText: /^发票信息/ }).click();
   await expect(panel.getByLabel('发票号码候选', { exact: true })).toHaveValue(INVOICE);
   await expect(panel.getByLabel('开票日期候选', { exact: true })).toHaveValue('2026-11-23');
   await panel.getByLabel('价税合计候选', { exact: true }).fill('113.01');
   await page.screenshot({ path: test.info().outputPath('invoice-mobile-review.png') });
   await panel.getByRole('tab', { name: '图片与隐私', exact: true }).click();
   await panel.getByLabel('附件保留与隐私', { exact: true }).selectOption('none');
-  await page.getByRole('dialog', { name: '附件处理', exact: true }).getByRole('button', { name: '确认并应用', exact: true }).click();
+  await panel.getByRole('button', { name: '填入信息并移除图片', exact: true }).click();
   await expect(form.getByLabel(/^金额/)).toHaveValue('113.01');
   await expect(form.getByLabel('日期', { exact: true })).toHaveText(initialDate);
   await form.getByRole('button', { name: '字段模式：完整', exact: true }).click();
@@ -74,8 +73,7 @@ test('PDF capture flattens all pages and redacted output contains neither PDF me
   const privacy = panel.getByRole('region', { name: '附件隐私核对', exact: true });
   await expect.poll(() => privacy.locator('canvas').evaluate((canvas) => [canvas.width, canvas.height])).toEqual([1080, 2800]);
   await expect.poll(() => privacy.locator('canvas').evaluate((canvas) => [680, 2080].map((y) => [...canvas.getContext('2d').getImageData(200, y, 1, 1).data]))).toEqual([[0, 0, 0, 255], [0, 0, 0, 255]]);
-  await privacy.getByRole('checkbox', { name: '已检查整张图片并确认隐私遮盖', exact: true }).check();
-  await panel.getByRole('button', { name: '确认并应用', exact: true }).click();
+  await panel.getByRole('button', { name: '已核对打码并应用', exact: true }).click();
   await expect(form.locator('.zc-attachment-item')).toHaveCount(1);
   await expect(form.getByText('订单凭证.png', { exact: true })).toBeVisible();
   const downloading = page.waitForEvent('download');
@@ -87,11 +85,10 @@ test('PDF capture flattens all pages and redacted output contains neither PDF me
   const original = form.locator('.zc-attachment-item').last();
   await original.getByRole('button', { name: '提取信息', exact: true }).click();
   await expect(panel).toBeVisible();
-  await panel.locator('.zc-attachment-file-tools > summary').click();
   const cancel = panel.getByRole('button', { name: '取消识别', exact: true });
   if (await cancel.isVisible()) await cancel.click();
   await panel.getByLabel('附件保留与隐私', { exact: true }).selectOption('original');
-  await panel.getByRole('button', { name: '确认并应用', exact: true }).click();
+  await panel.getByRole('button', { name: '保留原 PDF 并应用', exact: true }).click();
   await expect(original).toContainText('保留原始 PDF');
   const originalDownloading = page.waitForEvent('download');
   await original.getByRole('button', { name: '保存 keep-original.pdf', exact: true }).click();
@@ -123,7 +120,7 @@ test('PDF capture flattens all pages and redacted output contains neither PDF me
   });
   await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
   await form.locator('.zc-entry-draft-list > summary').click();
-  await form.getByRole('button', { name: '恢复这份草稿', exact: true }).first().click();
+  await form.getByRole('button', { name: '恢复', exact: true }).first().click();
   await form.getByRole('button', { name: '保存', exact: true }).click(); await expect(form).toBeHidden();
 });
 

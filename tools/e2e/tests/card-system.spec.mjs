@@ -47,7 +47,7 @@ for (const width of [1280, 390]) {
     await navigate(page, 'convert');
     await page.getByRole('button', { name: '+ 新增转换', exact: true }).click();
     const conversion = page.getByRole('dialog', { name: '新增资产转换' });
-    await conversion.getByRole('button', { name: /USDT · 泰达币/ }).click();
+    await conversion.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT · 泰达币（添加资产定义）' });
     await conversion.getByLabel('标题', { exact: true }).fill('换算步骤与记账明细核对');
     await conversion.getByLabel('来源数量', { exact: true }).fill('700');
     await conversion.getByLabel('目标数量', { exact: true }).fill('100');
@@ -66,7 +66,7 @@ for (const width of [1280, 390]) {
       for (const mode of ['light', 'dark']) {
         await navigate(page, 'settings');
         await page.getByRole(width === 390 ? 'button' : 'tab', { name: '外观', exact: true }).click();
-        const paper = page.getByRole('radio', { name: { terracotta: '文献纸 · 墨朱', sage: '青灰纸 · 墨朱', plum: '紫灰纸 · 墨朱' }[theme], exact: true });
+        const paper = page.getByRole('radio', { name: { terracotta: '文献纸 · 焦墨', sage: '青檀纸 · 松烟', plum: '紫云纸 · 茄绀' }[theme], exact: true });
         await paper.click();
         await expect(paper).toBeChecked();
         await page.getByRole('radio', { name: mode === 'dark' ? '深色' : '浅色', exact: true }).click();

@@ -349,11 +349,11 @@ test('long meter histories stay bounded and old unpriced readings remain editabl
 
 test('physical inventory and full-width detail fit paper themes on desktop and phones', async ({ page }) => {
   await setup(page); await locations(page); await addItem(page,'厨房里的多功能咖啡机与超长名称配件组合','家 / 厨房');
-  for(const paper of ['文献纸 · 墨朱','青灰纸 · 墨朱','紫灰纸 · 墨朱'])for(const mode of ['浅色','深色']){
+  for(const paper of ['文献纸 · 焦墨','青檀纸 · 松烟','紫云纸 · 茄绀'])for(const mode of ['浅色','深色']){
     await page.setViewportSize({width:1280,height:900}); await go(page,'settings','appearance'); await page.getByRole('tab',{name:'外观',exact:true}).click(); await page.getByRole('radio',{name:paper,exact:true}).click(); await page.getByRole('radio',{name:mode,exact:true}).click(); await go(page,'fixed');
     for(const width of [1280,1024,390,320]){
       await page.setViewportSize({width,height:900}); await expect(page.locator('[data-fixed-item]')).toHaveCount(1);
-      if(width===390&&paper==='文献纸 · 墨朱'&&mode==='浅色'){
+      if(width===390&&paper==='文献纸 · 焦墨'&&mode==='浅色'){
         const filters=page.locator('.zc-fixed-filter-details'); await expect(filters).not.toHaveAttribute('open',''); await filters.locator('summary').click();
         await page.getByRole('combobox',{name:'购置年份',exact:true}).selectOption('2025'); await page.getByRole('combobox',{name:'存放位置',exact:true}).selectOption({label:'家 / 厨房'});
         await expect(page.locator('[data-fixed-item]')).toHaveCount(1); await page.getByRole('button',{name:'清除筛选',exact:true}).click(); await filters.locator('summary').click();

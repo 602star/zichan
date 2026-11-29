@@ -25,8 +25,6 @@ export function changedCaptureFields(baseline: Record<string, string>, current: 
 export function partitionCaptureFields(
   order: ParsedOrder | undefined,
   values: Record<string, string>,
-  selected: Record<string, string>,
-  edits: Record<string, string>,
   recognizedCurrencyId?: string,
 ) {
   const recognizedValue = (source: (typeof captureFields)[number][0]) => (
@@ -35,7 +33,6 @@ export function partitionCaptureFields(
       : order?.fields[source].value ?? order?.fields[source].candidates[0]?.value
   );
   const isRecognized = ([source, target]: (typeof captureFields)[number]) => {
-    if (Object.hasOwn(edits, target) || Object.hasOwn(selected, target)) return true;
     const rec = recognizedValue(source);
     if (!rec) return false;
     if (target === 'assetId' && rec === values.assetId) return false;

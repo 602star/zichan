@@ -79,14 +79,6 @@ export function OverviewPage({ client, navigate, role }: {
         </div>
       </Panel>
 
-      <Panel title="常用操作">
-        <div style={row}>
-          <Button onClick={() => navigate('/users')}>查找用户与预览记账</Button>
-          <Button onClick={() => navigate('/storage')}>检查备份与恢复保障</Button>
-          {role === 'owner' ? <Button onClick={() => navigate('/invites')}>注册与邀请</Button> : null}
-          <Button onClick={() => navigate('/alerts?state=resolved')}>查看已恢复告警</Button>
-        </div>
-      </Panel>
 
       <Panel title="待处理事项" note="按活动状态和严重程度排列。标记已知晓只记录处理意向，暂停通知只停止提醒；问题恢复由系统检测。">
         {unknown ? <Notice tone="warn">状态数据尚未就绪或已经过时，请刷新后判断；下方已有记录仅供参考。</Notice> : null}
@@ -173,6 +165,14 @@ export function OverviewPage({ client, navigate, role }: {
             </li>)}</ul>
           </div>
         ) : null}
+      </Panel>
+      <Panel title="常用操作">
+        <div style={row}>
+          <Button onClick={() => navigate('/users')}>查找用户与预览记账</Button>
+          <Button onClick={() => navigate('/storage')}>检查备份与恢复保障</Button>
+          {role === 'owner' ? <Button onClick={() => navigate('/invites')}>注册与邀请</Button> : null}
+          <Button onClick={() => navigate('/alerts?state=resolved')}>查看已恢复告警</Button>
+        </div>
       </Panel>
 
       <Panel title="核心指标" note="近 15 分钟摘要；请求分析统一使用响应直方图和独立 5xx 口径。" action={<Button onClick={() => navigate('/requests?range=15m')}>进入请求分析</Button>}>

@@ -69,7 +69,9 @@ test('plain-HTTP LAN origin unlocks the ledger, saves a record and reloads it', 
     await page.getByRole('button', { name: '+ 记账' }).click();
     await page.getByRole('textbox', { name: /^金额/ }).fill('12.50');
     await page.getByLabel('描述').fill(marker);
+    const form = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
     await page.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(form).toBeHidden();
     await expect(page.getByText(marker, { exact: true })).toBeVisible({ timeout: 30_000 });
 
     // The snapshot in IndexedDB must be the encrypted envelope, not a raw SQLite

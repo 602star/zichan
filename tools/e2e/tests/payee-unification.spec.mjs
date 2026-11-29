@@ -22,7 +22,7 @@ async function transactions(page) {
 }
 
 async function choosePayee(form, name, result = name) {
-  await form.getByRole('textbox', { name: '商家 / 平台', exact: true }).fill(name);
+  await form.getByRole('combobox', { name: '商家 / 平台', exact: true }).fill(name);
   await form.getByRole('button', { name: result, exact: true }).click();
 }
 
@@ -58,7 +58,7 @@ test('platform directory edits the same counterpart and management searches real
   await transactions(page);
   await page.getByRole('button', { name: '+ 记账', exact: true }).click();
   const entry = page.getByRole('dialog', { name: '新增 · 日常收支' });
-  await entry.getByRole('textbox', { name: '商家 / 平台', exact: true }).click();
+  await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).click();
   await entry.getByRole('button', { name: '按场景浏览', exact: true }).click();
   await entry.getByRole('button', { name: '电商购物', exact: true }).click();
   await expect(entry.getByRole('button', { name: '我的京东采购', exact: true }).locator('svg.lucide-coffee')).toBeVisible();

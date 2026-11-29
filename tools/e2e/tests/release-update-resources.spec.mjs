@@ -48,7 +48,7 @@ test('the actual signed v1 release package loads its compressed workers and mode
   const form = await entry(page), panel = await addAndExtract(page, form, await receipt(page));
   await expect(panel.getByLabel('实付金额候选', { exact: true })).toHaveValue('49.9');
   await panel.getByLabel('附件保留与隐私', { exact: true }).selectOption('none');
-  await panel.getByRole('button', { name: '确认并应用', exact: true }).click();
+  await panel.getByRole('button', { name: '填入信息并移除图片', exact: true }).click();
   await expect(form.getByLabel(/^金额/)).toHaveValue('49.9'); expect(failures).toEqual([]);
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);

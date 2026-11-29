@@ -132,19 +132,20 @@ export function CategoryPicker(props: {
       const left = Math.max(ox + 12, Math.min(rect.left, ox + vw - width - 12));
 
       if (below >= desiredHeight) {
-        setPlacement({ width, maxHeight: Math.min(620, below), left, top: Math.max(oy + 12, rect.bottom + 6) });
+        const top = Math.max(oy + 12, rect.bottom + 6);
+        setPlacement({ width, maxHeight: Math.min(620, oy + vh - top - 12), left, top });
       } else if (above >= desiredHeight) {
         setPlacement({
           width,
-          maxHeight: Math.min(620, above),
+          maxHeight: Math.min(620, above, vh - 24),
           left,
           bottom: Math.max(window.innerHeight - (oy + vh) + 12, window.innerHeight - rect.top + 6),
         });
       } else {
         // Trigger sits near the middle of the viewport: float cleanly within viewport bounds
         // so all top-level categories remain visible without forcing scroll.
-        const maxHeight = Math.max(240, Math.min(620, vh - 24));
         const clampedTop = Math.max(oy + 12, Math.min(rect.bottom + 6, oy + vh - desiredHeight - 12));
+        const maxHeight = Math.max(0, Math.min(620, oy + vh - clampedTop - 12));
         setPlacement({ width, maxHeight, left, top: clampedTop });
       }
     };

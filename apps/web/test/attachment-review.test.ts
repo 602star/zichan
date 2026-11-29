@@ -21,16 +21,13 @@ describe('per-attachment field review', () => {
     expect(changedCaptureFields({ amount: '10' }, { amount: '10' }, { amount: '49.9' }, { amount: 1 }, { amount: 3 })).toEqual(['amount']);
     expect(changedCaptureFields({}, {}, { amount: '49.9' })).toEqual([]);
   });
-  it('shows only recognized or edited fields upfront and tucks empty or matching-currency fields away', () => {
+  it('keeps unrecognized fields in the manual section while they are edited', () => {
     const parsed = order();
-    const selected = suggestedCaptureFields(parsed, { assetId: 'CNY' }, new Set(), 'CNY');
-    const initial = partitionCaptureFields(parsed, { assetId: 'CNY' }, selected, {}, 'CNY');
+    const initial = partitionCaptureFields(parsed, { assetId: 'CNY' }, 'CNY');
     expect(initial.recognized.map(([, target]) => target)).toEqual(['amount', 'date', 'time', 'orderNumber', 'trackingNumber']);
     expect(initial.unrecognized.map(([, target]) => target)).toEqual(['merchant', 'description', 'assetId', 'invoiceNumber', 'invoiceCode', 'invoiceDate']);
 
-    const afterUncheck = { ...selected };
-    delete afterUncheck.orderNumber;
-    expect(partitionCaptureFields(parsed, { assetId: 'CNY' }, afterUncheck, {}, 'CNY').recognized.map(([, target]) => target)).toContain('orderNumber');
-    expect(partitionCaptureFields(parsed, { assetId: 'CNY' }, afterUncheck, { merchant: '瑞幸' }, 'CNY').recognized.map(([, target]) => target)).toContain('merchant');
+    expect(partitionCaptureFields(parsed, { assetId: 'CNY' }, 'CNY').recognized.map(([, target]) => target)).toContain('orderNumber');
+    expect(partitionCaptureFields(parsed, { assetId: 'CNY' }, 'CNY').unrecognized.map(([, target]) => target)).toContain('merchant');
   });
 });

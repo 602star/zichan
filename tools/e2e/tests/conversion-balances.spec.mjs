@@ -27,12 +27,9 @@ test('conversion balances, saved metadata, compact rates and responsive details'
   await page.getByRole('tab', { name: '持仓概览', exact: true }).click();
   await page.getByRole('button', { name: '+ 新增转换' }).click();
   let dialog = page.getByRole('dialog', { name: '新增资产转换' });
-  await expect(dialog.getByRole('button', { name: /USDC · 美元稳定币/ })).toBeVisible();
-  await dialog.locator('.zc-asset-preset-more summary').click();
-  await expect(dialog.getByRole('button', { name: /GBP · 英镑/ })).toBeVisible();
-  expect(await dialog.locator('.zc-asset-preset-button .zc-asset-icon svg').count()).toBeGreaterThan(0);
-  await dialog.locator('.zc-asset-preset-more summary').click();
-  await dialog.getByRole('button', { name: /USDT · 泰达币/ }).click();
+  await expect(dialog.getByLabel('目标资产', { exact: true }).getByRole('option', { name: /USDC · 美元稳定币/ })).toHaveCount(1);
+  await expect(dialog.getByLabel('目标资产', { exact: true }).getByRole('option', { name: /GBP · 英镑/ })).toHaveCount(1);
+  await dialog.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT · 泰达币（添加资产定义）' });
   await expect(dialog.getByLabel('类型', { exact: true })).toHaveValue('exchange');
   await dialog.getByLabel('标题', { exact: true }).fill('保留 USDT 余额');
   await dialog.getByLabel('来源数量', { exact: true }).fill('700');
@@ -58,7 +55,7 @@ test('conversion balances, saved metadata, compact rates and responsive details'
   await expect(usdtGroup).toContainText('¥80.00');
   await page.getByRole('button', { name: '+ 新增转换' }).click();
   dialog = page.getByRole('dialog', { name: '新增资产转换' });
-  await dialog.getByRole('button', { name: /BTC · 比特币/ }).click();
+  await dialog.getByLabel('目标资产', { exact: true }).selectOption({ label: 'BTC · 比特币（添加资产定义）' });
   await dialog.getByLabel('标题', { exact: true }).fill('测试标题与汇率');
   await dialog.getByLabel('来源数量', { exact: true }).fill('1222');
   await dialog.getByLabel('目标数量', { exact: true }).fill('111');
@@ -146,7 +143,7 @@ test('conversion balances, saved metadata, compact rates and responsive details'
   await page.locator('.zc-sidebar nav button').filter({ hasText: '设置' }).click();
   await page.getByRole('tab', { name: '外观' }).click();
   await page.getByRole('radio', { name: '深色' }).click();
-  for (const theme of ['文献纸 · 墨朱', '青灰纸 · 墨朱', '紫灰纸 · 墨朱']) {
+  for (const theme of ['文献纸 · 焦墨', '青檀纸 · 松烟', '紫云纸 · 茄绀']) {
     await page.getByRole('radio', { name: theme }).click();
     await page.locator('.zc-sidebar nav button').filter({ hasText: '资产转换' }).click();
     await page.getByRole('tab', { name: '持仓概览', exact: true }).click();
@@ -244,8 +241,8 @@ test('cost opening, encrypted draft, retained continuous conversion and whole-gr
   await expect(opening).toBeHidden();
   await page.getByRole('button', { name: '+ 新增转换', exact: true }).click();
   let form = page.getByRole('dialog', { name: '新增资产转换', exact: true });
-  await form.getByRole('button', { name: /BTC · 比特币/ }).click();
-  await form.getByRole('button', { name: /USDT · 泰达币/ }).click();
+  await form.getByLabel('目标资产', { exact: true }).selectOption({ label: 'BTC · 比特币（添加资产定义）' });
+  await form.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT · 泰达币（添加资产定义）' });
   await form.getByLabel('标题', { exact: true }).fill('连续转换保留余额');
   await form.getByLabel('来源数量', { exact: true }).fill('700');
   await form.getByLabel('目标数量', { exact: true }).fill('100');

@@ -22,7 +22,9 @@ for (const basePath of ['', '/ledger']) for (const passwordRequired of [false, t
       }
       await page.getByRole('textbox', { name: /^金额/ }).fill('17.25');
       await page.getByLabel('描述', { exact: true }).fill(note);
-      await page.getByRole('button', { name: '保存', exact: true }).click();
+      const form = page.getByRole('dialog', { name: /新增 · 日常收支|记一笔支出/ });
+      await form.getByRole('button', { name: '保存', exact: true }).click();
+      await expect(form).toBeHidden();
       await expect(page.getByText(note, { exact: true }).first()).toBeVisible();
     };
     try {

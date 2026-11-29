@@ -70,7 +70,7 @@ test('common fields are managed separately; two modes retain input and always sh
   await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
   await expect(form.getByRole('button', { name: '字段模式：常用', exact: true })).toBeVisible();
   await form.locator('.zc-entry-draft-list > summary').click();
-  await form.getByRole('button', { name: '恢复这份草稿', exact: true }).first().click();
+  await form.getByRole('button', { name: '恢复', exact: true }).first().click();
   await expect(attachment.getByText('订单凭证.png', { exact: true })).toBeVisible();
   await expect(form.getByLabel('备注', { exact: true })).toHaveValue('切档保留内容');
 });
@@ -135,10 +135,10 @@ test('compact entry keeps essentials visible and optional controls reversible', 
   const pending = form.locator('.zc-entry-draft-list');
   await expect(form.getByLabel(/^金额/)).toHaveValue('');
   await pending.locator('summary').click();
-  await expect(pending.getByRole('button', { name: '恢复这份草稿', exact: true })).toBeVisible();
+  await expect(pending.getByRole('button', { name: '恢复', exact: true })).toBeVisible();
   await expect(form.locator('.zc-entry-draft')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('draft-phone.png') });
-  await pending.getByRole('button', { name: '恢复这份草稿', exact: true }).click();
+  await pending.getByRole('button', { name: '恢复', exact: true }).click();
   await expect(form.getByLabel('日期', { exact: true })).toHaveText('2026-11-22');
   await expect(form.getByLabel('交易时间', { exact: true })).toHaveText('08:05');
   await expect(location).toHaveValue('江边咖啡店');

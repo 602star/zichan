@@ -11,7 +11,7 @@
 .zc-calendar-checkbox { display: inline-flex; gap: var(--sp-2); align-items: center; min-height: 44px; }
 .zc-calendar-checkbox input, .zc-home-calendar-option-fields input, .zc-calendar-weekdays input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent); }
 .zc-home-calendar-tools { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); align-items: center; }
-.zc-home-calendar-settings-link { grid-column: 2; grid-row: 1; justify-self: end; display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 38px; font-size: var(--fs-caption); }
+.zc-home-calendar-settings-link { grid-column: 2; grid-row: 1; justify-self: end; display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; font-size: var(--fs-caption); }
 .zc-home-calendar-sources { grid-column: 1 / -1; padding-block: 0; }
 .zc-home-calendar-option-fields { padding-block: var(--sp-2); }
 .zc-home-calendar-option-fields label { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; }

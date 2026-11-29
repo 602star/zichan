@@ -1375,6 +1375,8 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                   type="button"
                   role="radio"
                   className="zc-appearance-option zc-theme-specimen"
+                  aria-label={THEME_NAMES[id]}
+                  aria-describedby={`theme-description-${id}`}
                   aria-checked={theme === id}
                   onClick={() => setTheme(id)}
                 >
@@ -1400,7 +1402,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                   </span>
                   <span className="zc-theme-specimen-copy">
                     <strong>{THEME_NAMES[id]}</strong>
-                    <span>{THEME_DESCRIPTIONS[id]}</span>
+                    <span id={`theme-description-${id}`}>{THEME_DESCRIPTIONS[id]}</span>
                   </span>
                 </button>
               );

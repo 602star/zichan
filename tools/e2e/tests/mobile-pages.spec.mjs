@@ -64,7 +64,7 @@ test('mobile task directories, quick entry and browser back use real pages', asy
   more = page.getByRole('dialog', { name: '更多功能', exact: true });
   await more.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '外观', exact: true }).click();
-  await expect(page.getByRole('radio', { name: '紫灰纸 · 墨朱', exact: true })).toBeVisible();
+  await expect(page.getByRole('radio', { name: '紫云纸 · 茄绀', exact: true })).toBeVisible();
   await back(page);
   await expect(page.getByRole('button', { name: '记账', exact: true })).toBeVisible();
   await back(page);
@@ -173,7 +173,7 @@ test('backup details rehearse a real archive and settings remain usable at 320px
   await capture(page, 'restore-source');
   await restore.getByRole('button', { name: '取消', exact: true }).click();
   await go(page, 'settings', 'appearance');
-  await page.getByRole('radio', { name: '紫灰纸 · 墨朱', exact: true }).click();
+  await page.getByRole('radio', { name: '紫云纸 · 茄绀', exact: true }).click();
   await page.getByRole('radio', { name: '深色', exact: true }).click();
   await page.setViewportSize({ width: 320, height: 568 });
   for (const screen of ['dashboard', 'assets', 'reports', 'fixed', 'game', 'history', 'manage', 'account', 'settings']) {
@@ -238,7 +238,7 @@ test('accounts, budgets, bills and conversion review connect to the ledger', asy
   await go(page, 'convert');
   await page.getByRole('button', { name: '+ 新增转换', exact: true }).click();
   form = page.getByRole('dialog', { name: '新增资产转换', exact: true });
-  await form.getByRole('button', { name: /USDT · 泰达币/ }).click();
+  await form.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT · 泰达币（添加资产定义）' });
   await form.getByLabel('标题', { exact: true }).fill('移动端转换核对');
   await form.getByLabel('来源数量', { exact: true }).fill('7');
   await form.getByLabel('目标数量', { exact: true }).fill('1');

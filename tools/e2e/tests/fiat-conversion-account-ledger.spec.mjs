@@ -42,7 +42,7 @@ test('fiat conversion appears in account ledger without becoming daily income or
   const conversion = page.getByRole('dialog', { name: '新增资产转换' });
   await conversion.getByLabel('类型', { exact: true }).selectOption('exchange');
   await conversion.getByLabel('标题', { exact: true }).fill('换入美元');
-  await conversion.getByRole('button', { name: /USD · 美元/ }).click();
+  await conversion.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USD · 美元（添加资产定义）' });
   await conversion.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USD · 美元' });
   await conversion.getByLabel('来源数量', { exact: true }).fill('100');
   await conversion.getByLabel('目标数量', { exact: true }).fill('20');

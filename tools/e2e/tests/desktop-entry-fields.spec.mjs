@@ -91,7 +91,7 @@ for (const [width, scheme] of [[1280, 'light'], [1440, 'dark']]) {
     await newEntry.click();
     await expect(common).toHaveAttribute('aria-pressed', 'true');
     await form.locator('.zc-entry-draft-list > summary').click();
-  await form.getByRole('button', { name: '恢复这份草稿', exact: true }).first().click();
+  await form.getByRole('button', { name: '恢复', exact: true }).first().click();
     await expect(note).toHaveValue('常用模式临时填写');
     await expect(attachment.getByText('订单凭证.png', { exact: true })).toBeVisible();
     await expect(form.getByLabel('日期', { exact: true })).toHaveValue('2026-11-23');

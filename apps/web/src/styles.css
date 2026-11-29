@@ -5309,6 +5309,7 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .zc-transaction-modal .zc-amount-currency { font-size: var(--fs-caption); }
   .zc-transaction-modal .zc-modal-header { gap: var(--sp-2); }
   .zc-transaction-modal .zc-modal-header > div:first-child { flex: 1; min-width: 0; }
+  .zc-transaction-modal .zc-modal-title { font-size: var(--fs-body); white-space: nowrap; }
 }
 /* A single attachment owns its extraction and retention session. */
 .zc-ledger-attachments { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
@@ -5329,6 +5330,7 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 }
 .zc-attachment-processing { display: grid; gap: 12px; min-width: 0; }
 .zc-attachment-pane { display: grid; gap: 12px; min-width: 0; }
+.zc-attachment-pane[hidden] { display: none; }
 .zc-attachment-pane--media {
   padding-right: var(--sp-5);
   border-right: 1px solid var(--border);
@@ -6278,6 +6280,11 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   font-size: var(--fs-caption);
   cursor: pointer;
   user-select: none;
+}
+.zc-entry-retain-inline > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .zc-entry-draft-list {
   margin-bottom: 12px;

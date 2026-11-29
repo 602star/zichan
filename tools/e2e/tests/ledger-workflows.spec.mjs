@@ -9,20 +9,24 @@ test('records a detailed expense and keeps it visible after reload', async ({ pa
   await page.getByRole('button', { name: '+ 记账' }).click();
   const expenseForm = page.getByRole('dialog', { name: '新增 · 日常收支' });
   await expect(expenseForm).toBeVisible();
+  await expect(expenseForm.getByRole('checkbox', { name: '沿用常用字段', exact: true })).toHaveAccessibleDescription('保留日期、账户、币种和分类；金额与描述每次重新填写。');
+  await expect(expenseForm.getByLabel('描述', { exact: true })).toHaveCount(1);
+  await expect(expenseForm.getByLabel('分类')).toHaveCount(1);
   await expect(expenseForm.getByLabel('类型')).toBeVisible();
   await expenseForm.getByRole('button', { name: '字段模式：完整', exact: true }).click();
   await expect(expenseForm.getByLabel('附件 / 图片')).toBeVisible();
-  await expect(expenseForm.getByRole('textbox', { name: '商家 / 平台', exact: true })).toBeVisible();
+  await expect(expenseForm.getByRole('combobox', { name: '商家 / 平台', exact: true })).toBeVisible();
   await expect(expenseForm.getByLabel('标签')).toBeVisible();
   await page.getByRole('textbox', { name: /^金额/ }).fill('68');
   await page.getByLabel('描述').fill('Playwright 午餐');
-  await expenseForm.getByRole('textbox', { name: '商家 / 平台', exact: true }).fill('Playwright 食堂');
+  await expenseForm.getByRole('combobox', { name: '商家 / 平台', exact: true }).fill('Playwright 食堂');
   await page.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(page.getByText('Playwright 午餐', { exact: true })).toBeVisible();
+  await expect(expenseForm).toBeHidden();
+  await expect(page.getByText('Playwright 午餐', { exact: true })).toBeVisible({ timeout: 30_000 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('.zc-app-shell')).toBeVisible({ timeout: 30_000 });
   await page.locator('.zc-sidebar nav').getByRole('button', { name: /流水|收支/ }).click();
-  await expect(page.getByText('Playwright 午餐', { exact: true })).toBeVisible();
+  await expect(page.getByText('Playwright 午餐', { exact: true })).toBeVisible({ timeout: 30_000 });
 });
 
 test('opens templates in the full expense form without saving immediately', async ({ page }) => {
@@ -81,7 +85,7 @@ test('traps modal focus and preserves the parent lock across nested confirmation
   await expect(page.locator('body')).toHaveCSS('overflow', 'hidden');
   await expect(page.getByRole('button', { name: '继续编辑' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: '保留草稿并关闭' })).toBeFocused();
+  await expect(page.getByRole('button', { name: '放弃修改并关闭' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: '继续编辑' })).toBeFocused();
 

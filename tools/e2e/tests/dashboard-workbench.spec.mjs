@@ -67,7 +67,7 @@ test('workbench sheets show real pending bills, card dates and recent entries wi
   await page.getByLabel('快捷时间范围', { exact: true }).selectOption('this_month');
   await repayment.click();
   await expect(page.locator('h1')).toHaveText('账户与核对');
-  for (const paper of ['文献纸 · 墨朱', '青灰纸 · 墨朱', '紫灰纸 · 墨朱']) for (const mode of ['浅色', '深色']) {
+  for (const paper of ['文献纸 · 焦墨', '青檀纸 · 松烟', '紫云纸 · 茄绀']) for (const mode of ['浅色', '深色']) {
     await go(page, 'settings');
     await page.getByRole('tab', { name: '外观', exact: true }).click();
     await page.getByRole('radio', { name: paper, exact: true }).click();

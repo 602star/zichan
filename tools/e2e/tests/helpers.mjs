@@ -6,7 +6,7 @@ export async function restoreEntryDraft(page, form) {
   const list = form.locator('.zc-entry-draft-list');
   await expect(list).toBeVisible();
   if (!await list.evaluate((node) => node.open)) await list.locator('summary').click();
-  await list.getByRole('button', { name: '恢复这份草稿', exact: true }).first().click();
+  await list.getByRole('button', { name: '恢复', exact: true }).first().click();
 }
 
 async function grantDeterministicPersistentStorage(page) {
@@ -97,14 +97,12 @@ export async function syntheticPng(page, width = 1, height = 1, noise = false) {
 export async function reviewImageAttachment(page) {
   const item = page.locator('.zc-attachment-item').last();
   await item.getByRole('button', { name: '提取信息', exact: true }).click();
-  const panel = page.locator('.zc-attachment-processing');
+  const panel = page.getByRole('dialog', { name: '提取附件信息', exact: true });
   await expect(panel).toBeVisible();
-  await panel.locator('.zc-attachment-file-tools > summary').click();
   const cancel = panel.getByRole('button', { name: '取消识别', exact: true });
   if (await cancel.isVisible().catch(() => false)) await cancel.click();
   const privacyTab = panel.getByRole('tab', { name: /^图片与隐私/ });
   if (await privacyTab.isVisible()) await privacyTab.click();
-  await panel.getByRole('checkbox', { name: '已检查整张图片并确认隐私遮盖', exact: true }).check();
-  const apply = page.getByRole('button', { name: '确认并应用', exact: true });
+  const apply = panel.getByRole('button', { name: '已核对打码并应用', exact: true });
   await expect(apply).toBeEnabled(); await apply.click(); await expect(panel).toBeHidden();
 }

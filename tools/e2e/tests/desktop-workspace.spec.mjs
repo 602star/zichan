@@ -35,7 +35,7 @@ test('desktop modal records, continuous entry and safe closing use the real ledg
   for (let n = 0; n < 10; n += 1) {
     await entry(page).getByLabel(/^金额/).fill(`${n + 1}.23`);
     await entry(page).getByLabel('描述', { exact: true }).fill(`桌面连续记账 ${n}`);
-    if (n === 0) await entry(page).getByLabel('描述', { exact: true }).press('Control+Enter');
+    if (n === 0) await entry(page).getByLabel('描述', { exact: true }).press('Control+Shift+Enter');
     else await entry(page).getByRole('button', { name: '保存并继续', exact: true }).click();
     await expect(entry(page).getByLabel(/^金额/)).toHaveValue('');
     await expect(entry(page).getByLabel(/^金额/)).toBeFocused();
@@ -109,7 +109,7 @@ test('desktop task directories, item details and responsive papers share product
   await go(page, 'manage');
   await page.getByRole('navigation', { name: '资料管理', exact: true }).getByRole('button', { name: '交易模板', exact: true }).click();
   await expect(page.locator('.zc-page-content')).toContainText('交易模板');
-  for (const paper of ['文献纸 · 墨朱', '青灰纸 · 墨朱', '紫灰纸 · 墨朱']) for (const mode of ['浅色', '深色']) {
+  for (const paper of ['文献纸 · 焦墨', '青檀纸 · 松烟', '紫云纸 · 茄绀']) for (const mode of ['浅色', '深色']) {
     await go(page, 'settings', 'appearance');
     await page.getByRole('tab', { name: '外观', exact: true }).click();
     await page.getByRole('radio', { name: paper, exact: true }).click();
@@ -133,7 +133,7 @@ test('a desktop investment plan opens the existing conversion form with its real
   await go(page, 'convert');
   await page.getByRole('button', { name: '+ 新增转换', exact: true }).click();
   let form = page.getByRole('dialog', { name: '新增资产转换', exact: true });
-  await form.getByRole('button', { name: /USDT · 泰达币/ }).click();
+  await form.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT · 泰达币（添加资产定义）' });
   await form.getByRole('button', { name: '关闭', exact: true }).click();
   const closeGuard = page.getByRole('dialog', { name: '保留未完成的转换？', exact: true });
   if (await closeGuard.isVisible()) await closeGuard.getByRole('button', { name: '放弃草稿并关闭', exact: true }).click();
@@ -143,8 +143,8 @@ test('a desktop investment plan opens the existing conversion form with its real
   await page.getByRole('button', { name: '新增定投计划', exact: true }).click();
   form = page.getByRole('dialog', { name: '新增 · 定投计划', exact: true });
   await form.getByLabel(/^名称/).fill('每月稳定币投入');
-  await form.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT' });
-  await form.getByLabel(/^计划金额/).fill('500');
+  await form.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT · 泰达币' });
+  await form.getByLabel(/^每期计划金额/).fill('500');
   await form.getByLabel('频率', { exact: true }).selectOption('monthly');
   await form.getByRole('button', { name: '保存', exact: true }).click();
   await expect(form).toBeHidden();
