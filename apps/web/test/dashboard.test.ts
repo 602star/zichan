@@ -83,12 +83,15 @@ describe('buildDashboard', () => {
     expect(bounded.activity).toEqual(legacy.activity);
   });
 
-  it('keeps large activity amounts as exact decimal text through the read model', () => {
+  it('excludes daily transactions from activity so they do not duplicate DashboardRecent, while keeping exact decimal amounts for non-daily asset events', () => {
     const s = makeSnapshot();
     const transaction = makeTransaction({
-      id: 'large-activity', date: '2026-03-31', type: 'income', category: 'salary',
-      amount: '9007199254740992.01', assetId: s.ids.gbp, description: '精确大额',
+      id: 'daily-tx', date: '2026-03-31', type: 'income', category: 'salary',
+      amount: '500', assetId: s.ids.gbp, description: '日常工资',
     });
+    s.gameRecords[0]!.date = '2026-03-30';
+    s.gameRecords[0]!.note = '精确大额结算';
+    s.gameRecords[0]!.settlementAmount = '9007199254740992.01';
     const readModel: DashboardTransactionReadModel = {
       balanceAggregates: [{ assetId: s.ids.gbp, amounts: [transaction.amount] }],
       reportAggregates: [{
@@ -101,7 +104,8 @@ describe('buildDashboard', () => {
       ...s, transactions: [], transactionSplits: [], refundAllocations: [],
     }, { from: '2026-03-01', to: '2026-03-31' }, readModel);
 
-    expect(vm.activity.find((row) => row.desc === '精确大额')?.amt).toBe('9007199254740992.01');
+    expect(vm.activity.find((row) => row.desc === '日常工资')).toBeUndefined();
+    expect(vm.activity.find((row) => row.desc === '精确大额结算')?.amt).toBe('9007199254740992.01');
   });
 
   it('uses the real action date rather than the report as-of date for DCA reminders', () => {

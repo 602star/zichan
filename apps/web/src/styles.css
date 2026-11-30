@@ -138,7 +138,7 @@
 .zc-record-sheet-amount > span { font-size: var(--fs-body); color: var(--text-secondary); }
 .zc-record-sheet-facts { margin-top: 20px; }
 @media (max-width: 767px) {
-  .zc-record-gesture-hint { display: block; margin: 0; color: var(--text-secondary); font-size: var(--fs-caption); }
+  .zc-record-gesture-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; color: var(--text-secondary); font-size: var(--fs-caption); }
   .zc-transaction-row { touch-action: pan-y pinch-zoom; -webkit-touch-callout: none; -webkit-tap-highlight-color: var(--accent-soft); user-select: none; }
   .zc-transaction-row[data-gesture-direction] { background: var(--accent-soft); }
   .zc-transaction-row[data-gesture-direction="left"] { box-shadow: inset -1px 0 var(--accent); }
@@ -395,7 +395,7 @@ input, textarea {
 html,
 body {
   margin: 0;
-  height: 100%;
+  min-height: 100%;
 }
 
 /*
@@ -641,6 +641,9 @@ button,
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: var(--sp-4);
+}
+.zc-dashboard-detail-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .zc-game-detail-grid,
 .zc-budget-grid,
@@ -2453,13 +2456,6 @@ input[type="radio"] {
   cursor: pointer;
 }
 
-.zc-record-gesture-hint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .zc-record-gesture-hint-close {
   flex-shrink: 0;
   border: 0;
@@ -2482,6 +2478,7 @@ input[type="radio"] {
   justify-content: center;
   z-index: 50;
   padding: 24px;
+  overscroll-behavior: contain;
 }
 
 .zc-dialog-panel { box-sizing: border-box; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; border-top: 2px solid var(--fg); border-radius: var(--r-md); }
@@ -5236,13 +5233,19 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .is-query-summary .zc-summary-kpi-value { font-size: var(--fs-heading); margin-top: 4px; }
   .is-query-summary .zc-summary-kpi-sub { margin-top: 3px; }
   .zc-transaction-table .zc-transaction-actions .zc-record-more { display: none; }
-  .zc-report-workspace-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+  .zc-report-workspace-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: stretch; }
   .zc-report-workspace-charts > * { min-width: 0; }
+  .zc-report-workspace-charts > .zc-card { display: flex; flex-direction: column; height: 100%; }
+  .zc-report-workspace-charts > .zc-card > .zc-responsive-header { min-height: 40px; }
+  .zc-report-workspace-charts > .zc-card > .zc-report-chart-grid,
+  .zc-report-workspace-charts > .zc-card > .zc-chart-pair { flex: 1; align-content: center; }
   .zc-workspace-editor.zc-reconciliation-modal { box-shadow: none; }
   .zc-desktop-workbench { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--sp-5); }
   .zc-desktop-workbench > * { grid-column: 1 / -1; min-width: 0; }
-  .zc-desktop-workbench > .zc-dashboard-agenda { grid-column: 1; }
-  .zc-desktop-workbench > .zc-dashboard-recent { grid-column: 2; }
+  .zc-desktop-workbench > .zc-dashboard-agenda { grid-column: 1; align-self: stretch; display: flex; flex-direction: column; }
+  .zc-desktop-workbench > .zc-dashboard-recent { grid-column: 2; align-self: stretch; display: flex; flex-direction: column; }
+  .zc-desktop-workbench > .zc-dashboard-agenda > .zc-card-foot,
+  .zc-desktop-workbench > .zc-dashboard-recent > .zc-card-foot { margin-top: auto; }
   .zc-desktop-workbench .zc-dashboard-recent .zc-task-list button { min-height: 50px; padding-block: 8px; }
 }
 
@@ -5256,6 +5259,7 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 .zc-dashboard-overview-band > :first-child { padding-left: 0; }
 .zc-dashboard-overview-band .zc-card-metric-value { font-size: var(--fs-heading); }
 .zc-dashboard-overview-band .zc-dashboard-primary .zc-card-metric-value { font-size: var(--fs-display); }
+.zc-dashboard-investment-empty-note { margin-left: var(--sp-2); font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-tertiary); }
 .zc-dashboard-recent .zc-task-list button { min-height: 60px; }
 .zc-dashboard-recent .zc-task-list button:last-child { border-bottom: 0; }
 .zc-dashboard-recent .zc-task-list-value { font-family: var(--font-numeric); }

@@ -130,6 +130,19 @@ describe('responsive shell contract', () => {
     expect(css).toMatch(/\.zc-chart-pair\s*\{[^}]*repeat\(auto-fit,/);
   });
 
+  it('stretches side-by-side report chart cards to equal height and aligns their headers', () => {
+    expect(css).toMatch(/\.zc-report-workspace-charts\s*\{[^}]*align-items:\s*stretch/);
+    expect(css).toMatch(/\.zc-report-workspace-charts\s*>\s*\.zc-card\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100%/);
+    expect(css).toMatch(/\.zc-report-workspace-charts\s*>\s*\.zc-card\s*>\s*\.zc-responsive-header\s*\{[^}]*min-height:\s*40px/);
+  });
+
+  it('keeps the home calendar grid rows uniform and stretches its desktop split pane', () => {
+    const calendarCss = readFileSync(new URL('../src/ui/home-calendar.css', import.meta.url), 'utf8');
+    expect(calendarCss).toMatch(/\.zc-home-calendar-grid\s*\{[^}]*grid-template-rows:\s*auto;\s*grid-auto-rows:\s*minmax\(100px,\s*1fr\)/);
+    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-body\s*\{[^}]*align-items:\s*stretch/);
+    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-grid\s*\{[^}]*height:\s*100%;\s*grid-auto-rows:\s*minmax\(52px,\s*1fr\)/);
+  });
+
   /*
    * 图例行里名字列按自己的文字宽度取，而不是占满剩下的空间。占满时名字盒 444px、
    * 名字 52px，金额被推到行尾，「分类和金额隔开太远」。
@@ -170,10 +183,11 @@ describe('responsive shell contract', () => {
     expect(css).toContain('@supports not (overflow: clip)');
   });
 
-  it('locks the real scroller behind a dialog, not just body', () => {
+  it('locks only the viewport scroller behind a dialog without turning body into a sticky-breaking scroll container', () => {
     const scrollLock = readFileSync(new URL('../src/ui/body-scroll-lock.ts', import.meta.url), 'utf8');
-    expect(scrollLock).toContain('acquireBodyScrollLock(document.documentElement)');
-    expect(scrollLock).toContain('acquireBodyScrollLock(document.body)');
+    expect(scrollLock).toContain('resolveScrollLockTarget(document)');
+    expect(scrollLock).not.toContain('acquireBodyScrollLock(document.body)');
+    expect(css).toMatch(/\.zc-backdrop\s*\{[^}]*overscroll-behavior:\s*contain/);
   });
 
   it('renders long ledger tables as cards on phones via the shared data-label pattern', () => {

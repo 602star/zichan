@@ -113,6 +113,29 @@ export function Dashboard() {
   const showAllocationRatios = !partial('netWorth') && !hasNegativeAllocation;
   const hasNonZeroAllocation = vm.alloc.some((item) => !D(item.value).isZero());
   const showMobileAssetModules = !spendingFirst || hasNonZeroAllocation;
+  const hasInvestmentMetrics = !D(vm.investedFiat).isZero()
+    || !D(vm.unrealized).isZero()
+    || !D(vm.realizedCrypto).isZero()
+    || !D(vm.seasonNet).isZero()
+    || !D(vm.fixedPerDay).isZero()
+    || partial('investedFiat')
+    || partial('unrealized')
+    || partial('realizedCrypto')
+    || partial('seasonNet')
+    || partial('fixedPerDay');
+  const investmentMetricsBand = (
+    <div className="zc-card-band is-inset zc-dashboard-kpi-grid">
+      {[
+        ['期间法币投入', partialText('investedFiat', money(vm.investedFiat)), '买入与定投链路', 'var(--fg)'],
+        ['未实现盈亏', partialText('unrealized', signedMoney(vm.unrealized)), '加密资产持仓', vm.unrealized.isNegative() ? 'var(--negative)' : 'var(--positive)'],
+        ['期间已实现盈亏', partialText('realizedCrypto', signedMoney(vm.realizedCrypto)), '所选日期内卖出链路', vm.realizedCrypto.isNegative() ? 'var(--negative)' : 'var(--positive)'],
+        ['期间游戏净收益', partialText('seasonNet', signedMoney(vm.seasonNet)), '所选日期内游戏记录', vm.seasonNet.isNegative() ? 'var(--negative)' : 'var(--positive)'],
+        ['物品每日成本', partialText('fixedPerDay', money(vm.fixedPerDay)), '按物品使用与生命周期计算', 'var(--fg)'],
+      ].map(([label, value, subv, color]) => (
+        <CardMetric key={label} label={label} value={value} note={subv} tone={color === 'var(--negative)' ? 'negative' : color === 'var(--positive)' ? 'positive' : 'default'} />
+      ))}
+    </div>
+  );
   const agendaCard = snap && <DashboardAgenda key="agenda" items={agenda} assets={snap.assets} today={today} compact={compactView} />;
   const recentCard = snap && <DashboardRecent key="recent" rows={transactionReadModel?.recentTransactions ?? []} assets={snap.assets} accounts={snap.accounts} compact={compactView} />;
 
@@ -180,19 +203,23 @@ export function Dashboard() {
 
       {compactView && showMobileAssetModules && <button type="button" className="zc-dashboard-more-metrics-toggle zc-btn" aria-expanded={showAllMetrics} onClick={() => setShowAllMetrics((open) => !open)}>{showAllMetrics ? '收起完整指标' : '查看完整指标'}</button>}
 
-      {(!compactView || (showMobileAssetModules && showAllMetrics)) && <Card title="投资与使用" className="zc-dashboard-investment" note="投入、收益和使用成本各自列示">
-      <div className="zc-card-band is-inset zc-dashboard-kpi-grid">
-        {[
-          ['期间法币投入', partialText('investedFiat', money(vm.investedFiat)), '买入与定投链路', 'var(--fg)'],
-          ['未实现盈亏', partialText('unrealized', signedMoney(vm.unrealized)), '加密资产持仓', vm.unrealized.isNegative() ? 'var(--negative)' : 'var(--positive)'],
-          ['期间已实现盈亏', partialText('realizedCrypto', signedMoney(vm.realizedCrypto)), '所选日期内卖出链路', vm.realizedCrypto.isNegative() ? 'var(--negative)' : 'var(--positive)'],
-          ['期间游戏净收益', partialText('seasonNet', signedMoney(vm.seasonNet)), '所选日期内游戏记录', vm.seasonNet.isNegative() ? 'var(--negative)' : 'var(--positive)'],
-          ['物品每日成本', partialText('fixedPerDay', money(vm.fixedPerDay)), '按物品使用与生命周期计算', 'var(--fg)'],
-        ].map(([label, value, subv, color]) => (
-          <CardMetric key={label} label={label} value={value} note={subv} tone={color === 'var(--negative)' ? 'negative' : color === 'var(--positive)' ? 'positive' : 'default'} />
-        ))}
-      </div>
-      </Card>}
+      {(!compactView || (showMobileAssetModules && showAllMetrics)) && (
+        hasInvestmentMetrics || compactView ? (
+          <Card title="投资与使用" className="zc-dashboard-investment" note="投入、收益和使用成本各自列示">
+            {investmentMetricsBand}
+          </Card>
+        ) : (
+          <details className="zc-card is-flush zc-dashboard-investment">
+            <summary className="zc-card-summary">
+              投资与使用
+              <span className="zc-dashboard-investment-empty-note">当前期间暂无投资、游戏或物品使用数据</span>
+            </summary>
+            <div className="zc-card-body">
+              {investmentMetricsBand}
+            </div>
+          </details>
+        )
+      )}
 
       {otherTasks.length > 0 && (
         <Card className="zc-dashboard-tasks" title="其他待办" note="定投 · 耗材 · 备份 · 同步">
@@ -215,7 +242,7 @@ export function Dashboard() {
       )}
 
       {(!compactView || showMobileAssetModules) && (
-      <div className="zc-dashboard-detail-grid">
+      <div className={`zc-dashboard-detail-grid${compactView || vm.activity.length === 0 ? ' is-single' : ''}`}>
         <Card title="资产配置" note={partial('netWorth') ? '缺少汇率，暂不计算占比' : hasNegativeAllocation ? '含负余额，仅展示净额' : '按当前折算价值'}>
           {vm.alloc.length === 0 && <CardEmpty>目前没有可展示的资产配置，录入账户、持仓或物品后会显示在这里。</CardEmpty>}
           <div>
@@ -238,8 +265,8 @@ export function Dashboard() {
             ))}
           </div>
         </Card>
-        {!compactView && (
-        <Card title="期间动态">
+        {!compactView && vm.activity.length > 0 && (
+        <Card title="期间动态" note="资产转换 · 游戏 · 物品">
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {vm.activity.map((ev, i) => (
               <CardGroup key={i} className="zc-dashboard-activity">
@@ -253,7 +280,6 @@ export function Dashboard() {
                 </div>
               </CardGroup>
             ))}
-            {vm.activity.length === 0 && <CardEmpty>所选期间没有资产动态。</CardEmpty>}
           </div>
         </Card>
         )}

@@ -43,18 +43,31 @@ export function acquireBodyScrollLock(target: BodyScrollTarget): () => void {
   };
 }
 
+export interface ScrollLockDocument {
+  scrollingElement?: Element | null;
+  documentElement: BodyScrollTarget;
+  body: BodyScrollTarget;
+}
+
+/**
+ * Resolve the single viewport scroll container to lock.
+ * Locking both `<html>` and `<body>` with `overflow: hidden` turns `<body>`
+ * into a nested scroll container at `scrollTop = 0`, which snaps every
+ * `position: sticky` ancestor (`.zc-sidebar`, `.zc-app-header`, etc.) back to
+ * the top of the document and leaves a cut-off gap whenever the page is
+ * scrolled before a dialog opens.
+ */
+export function resolveScrollLockTarget(doc: ScrollLockDocument): BodyScrollTarget {
+  const scroller = doc.scrollingElement;
+  if (scroller && 'style' in scroller) {
+    return scroller as unknown as BodyScrollTarget;
+  }
+  return doc.documentElement ?? doc.body;
+}
+
 export function useBodyScrollLock(active = true): void {
   useEffect(() => {
     if (!active) return undefined;
-    // The viewport is the scroller (`html`, not `body`), so locking only <body>
-    // would leave the page scrollable behind a modal. Lock both: on document
-    // scrollers the root element carries the lock, and <body> covers browsers
-    // that still route scrolling through it.
-    const releaseRoot = acquireBodyScrollLock(document.documentElement);
-    const releaseBody = acquireBodyScrollLock(document.body);
-    return () => {
-      releaseRoot();
-      releaseBody();
-    };
+    return acquireBodyScrollLock(resolveScrollLockTarget(document));
   }, [active]);
 }

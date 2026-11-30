@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { acquireBodyScrollLock, type BodyScrollTarget } from '../src/ui/body-scroll-lock.js';
+import {
+  acquireBodyScrollLock,
+  resolveScrollLockTarget,
+  type BodyScrollTarget,
+} from '../src/ui/body-scroll-lock.js';
 
 function target(overflow = ''): BodyScrollTarget {
   return { style: { overflow } };
@@ -38,5 +42,35 @@ describe('body scroll lock', () => {
     release();
 
     expect(body.style.overflow).toBe('');
+  });
+
+  it('targets only the viewport scrolling element so body stays overflow-visible for sticky ancestors', () => {
+    const html = target();
+    const body = target();
+    const resolved = resolveScrollLockTarget({
+      scrollingElement: html as unknown as Element,
+      documentElement: html,
+      body,
+    });
+
+    const release = acquireBodyScrollLock(resolved);
+    expect(html.style.overflow).toBe('hidden');
+    expect(body.style.overflow).toBe('');
+
+    release();
+    expect(html.style.overflow).toBe('');
+    expect(body.style.overflow).toBe('');
+  });
+
+  it('falls back to documentElement when scrollingElement is unavailable', () => {
+    const html = target();
+    const body = target();
+    const resolved = resolveScrollLockTarget({
+      scrollingElement: null,
+      documentElement: html,
+      body,
+    });
+
+    expect(resolved).toBe(html);
   });
 });

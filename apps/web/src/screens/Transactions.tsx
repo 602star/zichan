@@ -2842,7 +2842,7 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
   };
   return (
     <div className="zc-transaction-days">
-      {!gestureHintDismissed && (
+      {compact && !gestureHintDismissed && (
         <div className="zc-record-gesture-hint">
           <span>点按查看详情，长按或左右滑动打开流水操作。</span>
           <button type="button" className="zc-record-gesture-hint-close" aria-label="不再显示手势提示" onClick={dismissGestureHint}>知道了</button>

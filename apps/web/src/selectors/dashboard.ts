@@ -4,13 +4,13 @@ import {
   nextUnhandledDcaOccurrence, usesAssetCostState, dayOfInstant,
   isTransactionActive,
   isLotTrackedAssetType,
+  parseFixedOperatingCost,
   type DateRange,
 } from '@zichan/core';
 import type { Snapshot } from '../db/snapshot.js';
 import type { DashboardTransactionReadModel } from '@zichan/db';
 import { ledgerAsOfDate, ledgerToday } from '../as-of.js';
 import { balanceOfAsset, isZeroish } from '../db/derive.js';
-import { categoryLabel } from '../transactionMeta.js';
 import { createReportCurrency } from '../reportCurrency.js';
 import { reportingEffect } from './transaction-effect.js';
 
@@ -280,22 +280,29 @@ export function buildDashboard(
       amt: reportNet?.toString(),
     });
   }
-  const activityTransactions = transactionReadModel?.recentTransactions ?? snap.transactions;
-  for (const t of activityTransactions.filter(isTransactionActive)) {
-    const effect = reportingEffect(snap, t);
-    if (!inSelectedRange(effect.cashDate)) continue;
-    const base = converted('activity', effect.cashAmount, effect.cashAssetId, effect.cashDate);
-    const label = t.type === 'transfer' ? '转账' : t.type === 'adjustment' ? '对账余额调整' : categoryLabel(t.category, snap.categories);
-    const activityType = t.type === 'transfer' ? '转账'
-      : t.type === 'income' ? '日常收入'
-        : t.type === 'refund' ? '日常退款'
-          : t.type === 'adjustment' ? '余额调整' : '日常支出';
+  const FIXED_EVENT_LABEL: Record<string, string> = {
+    purchase: '物品购入',
+    repair: '物品维修',
+    upgrade: '物品升级',
+    part_sale: '部件出售',
+    sale: '物品出售',
+    operating_cost: '物品费用',
+  };
+  for (const event of snap.fixedEvents) {
+    if (event.isDeleted || !inSelectedRange(event.date)) continue;
+    const isTrackedType = ['purchase', 'repair', 'upgrade', 'part_sale', 'sale'].includes(event.type)
+      || (event.type === 'operating_cost' && parseFixedOperatingCost(event.operatingCostJson)?.mode !== 'estimate');
+    if (!isTrackedType || isZeroish(event.amountBase)) continue;
+    const asset = snap.fixedAssets.find((row) => row.id === event.fixedAssetId);
+    if (!asset) continue;
+    const reportValue = converted('activity', event.amountBase, asset.baseCurrencyAssetId, event.date);
+    const isInflow = event.type === 'sale' || event.type === 'part_sale';
     evs.push({
-      date: effect.cashDate,
-      desc: t.description ?? t.merchant ?? label,
-      type: activityType,
-      detail: t.merchant ?? label,
-      amt: base?.toString(),
+      date: event.date,
+      desc: asset.name,
+      type: FIXED_EVENT_LABEL[event.type] ?? '物品动态',
+      detail: event.note || report.formatNative(event.amountBase, asset.baseCurrencyAssetId),
+      amt: reportValue ? (isInflow ? reportValue : reportValue.negated()).toString() : undefined,
     });
   }
   evs.sort((a, b) => b.date.localeCompare(a.date));
