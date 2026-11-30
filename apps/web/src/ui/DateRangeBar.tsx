@@ -19,7 +19,10 @@ export interface DateRangeValue extends DateRange {
 
 export const DATE_PRESETS: { value: DateRangePreset; label: string }[] = [
   { value: 'today', label: '今天' },
+  { value: 'yesterday', label: '昨天' },
+  { value: 'day_before_yesterday', label: '前天' },
   { value: 'this_week', label: '本周' },
+  { value: 'last_week', label: '上一周' },
   { value: 'this_month', label: '本月' },
   { value: 'last_month', label: '上月' },
   { value: 'last_3_months', label: '近 3 月' },
@@ -74,7 +77,7 @@ export function DateRangeBar(props: {
   return (
     <div className={`zc-date-range-bar${collapseDatesOnMobile ? ' zc-date-range-compact' : ''}${value.preset === 'custom' ? ' is-custom' : ''}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
       {view && onViewChange && (
-        <div className="zc-date-view-tabs" role="tablist" aria-label="时间视图" style={{ display: 'flex', gap: 4, marginRight: compact ? 0 : 6 }}>
+        <div className="zc-date-view-tabs" role="tablist" aria-label="时间视图" style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 'var(--r-sm)', background: 'var(--surface-2)', border: '1px solid var(--border)', marginRight: compact ? 0 : 6 }}>
           {views.map((item) => (
             <button
               key={item.value}
@@ -117,14 +120,15 @@ const clearButton: CSSProperties = {
 
 function viewButton(active: boolean): CSSProperties {
   return {
-    height: 'var(--date-view-height, 38px)',
+    height: 'var(--date-view-height, 32px)',
     minWidth: 'var(--date-view-min-w, 58px)',
-    border: '1px solid var(--border)',
-    background: active ? 'var(--accent)' : 'var(--surface)',
-    color: active ? 'var(--on-accent)' : 'var(--fg-muted)',
+    border: active ? '1px solid var(--border-strong, var(--border))' : '1px solid transparent',
+    borderRadius: 'var(--r-xs)',
+    background: active ? 'var(--surface)' : 'transparent',
+    color: active ? 'var(--fg)' : 'var(--fg-muted)',
     padding: '0 var(--date-view-pad, 11px)',
     fontSize: 'var(--fs-caption)',
-    fontWeight: 'var(--fw-medium)',
+    fontWeight: active ? 'var(--fw-bold)' : 'var(--fw-medium)',
     cursor: 'pointer',
   };
 }

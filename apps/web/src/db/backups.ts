@@ -11,7 +11,7 @@ import {
   type BackupPreflight,
   type SqlLedgerStore,
 } from '@zichan/db';
-import { shareBlobFile } from '../device-capabilities.js';
+import { isMobileTauriRuntime, shareBlobFile } from '../device-capabilities.js';
 import { retentionTier, selectRetained } from './retention.js';
 import {
   requireLedgerCryptoSession,
@@ -790,7 +790,7 @@ export async function prepareRemoteBackupForRestore(
 export async function downloadBackup(
   entry: SavedBackup | { backup: PortableLedgerBackup; createdAt: string; label: string },
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  if ('container' in entry && entry.nativeFileName && isTauriRuntime()) {
+  if ('container' in entry && entry.nativeFileName && isTauriRuntime() && !isMobileTauriRuntime()) {
     const request = tauriInvoke<{ path: string } | null>('desktop_export_backup_file', {
       fileName: entry.nativeFileName,
     });

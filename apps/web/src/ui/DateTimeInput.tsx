@@ -100,7 +100,12 @@ function DateSelection({ value, onChoose, required, min, max }: {
           setView(view === 'year' ? 'month' : 'day');
         }}>{item}{view === 'year' ? ' 年' : ' 月'}</button>)}
     </div>}
-    <div className="zc-datetime-shortcuts"><button type="button" disabled={!allowed(today)} onClick={() => shortcut(today)}>今天</button><button type="button" disabled={!allowed(addDays(today, -1))} onClick={() => shortcut(addDays(today, -1))}>昨天</button></div>
+    <div className="zc-datetime-shortcuts">
+      <button type="button" disabled={!allowed(today)} onClick={() => shortcut(today)}>今天</button>
+      <button type="button" disabled={!allowed(addDays(today, -1))} onClick={() => shortcut(addDays(today, -1))}>昨天</button>
+      <button type="button" disabled={!allowed(addDays(today, -2))} onClick={() => shortcut(addDays(today, -2))}>前天</button>
+      <button type="button" disabled={!allowed(addDays(today, -7))} onClick={() => shortcut(addDays(today, -7))}>上一周</button>
+    </div>
     <div className="zc-datetime-footer">
       {!required && <button type="button" className="zc-btn" onClick={() => onChoose('')}>清除日期</button>}
       <button type="button" className="zc-btn zc-btn--primary" disabled={!allowed(draft)} onClick={() => onChoose(draft)}>确定日期 · {draft.slice(5)}</button>

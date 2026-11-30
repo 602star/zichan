@@ -755,14 +755,14 @@ function TransactionDetailTable(props: {
     <div id="transaction-report-details" className="zc-card is-flush" style={{ scrollMarginTop: 16 }}>
       <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--sp-3)', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
         <div>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>{rangeLabel(range)}流水明细{drillLabel}</div>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>{rangeLabel(range)} 流水明细{drillLabel}</div>
           <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>
             已加载 {loadedCount} 笔原始流水，当前展示 {rows.length} 条分类明细；可回到流水页继续筛选、批量修改或编辑。
           </div>
         </div>
         <button onClick={openInTransactions} style={pillBtn(false)}>在流水页整理</button>
       </div>
-      {compactView && <button type="button" className="zc-report-detail-toggle zc-btn zc-btn--outline" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? '收起流水明细' : `查看 ${rows.length} 条流水明细`}</button>}
+      {compactView && rows.length > 0 && <button type="button" className="zc-report-detail-toggle zc-btn zc-btn--outline" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? '收起流水明细' : `查看 ${rows.length} 条流水明细`}</button>}
       {(!compactView || expanded) && <>
       <div style={{ overflowX: 'auto' }}>
         <table className="zc-card-table" style={{ width: '100%', borderCollapse: 'collapse' }}>

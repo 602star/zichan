@@ -9,23 +9,33 @@ type View = 'year' | 'month' | 'day';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
-/** Compact date picker using the same year → month → day navigation as the ledger timeline. */
-export function CalendarDatePicker({ value, onChange, label, today = localToday(), required = false }: {
+/** Compact date/month/year picker using the same year → month → day navigation as the ledger timeline. */
+export function CalendarDatePicker({ value, onChange, label, today = localToday(), required = false, granularity = 'day', id, invalid, describedBy }: {
   value: string;
   onChange: (date: string) => void;
   label: string;
   today?: string;
   required?: boolean;
+  granularity?: 'day' | 'month' | 'year';
+  id?: string;
+  invalid?: boolean;
+  describedBy?: string;
 }) {
+  const toCursor = (raw: string) => {
+    if (!raw) return today;
+    if (granularity === 'year') return `${raw.slice(0, 4)}-01-01`;
+    if (granularity === 'month') return `${raw.slice(0, 7)}-01`;
+    return raw;
+  };
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<View>('day');
-  const [cursor, setCursor] = useState(value || today);
+  const [view, setView] = useState<View>(granularity);
+  const [cursor, setCursor] = useState(() => toCursor(value));
   const titleId = useId();
   const preferences = useCalendarDisplay();
 
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7));
-  const select = (date: string) => { onChange(date); setCursor(date || today); setOpen(false); };
+  const select = (next: string) => { onChange(next); setCursor(toCursor(next)); setOpen(false); };
   const move = (direction: -1 | 1) => {
     if (view === 'year') setCursor(`${year + direction * 12}-${pad(month)}-01`);
     else if (view === 'month') setCursor(`${year + direction}-${pad(month)}-01`);
@@ -35,33 +45,47 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const offset = (monthStart.getDay() - preferences.firstDay + 7) % 7;
   const days = new Date(year, month, 0).getDate();
   const firstYear = Math.floor(year / 12) * 12;
+  const displayValue = value
+    ? (granularity === 'year' ? `${value.slice(0, 4)} 年` : value)
+    : (granularity === 'year' ? '选择年度' : granularity === 'month' ? '选择月份' : '选择日期');
+  const todayValue = granularity === 'year' ? today.slice(0, 4) : granularity === 'month' ? today.slice(0, 7) : today;
+  const todayLabel = granularity === 'year' ? '今年' : granularity === 'month' ? '本月' : '今天';
+  const availableViews: View[] = granularity === 'year' ? ['year'] : granularity === 'month' ? ['year', 'month'] : ['year', 'month', 'day'];
 
   return <span className="zc-calendar-picker">
-    <button type="button" className="zc-calendar-trigger" aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => {
-      setCursor(value || today); setView('day'); setOpen((current) => !current);
-    }}>{value || '选择日期'} <CalendarDays size={18} aria-hidden="true" /></button>
+    <button id={id} type="button" className="zc-calendar-trigger" aria-label={label} aria-haspopup="dialog" aria-expanded={open} aria-invalid={invalid || undefined} aria-describedby={describedBy} onClick={() => {
+      setCursor(toCursor(value)); setView(granularity); setOpen((current) => !current);
+    }}>{displayValue} <CalendarDays size={18} aria-hidden="true" /></button>
     {open ? <DialogShell labelledBy={titleId} onDismiss={() => setOpen(false)}
       backdropClassName="zc-backdrop zc-calendar-backdrop" panelClassName="zc-calendar-popover"
       panelStyle={{ position: 'relative', top: 'auto', left: 'auto', transform: 'none', width: 'min(360px, 100%)' }}
       header={<div className="zc-modal-header"><h2 id={titleId}>{label}</h2><button type="button" className="zc-btn zc-btn--icon" aria-label="关闭日期选择" onClick={() => setOpen(false)}><X size={20} aria-hidden="true" /></button></div>}
-      footer={<div className="zc-calendar-actions"><button type="button" onClick={() => select(today)}>今天</button>{!required && <button type="button" onClick={() => select('')}>清除日期</button>}</div>}
+      footer={<div className="zc-calendar-actions"><button type="button" onClick={() => select(todayValue)}>{todayLabel}</button>{!required && <button type="button" onClick={() => select('')}>清除</button>}</div>}
     >
       <div className="zc-calendar-nav">
         <button type="button" aria-label="上一页" onClick={() => move(-1)}><ChevronLeft size={20} aria-hidden="true" /></button>
         <strong>{view === 'year' ? `${firstYear}—${firstYear + 11} 年` : view === 'month' ? `${year} 年` : `${year} 年 ${month} 月`}</strong>
         <button type="button" aria-label="下一页" onClick={() => move(1)}><ChevronRight size={20} aria-hidden="true" /></button>
       </div>
-      <div className="zc-calendar-tabs" role="tablist" aria-label="年月日视图">
-        {(['year', 'month', 'day'] as const).map((item) => <button key={item} type="button" role="tab" aria-selected={view === item}
-          onClick={() => setView(item)}>{item === 'year' ? '年' : item === 'month' ? '月' : '日'}</button>)}
-      </div>
+      {availableViews.length > 1 && (
+        <div className="zc-calendar-tabs" role="tablist" aria-label="年月日视图">
+          {availableViews.map((item) => <button key={item} type="button" role="tab" aria-selected={view === item}
+            onClick={() => setView(item)}>{item === 'year' ? '年' : item === 'month' ? '月' : '日'}</button>)}
+        </div>
+      )}
       {view === 'year' ? <div className="zc-calendar-grid zc-calendar-grid-period">
         {Array.from({ length: 12 }, (_, index) => firstYear + index).map((item) => <button key={item} type="button" aria-label={`${item} 年`}
-          className={item === year ? 'selected' : ''} onClick={() => { setCursor(`${item}-${pad(month)}-01`); setView('month'); }}>{item}</button>)}
+          className={item === year ? 'selected' : ''} onClick={() => {
+            if (granularity === 'year') { select(String(item)); return; }
+            setCursor(`${item}-${pad(month)}-01`); setView('month');
+          }}>{item}</button>)}
       </div> : null}
       {view === 'month' ? <div className="zc-calendar-grid zc-calendar-grid-period">
         {Array.from({ length: 12 }, (_, index) => index + 1).map((item) => <button key={item} type="button" aria-label={`${year} 年 ${item} 月`}
-          className={item === month ? 'selected' : ''} onClick={() => { setCursor(`${year}-${pad(item)}-01`); setView('day'); }}>{item} 月</button>)}
+          className={item === month ? 'selected' : ''} onClick={() => {
+            if (granularity === 'month') { select(`${year}-${pad(item)}`); return; }
+            setCursor(`${year}-${pad(item)}-01`); setView('day');
+          }}>{item} 月</button>)}
       </div> : null}
       {view === 'day' ? <div className="zc-calendar-grid zc-calendar-grid-day">
         {Array.from({ length: 7 }, (_, index) => ['日', '一', '二', '三', '四', '五', '六'][(index + preferences.firstDay) % 7]!).map((item) => <span key={item} className="weekday">{item}</span>)}

@@ -12,8 +12,8 @@ export interface DateRange {
 }
 
 export type DateRangePreset =
-  | 'today'
-  | 'this_week'
+  | 'today' | 'yesterday' | 'day_before_yesterday'
+  | 'this_week' | 'last_week'
   | 'this_month'
   | 'last_month'
   | 'last_3_months'
@@ -174,7 +174,19 @@ export function dateRangeForPreset(preset: DateRangePreset, anchor = localToday(
   parseDay(anchor);
   if (preset === 'all' || preset === 'custom') return {};
   if (preset === 'today') return { from: anchor, to: anchor };
+  if (preset === 'yesterday') {
+    const day = addDays(anchor, -1);
+    return { from: day, to: day };
+  }
+  if (preset === 'day_before_yesterday') {
+    const day = addDays(anchor, -2);
+    return { from: day, to: day };
+  }
   if (preset === 'this_week') return { from: startOfWeek(anchor), to: addDays(startOfWeek(anchor), 6) };
+  if (preset === 'last_week') {
+    const start = addDays(startOfWeek(anchor), -7);
+    return { from: start, to: addDays(start, 6) };
+  }
   if (preset === 'this_month') return { from: startOfMonth(anchor), to: endOfMonth(anchor) };
   if (preset === 'last_month') {
     const previous = addMonths(startOfMonth(anchor), -1);

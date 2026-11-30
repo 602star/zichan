@@ -96,6 +96,7 @@ export function AppSecurityGate() {
         Date.now(),
         wasLockedBeforeHidden.current,
         busyRef.current,
+        30_000,
       );
       if (action === 'restore') setLockState(false);
       if (action === 'authenticate') {
@@ -118,6 +119,7 @@ export function AppSecurityGate() {
   return (
     <DialogShell
       labelledBy={titleId}
+      onDismiss={() => undefined}
       closeOnEscape={false}
       closeOnBackdrop={false}
       dismissDisabled

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { newId } from '@zichan/core';
 import { useCompactView } from './useCompactView.js';
+import { isMobileTauriRuntime } from '../device-capabilities.js';
 
 interface BackOwner { id: string; dismiss: () => void; disabled: () => boolean; state: Record<string, unknown>; }
 const owners: BackOwner[] = [];
@@ -53,12 +54,13 @@ function install() {
 /** Browser / webview Back closes the top sheet before changing the underlying page. */
 export function useMobileDialogHistory(onDismiss: (() => void) | undefined, disabled: boolean, active: boolean) {
   const compact = useCompactView();
+  const mobileBackEnabled = compact || isMobileTauriRuntime();
   const canDismiss = !!onDismiss;
   const callback = useRef(onDismiss);
   const blocked = useRef(disabled);
   callback.current = onDismiss; blocked.current = disabled;
   useLayoutEffect(() => {
-    if (!compact || !active || !canDismiss) return;
+    if (!mobileBackEnabled || !active || !canDismiss) return;
     let alive = true;
     let owner: BackOwner | undefined;
     // Strict Mode's first setup/cleanup pair must not leave a phantom entry.
@@ -83,5 +85,5 @@ export function useMobileDialogHistory(onDismiss: (() => void) | undefined, disa
         if (history.state?.zcDialog === closedId) { expectedPops += 1; history.back(); }
       });
     };
-  }, [compact, active, canDismiss]);
+  }, [mobileBackEnabled, active, canDismiss]);
 }

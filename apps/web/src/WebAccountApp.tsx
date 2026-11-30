@@ -182,7 +182,7 @@ export function WebAccountApp() {
   if (ready && activeConnection) {
     const app = <Suspense fallback={<p role="status">正在加载账号账本…</p>}><LedgerApp /></Suspense>;
     const ledger = offlineEntry ? <OfflineAccountGate connection={activeConnection}>{app}</OfflineAccountGate> : <AccountLedgerGate connection={activeConnection}>{app}</AccountLedgerGate>;
-    return <>{loginRequired && <div role="status" style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 10010, padding: 12, background: 'var(--warn-surface)', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap', pointerEvents: 'none' }}>
+    return <>{loginRequired && <div role="status" style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 10010, padding: 'calc(12px + env(safe-area-inset-top)) 12px 12px', background: 'var(--warn-surface)', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap', pointerEvents: 'none' }}>
       <span>登录已失效，同步已暂停。本机账本仍可记账，记录将在重新登录后同步。</span>
       <button type="button" className="zc-btn" style={{ pointerEvents: 'auto' }} onClick={() => { sessionStorage.setItem(REQUIRE_LOGIN_KEY, '1'); window.location.reload(); }}>重新登录</button>
     </div>}{ledger}</>;

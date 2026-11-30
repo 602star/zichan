@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
@@ -10,8 +10,17 @@ export function offlineBuild(): Plugin {
     name: 'zichan-offline-shell', apply: 'build',
     configResolved(config) { output = resolve(config.root, config.build.outDir); },
     closeBundle() {
-      const files = readdirSync(join(output, 'assets')).filter((name) => !name.endsWith('.map'));
+      const allFiles = readdirSync(join(output, 'assets')).filter((name) => !name.endsWith('.map'));
+      // `@paddleocr/paddleocr-js` emits an unused internal worker bundle (~11 MB OpenCV copy)
+      // because our ocr-worker runs with `worker: false`. Remove it to avoid bloating Web & APK builds.
+      for (const name of allFiles) {
+        if (name.startsWith('worker-entry-') && name.endsWith('.js')) {
+          try { unlinkSync(join(output, 'assets', name)); } catch { /* ignore */ }
+        }
+      }
+      const files = allFiles.filter((name) => !(name.startsWith('worker-entry-') && name.endsWith('.js')));
       const isOcr = (name: string) => /^(ocr-worker-|ort[.-]|worker-entry-)/.test(name);
+      const isOnDemandPdfAsset = (name: string) => /\.(bcmap|pfb|ttf)$/i.test(name);
       const heavy = files.filter((name) => isOcr(name) && !name.startsWith('worker-entry-') && name.endsWith('.js'));
       const resources = JSON.parse(readFileSync(join(output, 'ocr/resources.json'), 'utf8')) as { resources: { file: string; bytes: number; sha256: string }[] };
       const entries = [...resources.resources, ...heavy.map((name) => {
@@ -20,7 +29,7 @@ export function offlineBuild(): Plugin {
       })];
       const ocrVersion = createHash('sha256').update(JSON.stringify(entries)).digest('hex').slice(0, 20);
       writeFileSync(join(output, 'ocr/manifest.json'), JSON.stringify({ version: ocrVersion, resources: entries }));
-      const assets = ['index.html', 'ocr/manifest.json', ...files.filter((name) => !isOcr(name)).map((name) => `assets/${name}`)].sort();
+      const assets = ['index.html', 'manifest.webmanifest', 'ocr/manifest.json', ...files.filter((name) => !isOcr(name) && !isOnDemandPdfAsset(name)).map((name) => `assets/${name}`)].sort();
       const digest = createHash('sha256');
       for (const name of assets) digest.update(name).update(readFileSync(join(output, name)));
       const version = digest.digest('hex').slice(0, 20);

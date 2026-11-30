@@ -95,6 +95,17 @@ export async function unlockOffline(profile: SyncConnection, password: string): 
   await restore(profile, await decryptJson<UnlockedProtection>(session, record.payload, AAD));
 }
 
+export async function hasRememberedDevice(profile: SyncConnection): Promise<boolean> {
+  try {
+    const databaseName = isTauriRuntime() ? accountDatabaseName()
+      : `${webLedgerNamespace(profile.serverId!, profile.accountId!, profile.replicaId)}database`;
+    const record = await trustedStore<TrustedRecord | undefined>('readonly', (store) => store.get('access'), databaseName);
+    return Boolean(record && record.expiresAt > Date.now());
+  } catch {
+    return false;
+  }
+}
+
 export async function unlockRememberedDevice(profile: SyncConnection): Promise<boolean> {
   if (accountProtection()?.profileId === profile.id) return true;
   const revision = accountProtectionRevision();

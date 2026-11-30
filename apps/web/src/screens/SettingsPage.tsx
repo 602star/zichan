@@ -5,7 +5,7 @@ import { useTabSet } from '../ui/useTabSet.js';
 import { useEffect } from 'react';
 import { useCompactView } from '../ui/useCompactView.js';
 import { TaskList, MobilePageHeader, useMobileSection } from '../ui/MobilePage.js';
-import { navigateTo, useScreenTarget } from '../screen-target.js';
+import { useScreenTarget } from '../screen-target.js';
 
 const TABS: readonly [SettingsSection, string][] = [
   ['ledger', '记账'],
@@ -47,11 +47,7 @@ export function SettingsPage({ theme, mode, resolvedMode, setTheme, setMode, sec
       { label: '本机备份', note: '恢复点、导出及数据自检', onClick: () => select('device') },
       { label: '服务器与同步', note: '连接、副本就绪与同步状态', onClick: () => select('server') },
       { label: '恢复数据', note: '先演练，再确认合并或替换', onClick: () => select('restore') },
-      { label: '解锁与安全', note: '应用锁与本机保护', onClick: () => select('security') },
-    ]} />
-    <TaskList title="账本资料" items={[
-      { label: '资料管理', note: '分类、交易对象、币种、价格与模板', onClick: () => navigateTo({ screen: 'manage' }) },
-      { label: '我的账号', note: '个人资料、邮箱与账号安全', onClick: () => navigateTo({ screen: 'account' }) },
+      { label: '解锁与安全', note: '指纹 / 人脸解锁与本机保护', onClick: () => select('security') },
     ]} />
   </div>;
   return (

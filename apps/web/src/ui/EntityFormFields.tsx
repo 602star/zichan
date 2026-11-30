@@ -8,6 +8,7 @@ import { useStore } from '../db/store.js';
 import { barcodeScannerAvailable } from '../device-capabilities.js';
 import { sanitizeNumericInput } from '../form-number.js';
 import { AttachmentPreview } from './AttachmentPreview.js';
+import { CalendarDatePicker } from './CalendarDatePicker.js';
 import { CategoryPicker, type FieldOption } from './CategoryPicker.js';
 import { ColorFieldInput } from './ColorFieldInput.js';
 import { DateTimeInput } from './DateTimeInput.js';
@@ -173,17 +174,15 @@ export function FormField(props: {
           onChange={(next) => set(f.key, next)}
         />
       ) : f.type === 'month' ? (
-        <input
+        <CalendarDatePicker
           id={fieldId}
-          name={f.key}
-          className="zc-input"
-          type="month"
+          granularity="month"
+          label={f.label}
           value={value}
-          placeholder={f.placeholder ?? 'YYYY-MM'}
-          onChange={(e) => set(f.key, e.target.value)}
           required={f.required}
-          aria-invalid={hasError || undefined}
-          aria-describedby={describedBy}
+          invalid={hasError}
+          describedBy={describedBy}
+          onChange={(next) => set(f.key, next)}
         />
       ) : f.type === 'payee' ? (
         <PayeePicker id={fieldId} payees={f.payees ?? []} categories={f.categories ?? []} payeeId={binding?.textOnly ? '' : value} merchant={values[binding?.nameKey ?? 'merchant'] ?? ''} categoryId={values[binding?.categoryKey ?? 'category'] ?? ''} type={payeeType} textOnly={binding?.textOnly} onChange={(id, name) => { if (!binding?.textOnly) set(f.key, id); set(binding?.nameKey ?? 'merchant', name); }} />

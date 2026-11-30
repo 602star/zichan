@@ -76,7 +76,8 @@ import {
 import { optionalTransactionFields } from '../transactionFormPrefs.js';
 import { ledgerAsOfDate } from '../as-of.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
-import { DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
+import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
+import { DATE_PRESETS, DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
 import {
   abortPreparedAttachments,
   commitPreparedAttachment,
@@ -195,27 +196,36 @@ function initialTransactionTab(): Tab {
   }
 }
 
-export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: boolean; onEntryClose?: () => void } = {}) {
+export function Transactions({ entryOnly = false, accountsOnly = false, initialAccountId, onEntryClose }: { entryOnly?: boolean; accountsOnly?: boolean; initialAccountId?: string; onEntryClose?: () => void } = {}) {
   const compactView = useCompactView();
   const screenTarget = useScreenTarget('transactions');
   const { store, bump, rev, preview } = useStore();
   const undo = useUndo(store, bump);
   const billUndo = useUndo();
   const snap = useSnapshot('transactions');
-  const [accountId, setAccountId] = useWorkspaceState('transactions.account', '');
+  const [workspaceAccountId, setWorkspaceAccountId] = useWorkspaceState('transactions.account', '');
+  const [mobileAccountId, setMobileAccountId] = useState(initialAccountId ?? '');
+  const accountId = compactView ? mobileAccountId : workspaceAccountId;
+  const setAccountId = useCallback((next: string) => {
+    if (compactView) setMobileAccountId(next);
+    else setWorkspaceAccountId(next);
+  }, [compactView, setWorkspaceAccountId]);
   const [accountRange, setAccountRange] = useWorkspaceState<DateRangeValue>('transactions.account-range', dateRangeValue('all'));
   const [assetId, setAssetId] = useWorkspaceState('transactions.asset', 'all');
   const [filters, setFilters] = useWorkspaceState<TransactionFilters>('transactions.filters', DEFAULT_FILTERS);
-  const [initialTab] = useState(initialTransactionTab);
+  const [initialTab] = useState<Tab>(() => accountsOnly ? 'accounts' : initialTransactionTab());
   const [tab, setTabState] = useState<Tab>(initialTab);
-  const [mobileTab, selectMobileTab] = useMobileSection('transactions', initialTab);
+  const [mobileTab, selectMobileTab] = useMobileSection('transactions', initialTab, { replace: true });
   const setTab = useCallback((next: Tab) => {
     setTabState(next);
-    if (!entryOnly) selectMobileTab(next);
-  }, [entryOnly, selectMobileTab]);
-  useEffect(() => { if (!entryOnly && compactView && ['records', 'accounts', 'budget', 'bills', 'dca'].includes(mobileTab)) setTabState(mobileTab as Tab); }, [mobileTab, compactView, entryOnly]);
+    if (!entryOnly && !accountsOnly) selectMobileTab(next);
+  }, [entryOnly, accountsOnly, selectMobileTab]);
   useEffect(() => {
-    if (entryOnly) return;
+    if (accountsOnly && initialAccountId) setAccountId(initialAccountId);
+  }, [accountsOnly, initialAccountId, setAccountId]);
+  useEffect(() => { if (!entryOnly && !accountsOnly && compactView && ['records', 'budget', 'bills', 'dca'].includes(mobileTab)) setTabState(mobileTab as Tab); }, [mobileTab, compactView, entryOnly, accountsOnly]);
+  useEffect(() => {
+    if (entryOnly || accountsOnly) return;
     if (screenTarget?.tab && ['records', 'accounts', 'budget', 'bills', 'dca'].includes(screenTarget.tab)) setTab(screenTarget.tab as Tab);
     if (screenTarget?.tab === 'accounts' && screenTarget.id) setAccountId(screenTarget.id);
     let active = true;
@@ -225,7 +235,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
       }).catch((cause) => { if (active) setTransactionReadError(cause instanceof Error ? cause.message : String(cause)); });
     }
     return () => { active = false; };
-  }, [screenTarget, store, entryOnly, setTab, setAccountId, setFilters]);
+  }, [screenTarget, store, entryOnly, accountsOnly, setTab, setAccountId, setFilters]);
   const [editingTx, setEditingTx] = useState<Transaction | 'new' | null>(null);
   const [entryGeneration, setEntryGeneration] = useState(0);
   const [entryFields, setEntryFields] = useState<Record<string, string>>({});
@@ -274,6 +284,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
   const [billFocusDate, setBillFocusDate] = useState(localToday);
   const [billRange, setBillRange] = useState<DateRangeValue>(() => dateRangeValue('all'));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [mobileSelectMode, setMobileSelectMode] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [categoryDrill, setCategoryDrill] = useState<CategoryDrill | null>(null);
   const [savedViewName, setSavedViewName] = useState('本月常用查询');
@@ -389,12 +400,18 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
     return () => window.removeEventListener('zichan:quick-transaction', openQuickTransaction);
   }, [entryOnly, setTab]);
   const visibleTabs: [Tab, string][] = usesAccounts
-    ? [['records', '流水'], ['accounts', '账户'], ['budget', '预算'], ['bills', '账单与还款'], ...(!compactView || tab === 'dca' ? [['dca', '定投'] as [Tab, string]] : [])]
+    ? [
+      ['records', '流水'],
+      ...(!compactView ? [['accounts', '账户'] as [Tab, string]] : []),
+      ['budget', '预算'],
+      ['bills', '账单与还款'],
+      ...(!compactView || tab === 'dca' ? [['dca', '定投'] as [Tab, string]] : []),
+    ]
     : [['records', '支出']];
-  const activeTab = usesAccounts ? tab : 'records';
+  const activeTab: Tab = accountsOnly ? 'accounts' : !usesAccounts ? 'records' : (compactView && tab === 'accounts' ? 'records' : tab);
   useEffect(() => {
-    if (!entryOnly) window.dispatchEvent(new CustomEvent('zichan:transaction-tab', { detail: activeTab }));
-  }, [activeTab, entryOnly]);
+    if (!entryOnly && !accountsOnly) window.dispatchEvent(new CustomEvent('zichan:transaction-tab', { detail: activeTab }));
+  }, [activeTab, entryOnly, accountsOnly]);
   const viewFilters = useMemo<TransactionFilters>(() => {
     if (usesAccounts) return filters;
     return {
@@ -578,7 +595,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
   }, [accountBalanceAggregates, snap]);
   const fundAccountsForRead = snap?.accounts.filter((account) => !account.isDeleted && !isLegacyExternalAccount(account)) ?? [];
   const selectedAccountForRead = fundAccountsForRead.find((account) => account.id === accountId)?.id
-    ?? fundAccountsForRead.find((account) => account.id === accountBalanceRows[0]?.accountId)?.id ?? fundAccountsForRead[0]?.id ?? '';
+    ?? (compactView ? '' : (fundAccountsForRead.find((account) => account.id === accountBalanceRows[0]?.accountId)?.id ?? fundAccountsForRead[0]?.id ?? ''));
   const selectedAssetForRead = assetId === 'all' ? undefined : assetId;
   const expectedAccountLedgerKey = `${selectedAccountForRead}\0${selectedAssetForRead ?? ''}\0${accountRange.from ?? ''}\0${accountRange.to ?? ''}`;
   useEffect(() => {
@@ -1401,24 +1418,32 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
         </button>
       );
   const guideDestinations = <div className="zc-first-entry-actions">
-    <button type="button" className={buttonCls} onClick={() => setTab('accounts')}>查看账户</button>
+    <button type="button" className={buttonCls} onClick={() => compactView ? navigateTo({ screen: 'assets', tab: 'accounts' }) : setTab('accounts')}>查看账户</button>
     <button type="button" className={buttonCls} onClick={() => setTab('bills')}>查看账单与还款</button>
-    <button type="button" className={buttonCls} onClick={() => navigateTo({ screen: 'fixed' })}>查看物品资产</button>
+    <button type="button" className={buttonCls} onClick={() => compactView ? navigateTo({ screen: 'assets', tab: 'items' }) : navigateTo({ screen: 'fixed' })}>查看物品资产</button>
     <button type="button" className={buttonCls} onClick={() => navigateTo({ screen: 'manage' })}>查看资料管理</button>
     <button type="button" className={buttonCls} onClick={() => navigateTo({ screen: 'settings', tab: 'device' })}>查看本机备份</button>
   </div>;
   return (
     <div className={`zc-ledger-page is-${activeTab}`} style={{ display: entryOnly ? 'none' : 'flex', flexDirection: 'column', gap: compactView ? 'var(--sp-5)' : 'var(--sp-3)' }}>
-      {vm.missingRateAssetCodes.length > 0 && (
+      {vm.missingRateAssetCodes.length > 0 && !accountsOnly && (
         <div className="zc-alert" role="status">
           缺少 {vm.missingRateAssetCodes.join('、')} → {vm.reportCurrencyCode} 的价格标记；相关流水不会静默当作 0，汇总和预算会标记为未完整折算。
         </div>
       )}
-      <div className="zc-transaction-local-tabs" style={{ display: !compactView && !['budget', 'dca'].includes(activeTab) ? 'none' : 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {!accountsOnly && (
+      <div className={`zc-transaction-local-tabs${compactView ? ' zc-tabs' : ''}`} style={{ display: !compactView && !['budget', 'dca'].includes(activeTab) ? 'none' : 'flex', gap: compactView ? 4 : 8, flexWrap: compactView ? 'nowrap' : 'wrap' }}>
         {visibleTabs.filter(([id]) => compactView || (['budget', 'dca'].includes(activeTab) ? ['budget', 'dca'].includes(id) : id === activeTab)).map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} className={activeTab === id ? primaryCls : buttonCls}>{label}</button>
+          <button
+            key={id}
+            type="button"
+            aria-pressed={activeTab === id}
+            onClick={() => setTab(id)}
+            className={compactView ? `zc-tab${activeTab === id ? ' is-active' : ''}` : (activeTab === id ? primaryCls : buttonCls)}
+          >{label}</button>
         ))}
       </div>
+      )}
 
       {compactView && reopenGuideControl}
       {onboarding && showFirstEntryGuide && activeTab === 'records' && (
@@ -1505,18 +1530,21 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
       {activeTab === 'records' && (
         <>
           <div className="zc-period-expenses" role="group" aria-label={`每日每周支出 · ${vm.reportCurrencyCode}`}>
-            {([{ preset: 'today', label: '今日支出', amount: vm.todayExpense }, { preset: 'this_week', label: '本周支出', amount: vm.weekExpense }] as const).map((period) => (
-              <button key={period.preset} type="button" aria-pressed={viewFilters.range === period.preset} onClick={() => {
-                const range = dateRangeValue(period.preset);
-                setCategoryDrill(null);
-                setFilters({ ...DEFAULT_FILTERS, range: range.preset, dateFrom: range.from, dateTo: range.to });
-                setRecordView('list');
-              }}><span>{period.label}</span><strong>{money(period.amount)}</strong><ChevronRight size={16} aria-hidden="true" /></button>
-            ))}
+            {([{ preset: 'today', label: '今日支出', amount: vm.todayExpense }, { preset: 'this_week', label: '本周支出', amount: vm.weekExpense }] as const).map((period) => {
+              const pressed = viewFilters.range === period.preset;
+              return (
+                <button key={period.preset} type="button" aria-pressed={pressed} onClick={() => {
+                  const range = dateRangeValue(pressed ? 'this_month' : period.preset);
+                  setCategoryDrill(null);
+                  setFilters({ ...DEFAULT_FILTERS, range: range.preset, dateFrom: range.from, dateTo: range.to });
+                  setRecordView('list');
+                }}><span>{period.label}</span><strong>{money(period.amount)}</strong><ChevronRight size={16} aria-hidden="true" /></button>
+              );
+            })}
           </div>
-          <SummaryGrid vm={vm} usesAccounts={usesAccounts} />
+          {!compactView && <SummaryGrid vm={vm} usesAccounts={usesAccounts} />}
           <section id="transaction-records" className="zc-ledger-records" aria-busy={transactionPageBusy} style={{ scrollMarginTop: 16 }}>
-            <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: compactView ? 16 : 10 }}>
+            <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: compactView ? 10 : 10 }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>{usesAccounts ? '日常流水' : '日常支出'}</h2>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 3 }}>
@@ -1525,7 +1553,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {!compactView && reopenGuideControl}
-                <button onClick={openNewTransaction} className="zc-header-primary zc-btn zc-btn--primary">{usesAccounts ? '+ 记账' : '+ 记支出'}</button>
+                {!compactView && <button onClick={openNewTransaction} className="zc-header-primary zc-btn zc-btn--primary">{usesAccounts ? '+ 记账' : '+ 记支出'}</button>}
                 <details className="zc-ledger-more" onKeyDown={(event) => {
                   if (event.key === 'Escape' && event.currentTarget.open) {
                     event.preventDefault();
@@ -1539,6 +1567,18 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
                 }}>
                   <summary className="zc-btn">更多操作</summary>
                   <div className="zc-ledger-more-panel">
+                    {compactView && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileSelectMode((current) => {
+                            if (current) setSelectedIds([]);
+                            return !current;
+                          });
+                        }}
+                        className="zc-menu-item"
+                      >{mobileSelectMode ? '退出批量选择' : '批量选择'}</button>
+                    )}
                     <button onClick={() => setShowVoided((value) => !value)} className="zc-menu-item">作废记录 {voidedPage?.totalCount ?? 0}</button>
                     <button onClick={() => setEditingCategory('new')} className="zc-menu-item">新增分类</button>
                     <button onClick={() => setEditingPayee('new')} className="zc-menu-item">新增交易对象</button>
@@ -1554,7 +1594,6 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
                 onChange={(next) => setFilters((current) => ({ ...current, range: next.preset, dateFrom: next.from, dateTo: next.to }))}
                 view={recordView}
                 onViewChange={setRecordView}
-                collapseDatesOnMobile
                 compact
               />
               {activeFilterCount > 0 && <button type="button" className="zc-transaction-clear-desktop zc-btn" onClick={clearOtherFilters}>清除其他筛选</button>}
@@ -1632,15 +1671,32 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
                 {(voidedPage?.transactions.length ?? 0) === 0 && <div style={{ padding: '12px 0', fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>当前时间范围没有已作废流水。</div>}
               </div>
             )}
-            {selectedIds.length > 0 && (
+            {(selectedIds.length > 0 || (compactView && mobileSelectMode)) && (
               <div className="zc-responsive-action-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--border)' }}>
-                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', fontWeight: 'var(--fw-medium)' }}>已选择 {selectedIds.length} 条流水</span>
+                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', fontWeight: 'var(--fw-medium)' }}>
+                  {selectedIds.length > 0 ? `已选择 ${selectedIds.length} 条流水` : '批量选择模式 · 勾选下方流水'}
+                </span>
                 <span style={{ display: 'flex', gap: 8 }}>
-                  <button onClick={() => setBatchOpen(true)} className={primaryCls}>批量修改</button>
-                  <button onClick={() => setSelectedIds([])} className={buttonCls}>清空选择</button>
+                  {selectedIds.length > 0 && <button onClick={() => setBatchOpen(true)} className={primaryCls}>批量修改</button>}
+                  <button onClick={() => { setSelectedIds([]); setMobileSelectMode(false); }} className={buttonCls}>{selectedIds.length > 0 ? '清空选择' : '完成'}</button>
                 </span>
               </div>
             )}
+            {compactView && (() => {
+              const rangeLabel = viewFilters.range === 'custom'
+                ? `${viewFilters.dateFrom || '起'} ~ ${viewFilters.dateTo || '今'}`
+                : (DATE_PRESETS.find((preset) => preset.value === viewFilters.range)?.label ?? '当前范围');
+              const hasIncome = usesAccounts && !D(vm.filteredIncome).isZero();
+              return (
+                <div className="zc-mobile-range-subtotal" role="status" aria-label="当前筛选范围小计">
+                  <span className="zc-mobile-range-subtotal-scope">{rangeLabel} · {vm.count} 笔</span>
+                  <span className="zc-mobile-range-subtotal-amounts">
+                    <span className="is-expense">支 {money(vm.filteredExpense)}</span>
+                    {hasIncome && <span className="is-income">收 {money(vm.filteredIncome)}</span>}
+                  </span>
+                </div>
+              );
+            })()}
             {recordView === 'list' ? (
               <TransactionList
                 resetKey={readyTransactionRead.browseKey}
@@ -1653,7 +1709,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
                 locationName={locationName}
                 attachmentCount={(tx) => txAttachments(tx.id).length}
                 selectedIds={selectedIds}
-                setSelectedIds={setSelectedIds}
+                setSelectedIds={!compactView || mobileSelectMode ? setSelectedIds : undefined}
                 refundRemaining={remainingRefundAmount}
                 refundsFor={refundsOf}
                 onManageRefunds={setRefundHistoryFor}
@@ -1692,7 +1748,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
             </div>
             {activeTemplates.length > 0 && (
               <div className="zc-transaction-template-rail" aria-label="常用记账模板">
-                <span className="zc-caption" style={{ alignSelf: 'center', marginRight: 4 }}>快速记一笔：</span>
+                <span className="zc-caption" style={{ alignSelf: 'center', marginRight: 4, flexShrink: 0, whiteSpace: 'nowrap' }}>快速记一笔：</span>
                 {activeTemplates.slice(0, 10).map((tpl) => (
                   <button key={tpl.id} onClick={() => createFromTemplate(tpl)} className={buttonCls}>
                     {tpl.name}{tpl.amount ? ` · ${tpl.amount}` : ''}
@@ -1707,25 +1763,50 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
             * 是它唯一的读法，二级分类名被挤成省略号后就等于没画。顺序也顺着阅读：
             * 先看「这个月钱花在哪」，再看「几个月下来怎么走」。
             */}
-          <div id="transaction-charts" ref={chartAnchorRef} className="zc-chart-stack" style={{ scrollMarginTop: 16 }}>
-            <ExpenseCompositionCard
-              vm={vm}
-              drill={drillView}
-              parentLabel={categoryLabel(drillView?.parent ?? '', readySnap.categories)}
-              filteredCount={readyTransactionRead.page.totalCount}
-              filteredBusy={transactionPageBusy || readyTransactionRead.browseKey !== browseKey}
-              onViewRecords={scrollToRecordsSmooth}
-              onSelectParent={toggleParentDrill}
-              onSelectChild={toggleChildDrill}
-            />
-            <Trend
-              vm={vm}
-              months={trendMonths}
-              onMonthsChange={setTrendMonths}
-              focus={trendFocus}
-              onFocusChange={setTrendFocus}
-            />
-          </div>
+          {compactView && readyTransactionRead.page.totalCount === 0 && vm.count === 0 ? (
+            <details className="zc-mobile-disclosure">
+              <summary>收支构成与趋势图表</summary>
+              <div id="transaction-charts" ref={chartAnchorRef} className="zc-chart-stack" style={{ scrollMarginTop: 16 }}>
+                <ExpenseCompositionCard
+                  vm={vm}
+                  drill={drillView}
+                  parentLabel={categoryLabel(drillView?.parent ?? '', readySnap.categories)}
+                  filteredCount={readyTransactionRead.page.totalCount}
+                  filteredBusy={transactionPageBusy || readyTransactionRead.browseKey !== browseKey}
+                  onViewRecords={scrollToRecordsSmooth}
+                  onSelectParent={toggleParentDrill}
+                  onSelectChild={toggleChildDrill}
+                />
+                <Trend
+                  vm={vm}
+                  months={trendMonths}
+                  onMonthsChange={setTrendMonths}
+                  focus={trendFocus}
+                  onFocusChange={setTrendFocus}
+                />
+              </div>
+            </details>
+          ) : (
+            <div id="transaction-charts" ref={chartAnchorRef} className="zc-chart-stack" style={{ scrollMarginTop: 16 }}>
+              <ExpenseCompositionCard
+                vm={vm}
+                drill={drillView}
+                parentLabel={categoryLabel(drillView?.parent ?? '', readySnap.categories)}
+                filteredCount={readyTransactionRead.page.totalCount}
+                filteredBusy={transactionPageBusy || readyTransactionRead.browseKey !== browseKey}
+                onViewRecords={scrollToRecordsSmooth}
+                onSelectParent={toggleParentDrill}
+                onSelectChild={toggleChildDrill}
+              />
+              <Trend
+                vm={vm}
+                months={trendMonths}
+                onMonthsChange={setTrendMonths}
+                focus={trendFocus}
+                onFocusChange={setTrendFocus}
+              />
+            </div>
+          )}
         </>
       )}
 
@@ -1750,79 +1831,115 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
       />}
 
       {activeTab === 'dca' && <DcaPlans />}
-      {activeTab === 'budget' && (
+      {activeTab === 'budget' && (() => {
+        const budgetTotalsKnown = budgetRows.length > 0 && budgetRows.every((row) => row.conversionKnown);
+        const budgetTotalAvailable = budgetTotalsKnown ? budgetRows.reduce((sum, row) => sum.plus(row.available), D(0)) : D(0);
+        const budgetTotalActual = budgetTotalsKnown ? budgetRows.reduce((sum, row) => sum.plus(row.actual), D(0)) : D(0);
+        const budgetTotalRemaining = budgetTotalAvailable.minus(budgetTotalActual);
+        const budgetTotalRatio = budgetTotalAvailable.gt(0) ? budgetTotalActual.div(budgetTotalAvailable).toNumber() : 0;
+        const budgetTotalOver = budgetTotalActual.gt(budgetTotalAvailable);
+        return (
         <div className="zc-card">
-          <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, marginBottom: 14 }}>
+          <div className="zc-responsive-header zc-budget-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, marginBottom: 14 }}>
             <div>
               <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>{budgetView === 'year' ? `${budgetMonth.slice(0, 4)} 年度预算` : `${budgetMonth} 分类预算`}</div>
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4 }}>预算冻结创建时币种，统一折算为 {vm.reportCurrencyCode}；拆分交易进入对应二级分类。</div>
+              {!compactView && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4 }}>预算冻结创建时币种，统一折算为 {vm.reportCurrencyCode}；拆分交易进入对应二级分类。</div>}
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              <button onClick={() => setBudgetView('year')} className={budgetView === 'year' ? primaryCls : buttonCls}>年度</button>
-              <button onClick={() => setBudgetView('month')} className={budgetView === 'month' ? primaryCls : buttonCls}>月份</button>
+            <div className="zc-budget-controls" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <div className="zc-segmented" role="tablist" aria-label="预算周期视图">
+                <button type="button" role="tab" aria-selected={budgetView === 'month'} onClick={() => setBudgetView('month')} className={budgetView === 'month' ? 'is-active' : undefined}>月份</button>
+                <button type="button" role="tab" aria-selected={budgetView === 'year'} onClick={() => setBudgetView('year')} className={budgetView === 'year' ? 'is-active' : undefined}>年度</button>
+              </div>
               {budgetView === 'year'
-                ? <input aria-label="预算年度" className="zc-input" type="number" min="1900" max="9999" value={budgetMonth.slice(0, 4)} onChange={(event) => setBudgetMonth(`${event.target.value || localToday().slice(0, 4)}-01`)} style={{ width: 108 }} />
-                : <input aria-label="预算月份" className="zc-input" type="month" value={budgetMonth} onChange={(event) => setBudgetMonth(event.target.value)} style={{ width: 150 }} />}
+                ? <CalendarDatePicker granularity="year" required label="预算年度" value={budgetMonth.slice(0, 4)} onChange={(year) => setBudgetMonth(`${year || localToday().slice(0, 4)}-${budgetMonth.slice(5, 7) || '01'}`)} />
+                : <CalendarDatePicker granularity="month" required label="预算月份" value={budgetMonth} onChange={(next) => { if (next) setBudgetMonth(next); }} />}
               <button onClick={() => setEditingBudget('new')} className={primaryCls}>+ 预算</button>
             </div>
           </div>
+          {budgetView === 'month' && budgetTotalsKnown && (
+            <div className="zc-budget-summary" aria-label="本月总预算汇总">
+              <div className="zc-budget-summary-head">
+                <span className="zc-budget-summary-label">本月总预算 · {budgetRows.length} 项</span>
+                <strong style={{ color: budgetTotalOver ? 'var(--negative)' : 'var(--fg)' }}>
+                  {budgetTotalOver ? `超支 ${money(budgetTotalRemaining.abs())}` : `剩余 ${money(budgetTotalRemaining)}`}
+                </strong>
+              </div>
+              <div className="zc-budget-bar">
+                <div style={{ width: `${Math.min(100, Math.max(budgetTotalActual.gt(0) ? 3 : 0, budgetTotalRatio * 100))}%`, background: budgetTotalOver ? 'var(--negative)' : 'var(--accent)' }} />
+              </div>
+              <div className="zc-budget-summary-meta">
+                <span>已用 {money(budgetTotalActual)}</span>
+                <span>可用 {money(budgetTotalAvailable)}</span>
+              </div>
+            </div>
+          )}
           {budgetView === 'year' ? (
-            <div className="zc-budget-grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+            <div className="zc-budget-grid is-year">
               {budgetYearRows.map((row) => (
                 <button key={row.month} onClick={() => { setBudgetMonth(row.month); setBudgetView('month'); }} className="zc-budget-row">
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{Number(row.month.slice(5))} 月</b><span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)' }}>{row.rows.length} 项</span></div>
-                  <div style={{ marginTop: 14, fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>预算 {money(row.planned)}</div>
-                  <div style={{ marginTop: 5, fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', color: row.actual.gt(row.planned) ? 'var(--negative)' : 'var(--fg)' }}>实际 {money(row.actual)}</div>
+                  <div style={{ marginTop: compactView ? 8 : 14, fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>预算 {money(row.planned)}</div>
+                  <div style={{ marginTop: 4, fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', color: row.actual.gt(row.planned) ? 'var(--negative)' : 'var(--fg)' }}>实际 {money(row.actual)}</div>
                 </button>
               ))}
             </div>
           ) : (
             <div className="zc-budget-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-              {budgetRows.map((b) => (
+              {budgetRows.map((b) => {
+                const hasCarry = !D(b.carryIn).isZero() || !D(b.carryOut).isZero();
+                return (
                 <button key={b.id ?? b.category} onClick={() => compactView ? setBudgetDetailKey(b.id ?? b.category) : setEditingBudget(snap.budgetCategories.find((x) => x.id === b.id) ?? 'new')} className="zc-budget-row">
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>
                     <span>{b.label}</span>
                     <span style={{ color: b.over ? 'var(--negative)' : b.conversionKnown ? 'var(--fg)' : 'var(--warning)' }}>{b.conversionKnown ? money(b.remaining) : '未折算'}</span>
                   </div>
-                  <div style={{ height: 8, background: 'var(--surface-2)', borderRadius: 'var(--r-pill)', overflow: 'hidden', margin: '10px 0' }}>
-                    <div style={{ height: 8, width: `${Math.min(100, Math.max(3, b.usedRatio * 100))}%`, background: b.over ? 'var(--negative)' : 'var(--accent)', borderRadius: 'var(--r-pill)' }} />
+                  <div className="zc-budget-bar">
+                    <div style={{ width: `${Math.min(100, Math.max(3, b.usedRatio * 100))}%`, background: b.over ? 'var(--negative)' : 'var(--accent)' }} />
                   </div>
                   <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>
-                    {b.conversionKnown ? `已用 ${money(b.actual)} / 可用 ${money(b.available)} · 上月结转 ${money(b.carryIn)} · 下月 ${money(b.carryOut)}` : '缺少流水或预算币种汇率'} · 原预算 {b.plannedNative}
+                    {compactView
+                      ? (b.conversionKnown
+                        ? `已用 ${money(b.actual)} / ${money(b.available)}${hasCarry && !D(b.carryIn).isZero() ? ` · 结转 ${money(b.carryIn)}` : ''}`
+                        : '缺少流水或预算币种汇率')
+                      : `${b.conversionKnown ? `已用 ${money(b.actual)} / 可用 ${money(b.available)} · 上月结转 ${money(b.carryIn)} · 下月 ${money(b.carryOut)}` : '缺少流水或预算币种汇率'} · 原预算 ${b.plannedNative}`}
                   </div>
                 </button>
-              ))}
+                );
+              })}
               {budgetRows.length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>该月份暂无预算</div>}
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {activeTab === 'bills' && (
         <div className="zc-card">
-          <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+          <div className="zc-responsive-header zc-bills-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
             <div>
               <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>账单与还款计划</div>
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', marginTop: 4 }}>不关联账户也能记录。默认只列计划；处理时可仅标记完成，或明确登记流水。</div>
+              {!compactView && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', marginTop: 4 }}>不关联账户也能记录。默认只列计划；处理时可仅标记完成，或明确登记流水。</div>}
             </div>
             <button onClick={() => openNewBill()} className={primaryCls}>+ 新增账单</button>
           </div>
           <div className="zc-bill-presets" role="group" aria-label="常用账单类型">
             {['房租', '水电燃气', '订阅续费', '信用卡还款', '借款还款', '分期付款'].map((name) => <button type="button" key={name} className="zc-btn zc-btn--sm" onClick={() => openNewBill({ name, frequency: 'monthly', autoCreate: 'false', linkAccount: 'false', ...(name === '分期付款' ? { limitMode: 'count', periodCount: '12' } : {}) })}>{name}</button>)}
           </div>
-          <p className="zc-caption">还款已在消费时记过账，或在其他地方处理完成，可选“仅标记已处理”，不会重复计入支出。只有主动登记流水或开启自动补齐时才会写入收支。</p>
+          {!compactView && <p className="zc-caption">还款已在消费时记过账，或在其他地方处理完成，可选“仅标记已处理”，不会重复计入支出。只有主动登记流水或开启自动补齐时才会写入收支。</p>}
           {billActionError && <p role="alert">{billActionError}</p>}
-          <div style={{ marginBottom: 14 }}><DateRangeBar value={billRange} onChange={setBillRange} view={billView} onViewChange={setBillView} /></div>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            padding: '10px 12px', marginBottom: 14, background: 'var(--surface-2)', border: '1px solid var(--border)',
-          }}>
-            <b style={{ fontSize: 'var(--fs-caption)' }}>待补齐 {scheduledBacklog.length} 期</b>
-            <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>
-              其中失败 {scheduledBacklog.filter((row) => row.status === 'failed').length} 期
-            </span>
-            {scheduledBacklog[0] && <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-secondary)' }}>最早：{scheduledBacklog[0].occurrenceDate} · {scheduledBacklog[0].scheduleName}</span>}
-          </div>
+          <div style={{ marginBottom: 14 }}><DateRangeBar value={billRange} onChange={setBillRange} view={billView} onViewChange={setBillView} compact /></div>
+          {scheduledBacklog.length > 0 && (
+            <div className="zc-bill-backlog-banner" style={{
+              display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+              padding: '10px 12px', marginBottom: 14, background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)',
+            }}>
+              <b style={{ fontSize: 'var(--fs-caption)' }}>待补齐 {scheduledBacklog.length} 期</b>
+              <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>
+                其中失败 {scheduledBacklog.filter((row) => row.status === 'failed').length} 期
+              </span>
+              {scheduledBacklog[0] && <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-secondary)' }}>最早：{scheduledBacklog[0].occurrenceDate} · {scheduledBacklog[0].scheduleName}</span>}
+            </div>
+          )}
           {billView === 'list' ? (
             <>{compactView && <TaskList label="定期账单" items={vm.schedules.filter((schedule) => isDateInRange(schedule.nextDate, billRange)).map((schedule) => ({ label: schedule.name, note: `${schedule.nextDate} · ${scheduleLabel(schedule.status)}`, value: schedule.amount, onClick: () => { setBillActionError(''); setBillDetailKey(schedule.id); } }))} />}
             {!compactView &&
@@ -1866,27 +1983,71 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
               emptyText="该时间范围内没有定期交易待办。"
             />
           )}
+          {compactView ? (
+            <details className="zc-mobile-disclosure" style={{ marginTop: 16 }} open={executionHistory.some((execution) => execution.status === 'failed')}>
+              <summary>
+                执行历史（{executionHistory.length}）
+                {executionHistory.some((execution) => execution.status === 'failed') && (
+                  <span style={{ color: 'var(--negative)', marginLeft: 8 }}>含失败</span>
+                )}
+              </summary>
+              <div className="zc-scroll-x" style={{ marginTop: 10 }}>
+                <table className="zc-card-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead><tr><th style={thStyle}>计划</th><th style={thStyle}>期次</th><th style={thStyle}>结果</th><th style={thStyle}>尝试时间</th><th style={thStyle}>详情</th><th style={thStyle}></th></tr></thead>
+                  <tbody>
+                    {executionHistory.map((execution) => (
+                      <tr key={execution.id}>
+                        <td data-label="计划" style={tdStyle}>{scheduleById.get(execution.scheduleId)?.name ?? execution.scheduleId}</td>
+                        <td data-label="期次" style={tdStyle}>{execution.occurrenceDate}</td>
+                        <td data-label="结果" style={{
+                          ...tdStyle,
+                          color: execution.status === 'created' ? 'var(--positive)' : execution.status === 'failed' ? 'var(--negative)' : 'var(--fg-subtle)',
+                          fontWeight: 'var(--fw-bold)',
+                        }}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
+                        <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? new Date(execution.attemptedAt).toLocaleString() : '—'}</td>
+                        <td data-label="详情" style={{ ...tdStyle, maxWidth: 320 }}>
+                          {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? `流水 ${execution.transactionId.slice(0, 8)}` : '未生成流水，具体处理原因见操作历史')}
+                          {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${new Date(execution.nextRetryAt).toLocaleString()}` : ''}</div>}
+                        </td>
+                        <td data-label="操作" style={{ ...tdStyle, textAlign: 'right' }}>
+                          {execution.status === 'failed' && (
+                            <button
+                              type="button"
+                              disabled={retryingExecutionId === execution.id}
+                              onClick={() => void retryScheduleExecution(execution.id)}
+                              className={buttonCls}
+                            >{retryingExecutionId === execution.id ? '重试中…' : '立即重试'}</button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {executionHistory.length === 0 && <tr><td colSpan={6} style={{ ...tdStyle, color: 'var(--text-tertiary)' }}>还没有执行记录</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          ) : (
           <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
             <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', marginBottom: 10 }}>执行历史</div>
             <div className="zc-scroll-x">
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <table className="zc-card-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={thStyle}>计划</th><th style={thStyle}>期次</th><th style={thStyle}>结果</th><th style={thStyle}>尝试时间</th><th style={thStyle}>详情</th><th style={thStyle}></th></tr></thead>
                 <tbody>
                   {executionHistory.map((execution) => (
                     <tr key={execution.id}>
-                      <td style={tdStyle}>{scheduleById.get(execution.scheduleId)?.name ?? execution.scheduleId}</td>
-                      <td style={tdStyle}>{execution.occurrenceDate}</td>
-                      <td style={{
+                      <td data-label="计划" style={tdStyle}>{scheduleById.get(execution.scheduleId)?.name ?? execution.scheduleId}</td>
+                      <td data-label="期次" style={tdStyle}>{execution.occurrenceDate}</td>
+                      <td data-label="结果" style={{
                         ...tdStyle,
                         color: execution.status === 'created' ? 'var(--positive)' : execution.status === 'failed' ? 'var(--negative)' : 'var(--fg-subtle)',
                         fontWeight: 'var(--fw-bold)',
                       }}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
-                      <td style={tdStyle}>{execution.attemptedAt ? new Date(execution.attemptedAt).toLocaleString() : '—'}</td>
-                      <td style={{ ...tdStyle, maxWidth: 320 }}>
+                      <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? new Date(execution.attemptedAt).toLocaleString() : '—'}</td>
+                      <td data-label="详情" style={{ ...tdStyle, maxWidth: 320 }}>
                         {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? `流水 ${execution.transactionId.slice(0, 8)}` : '未生成流水，具体处理原因见操作历史')}
                         {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${new Date(execution.nextRetryAt).toLocaleString()}` : ''}</div>}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'right' }}>
+                      <td data-label="操作" style={{ ...tdStyle, textAlign: 'right' }}>
                         {execution.status === 'failed' && (
                           <button
                             type="button"
@@ -1903,6 +2064,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
               </table>
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -1970,7 +2132,7 @@ export function Transactions({ entryOnly = false, onEntryClose }: { entryOnly?: 
           initialFieldValues={editingTx === 'new' && !refundDraft && !templateDraft ? entryFields : undefined}
           retainEntryFields={retainEntryFields}
           onRetainEntryFieldsChange={setRetainEntryFields}
-          onSaveContinue={!compactView && editingTx === 'new' && !refundDraft ? (values) => {
+          onSaveContinue={editingTx === 'new' && !refundDraft ? (values) => {
             setEntryFields(continuedEntryFields(values, retainEntryFields));
             setTemplateDraft(null);
             setEntryGeneration((current) => current + 1);
@@ -2587,18 +2749,17 @@ function SummaryGrid({ vm, usesAccounts }: { vm: NonNullable<ReturnType<typeof b
   </div>;
   if (!usesAccounts) {
     return (
-      <div className="zc-transaction-summary-grid is-simple" role="group" aria-label="本月收支摘要">
-        <div className="zc-transaction-summary-metric"><Kpi label={`${vm.month} 本月支出`} value={money(vm.expense)} tone="var(--negative)" sub="自动汇总全部支出" /></div>
-        <div className="zc-transaction-summary-metric"><Kpi label="当前范围" value={`${vm.count} 笔`} tone="var(--accent)" sub={`合计支出 ${money(vm.filteredExpense)}`} /></div>
+      <div className="zc-transaction-summary-grid is-simple" role="group" aria-label="当前范围支出摘要">
+        <div className="zc-transaction-summary-metric"><Kpi label="当前支出" value={money(vm.filteredExpense)} tone="var(--negative)" sub="" /></div>
+        <div className="zc-transaction-summary-metric"><Kpi label="笔数" value={`${vm.count} 笔`} tone="var(--fg)" sub="" /></div>
       </div>
     );
   }
   return (
-    <div className="zc-transaction-summary-grid has-accounts" role="group" aria-label="本月收支摘要">
-      <div className="zc-transaction-summary-metric"><Kpi label={`${vm.month} 本月收入`} value={money(vm.income)} tone="var(--positive)" sub="不受筛选影响" /></div>
-      <div className="zc-transaction-summary-metric"><Kpi label={`${vm.month} 本月支出`} value={money(vm.expense)} tone="var(--negative)" sub={usesAccounts ? '转账不计入支出' : '只统计收入和支出'} /></div>
-      <div className="zc-transaction-summary-metric"><Kpi label="本月结余" value={signedMoney(vm.net)} tone={Number(vm.net) >= 0 ? 'var(--positive)' : 'var(--negative)'} sub="收入 - 支出" /></div>
-      <div className="zc-transaction-summary-metric"><Kpi label="当前筛选" value={`${vm.count} 条`} tone="var(--accent)" sub={`收 ${money(vm.filteredIncome)} · 支 ${money(vm.filteredExpense)} · ${signedMoney(vm.filteredNet)}`} /></div>
+    <div className="zc-transaction-summary-grid is-mobile-strip" role="group" aria-label="当前范围收支摘要">
+      <div className="zc-transaction-summary-metric"><Kpi label="支出" value={money(vm.filteredExpense)} tone="var(--negative)" sub="" /></div>
+      <div className="zc-transaction-summary-metric"><Kpi label="收入" value={money(vm.filteredIncome)} tone="var(--positive)" sub="" /></div>
+      <div className="zc-transaction-summary-metric"><Kpi label="结余" value={signedMoney(vm.filteredNet)} tone={D(vm.filteredNet).gte(0) ? 'var(--positive)' : 'var(--negative)'} sub="" /></div>
     </div>
   );
 }
@@ -2672,22 +2833,38 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
     if (previousCompact.current !== compact) setPanel(null);
     previousCompact.current = compact;
   }, [compact]);
+  const [gestureHintDismissed, setGestureHintDismissed] = useState(() => {
+    try { return globalThis.localStorage?.getItem('zichan.mobile.gestureHintDismissed') === '1'; } catch { return false; }
+  });
+  const dismissGestureHint = () => {
+    setGestureHintDismissed(true);
+    try { globalThis.localStorage?.setItem('zichan.mobile.gestureHintDismissed', '1'); } catch { /* ignore */ }
+  };
   return (
     <div className="zc-transaction-days">
-      <p className="zc-record-gesture-hint">点按查看详情，长按或左右滑动打开流水操作。</p>
-      {vm.groups.length > 0 && <>
-        <div className="zc-transaction-day-controls">
-          <span>{dayMode === 'recent' ? '默认展开近 7 天 · 含今天' : `共 ${vm.groups.length} 天 · ${vm.count} 笔`}</span>
-          <div role="group" aria-label="日期展开控制">
-            <button type="button" className="zc-btn zc-btn--sm" disabled={vm.groups.every(expandedDay)} onClick={() => setAllDays('all')}>全部展开</button>
-            <button type="button" className="zc-btn zc-btn--sm" disabled={vm.groups.every((group) => !expandedDay(group))} onClick={() => setAllDays('none')}>全部折叠</button>
-          </div>
+      {!gestureHintDismissed && (
+        <div className="zc-record-gesture-hint">
+          <span>点按查看详情，长按或左右滑动打开流水操作。</span>
+          <button type="button" className="zc-record-gesture-hint-close" aria-label="不再显示手势提示" onClick={dismissGestureHint}>知道了</button>
         </div>
+      )}
+      {vm.groups.length > 0 && <>
+        {(!compact || vm.groups.length > 2) && (
+          <div className="zc-transaction-day-controls">
+            <span>{dayMode === 'recent' ? '默认展开近 7 天 · 含今天' : `共 ${vm.groups.length} 天 · ${vm.count} 笔`}</span>
+            <div role="group" aria-label="日期展开控制">
+              <button type="button" className="zc-btn zc-btn--sm" disabled={vm.groups.every(expandedDay)} onClick={() => setAllDays('all')}>全部展开</button>
+              <button type="button" className="zc-btn zc-btn--sm" disabled={vm.groups.every((group) => !expandedDay(group))} onClick={() => setAllDays('none')}>全部折叠</button>
+            </div>
+          </div>
+        )}
         {vm.groups.some(expandedDay) && <table className="zc-transaction-table zc-transaction-columns" aria-hidden="true">{columns()}</table>}
       </>}
       {vm.groups.length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)', padding: '20px 0' }}>暂无流水</div>}
       {vm.groups.map((g) => {
         const expanded = expandedDay(g);
+        const hasDayIncome = !D(g.income).isZero();
+        const hasDayExpense = !D(g.expense).isZero();
         return (
         <section className={`zc-transaction-day${expanded ? '' : ' is-collapsed'}`} key={g.key}>
           <div className="zc-transaction-day-summary" aria-label={`${g.label}收支小计`}>
@@ -2699,8 +2876,12 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
               <span className="zc-transaction-day-date">{g.label}</span><span className="zc-transaction-day-count">{g.items.length} 笔</span>
             </button>
             <span>
-              {usesAccounts && <span className="zc-day-income">收入 {num(g.income, vm.reportCurrencyDecimals)}</span>}
-              <span className="zc-day-expense">支出合计 <strong>{num(g.expense, vm.reportCurrencyDecimals)}</strong> <span className="zc-day-currency">{vm.reportCurrencyCode}</span></span>
+              {usesAccounts && (!compact || hasDayIncome) && (
+                <span className="zc-day-income">{compact ? '收' : '收入'} {num(g.income, vm.reportCurrencyDecimals)}</span>
+              )}
+              {(!compact || hasDayExpense || !hasDayIncome) && (
+                <span className="zc-day-expense">{compact ? '支' : '支出合计'} <strong>{num(g.expense, vm.reportCurrencyDecimals)}</strong> {!compact && <span className="zc-day-currency">{vm.reportCurrencyCode}</span>}</span>
+              )}
               {g.incomplete && <span className="zc-day-incomplete">未完整折算</span>}
             </span>
           </div>
@@ -2763,6 +2944,8 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
                   key={tx.id}
                   {...gestures.bind(tx.id)}
                   data-gesture-direction={gestures.preview?.id === tx.id ? gestures.preview.direction : undefined}
+                  data-gesture-ready={gestures.preview?.id === tx.id && gestures.preview.ready ? 'true' : undefined}
+                  style={gestures.preview?.id === tx.id ? { transform: `translateX(${gestures.preview.offset}px)`, transition: 'none' } : undefined}
                   aria-expanded={!compact ? panel?.id === tx.id : undefined}
                   tabIndex={0}
                   onKeyDown={(event) => {

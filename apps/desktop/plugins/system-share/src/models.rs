@@ -7,6 +7,8 @@ pub struct ShareRequest {
     pub mime_type: String,
     pub contents: String,
     pub title: String,
+    #[serde(default)]
+    pub encoding: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

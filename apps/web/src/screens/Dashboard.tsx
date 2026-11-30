@@ -9,7 +9,8 @@ import { buildDashboardAgenda } from '../selectors/dashboard-agenda.js';
 import { money, signedMoney, pct, num } from '../format.js';
 import { amountColor } from '../ui/styles.js';
 import { Card, CardAlert, CardEmpty, CardGroup, CardMetric } from '../ui/Card.js';
-import { DateRangeBar, dateRangeValue, type DateRangeValue } from '../ui/DateRangeBar.js';
+import { DateRangeBar, DATE_PRESETS, dateRangeValue, type DateRangeValue } from '../ui/DateRangeBar.js';
+import { TimeRangeSelect } from '../ui/TimeRangeSelect.js';
 import { AddConversionModal } from './AddConversionModal.js';
 import { listSavedBackups, type SavedBackup } from '../db/backups.js';
 import { readSafetyState, type SafetyState } from '../db/safety.js';
@@ -110,38 +111,76 @@ export function Dashboard() {
   const otherTasks = tasks.filter((task) => task.kind !== 'scheduled');
   const hasNegativeAllocation = vm.alloc.some((item) => D(item.value).isNegative());
   const showAllocationRatios = !partial('netWorth') && !hasNegativeAllocation;
+  const hasNonZeroAllocation = vm.alloc.some((item) => !D(item.value).isZero());
+  const showMobileAssetModules = !spendingFirst || hasNonZeroAllocation;
   const agendaCard = snap && <DashboardAgenda key="agenda" items={agenda} assets={snap.assets} today={today} compact={compactView} />;
   const recentCard = snap && <DashboardRecent key="recent" rows={transactionReadModel?.recentTransactions ?? []} assets={snap.assets} accounts={snap.accounts} compact={compactView} />;
 
+  const compactRangeNote = (() => {
+    const { from, to } = dateRange;
+    if (!from && !to) return `全部时间 · ${vm.reportCurrencyCode}`;
+    if (from && to && from === to) return `${from} · ${vm.reportCurrencyCode}`;
+    const thisYear = today.slice(0, 4);
+    if (from && to && from.slice(0, 4) === thisYear && to.slice(0, 4) === thisYear) {
+      return `${from.slice(5)} ~ ${to.slice(5)} · ${vm.reportCurrencyCode}`;
+    }
+    return `${from ?? '起'} ~ ${to ?? '今'} · ${vm.reportCurrencyCode}`;
+  })();
+
   return (
-    <div className="zc-desktop-workbench" style={compactView ? { display: 'flex', flexDirection: 'column', gap: 'var(--sp-5)' } : undefined}>
-      <DateRangeBar value={dateRange} onChange={setDateRange} collapseDatesOnMobile />
+    <div className="zc-desktop-workbench" style={compactView ? { display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' } : undefined}>
+      {(!compactView || dateRange.preset === 'custom') && (
+        <DateRangeBar value={dateRange} onChange={setDateRange} collapseDatesOnMobile />
+      )}
       {snap && <LedgerCutoffNotice snap={snap} />}
       {vm.missingRateAssetCodes.length > 0 && (
         <CardAlert>
           缺少 {vm.missingRateAssetCodes.join('、')} → {vm.reportCurrencyCode} 的价格标记；下方相关指标明确显示为"已知部分"，不会把缺价资产按 0 计算。请在"数据管理 → 价格标记"补录。
         </CardAlert>
       )}
-      <Card className="zc-dashboard-overview" variant="tight" title="账本概况" note={compactView ? `${vm.asOf} · ${vm.reportCurrencyCode}` : `账本日 ${vm.asOf} · 折算 ${vm.reportCurrencyCode}`}
-        action={compactView ? undefined : <button type="button" className="zc-btn zc-btn--sm" onClick={() => navigateTo({ screen: 'reports' })}>查看报表</button>}>
+      <Card
+        className="zc-dashboard-overview"
+        variant="tight"
+        title="账本概况"
+        note={compactView ? compactRangeNote : `账本日 ${vm.asOf} · 折算 ${vm.reportCurrencyCode}`}
+        action={compactView ? (
+          <TimeRangeSelect
+            className="zc-dashboard-period-select"
+            value={dateRange.preset}
+            onChange={(preset) => setDateRange(preset === 'custom' ? { ...dateRange, preset } : dateRangeValue(preset as DateRangeValue['preset'], today))}
+            options={DATE_PRESETS}
+          />
+        ) : (
+          <button type="button" className="zc-btn zc-btn--sm" onClick={() => navigateTo({ screen: 'reports' })}>查看报表</button>
+        )}
+      >
         <div className="zc-dashboard-overview-band">
           <CardMetric className="zc-dashboard-primary" label={spendingFirst ? '所选期间支出' : partial('netWorth') ? '已估值净资产' : '净资产总值'}
             value={<span className="zc-hero-amount">{(() => { const primary = D(spendingFirst ? vm.txExpense : vm.netWorth); return primary.isNegative() ? `−${money(primary, undefined, reportDecimals)}` : money(primary, undefined, reportDecimals); })()}</span>}
             note={!compactView || partial(spendingFirst ? 'transactions' : 'netWorth') ? <span className="zc-hero-asof">{spendingFirst ? partial('transactions') ? '缺价，显示已知部分' : '所选期间的日常支出' : '按账本日估值'}</span> : undefined}
             tone={spendingFirst ? 'negative' : 'default'} />
-          <CardMetric label="期间收入" value={partialText('transactions', money(vm.txIncome))} tone="positive" note="转账不计入收入" />
-          {spendingFirst ? <CardMetric label={partial('netWorth') ? '已估值净资产' : '净资产总值'} value={D(vm.netWorth).isNegative() ? `−${money(vm.netWorth, undefined, reportDecimals)}` : money(vm.netWorth, undefined, reportDecimals)} note={compactView ? undefined : `截至 ${vm.asOf}`} />
-            : <CardMetric label="期间支出" value={partialText('transactions', money(vm.txExpense))} tone="negative" note="按所选统计期间汇总" />}
-          <CardMetric label="期间结余" value={partialText('transactions', signedMoney(vm.txNet, undefined, reportDecimals))} tone={vm.txNet.isNegative() ? 'negative' : 'positive'} note="收入减去支出" />
+          <CardMetric label={compactView ? '收入' : '期间收入'} value={partialText('transactions', money(vm.txIncome))} tone="positive" note={compactView ? undefined : '转账不计入收入'} />
+          {spendingFirst ? <CardMetric label={compactView ? '净资产' : partial('netWorth') ? '已估值净资产' : '净资产总值'} value={D(vm.netWorth).isNegative() ? `−${money(vm.netWorth, undefined, reportDecimals)}` : money(vm.netWorth, undefined, reportDecimals)} note={compactView ? undefined : `截至 ${vm.asOf}`} />
+            : <CardMetric label={compactView ? '支出' : '期间支出'} value={partialText('transactions', money(vm.txExpense))} tone="negative" note={compactView ? undefined : '按所选统计期间汇总'} />}
+          <CardMetric label={compactView ? '结余' : '期间结余'} value={partialText('transactions', signedMoney(vm.txNet, undefined, reportDecimals))} tone={vm.txNet.isNegative() ? 'negative' : 'positive'} note={compactView ? undefined : '收入减去支出'} />
         </div>
       </Card>
 
-      {snap && <HomeCalendar snap={snap} today={today} />}
-      {spendingFirst ? <>{recentCard}{agendaCard}</> : <>{agendaCard}{recentCard}</>}
+      {compactView ? (
+        <>
+          {snap && <HomeCalendar snap={snap} today={today} />}
+          {recentCard}
+        </>
+      ) : (
+        <>
+          {snap && <HomeCalendar snap={snap} today={today} />}
+          {spendingFirst ? <>{recentCard}{agendaCard}</> : <>{agendaCard}{recentCard}</>}
+        </>
+      )}
 
-      {compactView && <button type="button" className="zc-dashboard-more-metrics-toggle zc-btn" aria-expanded={showAllMetrics} onClick={() => setShowAllMetrics((open) => !open)}>{showAllMetrics ? '收起完整指标' : '查看完整指标'}</button>}
+      {compactView && showMobileAssetModules && <button type="button" className="zc-dashboard-more-metrics-toggle zc-btn" aria-expanded={showAllMetrics} onClick={() => setShowAllMetrics((open) => !open)}>{showAllMetrics ? '收起完整指标' : '查看完整指标'}</button>}
 
-      {(!compactView || showAllMetrics) && <Card title="投资与使用" className="zc-dashboard-investment" note="投入、收益和使用成本各自列示">
+      {(!compactView || (showMobileAssetModules && showAllMetrics)) && <Card title="投资与使用" className="zc-dashboard-investment" note="投入、收益和使用成本各自列示">
       <div className="zc-card-band is-inset zc-dashboard-kpi-grid">
         {[
           ['期间法币投入', partialText('investedFiat', money(vm.investedFiat)), '买入与定投链路', 'var(--fg)'],
@@ -175,6 +214,7 @@ export function Dashboard() {
         </Card>
       )}
 
+      {(!compactView || showMobileAssetModules) && (
       <div className="zc-dashboard-detail-grid">
         <Card title="资产配置" note={partial('netWorth') ? '缺少汇率，暂不计算占比' : hasNegativeAllocation ? '含负余额，仅展示净额' : '按当前折算价值'}>
           {vm.alloc.length === 0 && <CardEmpty>目前没有可展示的资产配置，录入账户、持仓或物品后会显示在这里。</CardEmpty>}
@@ -198,6 +238,7 @@ export function Dashboard() {
             ))}
           </div>
         </Card>
+        {!compactView && (
         <Card title="期间动态">
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {vm.activity.map((ev, i) => (
@@ -215,7 +256,9 @@ export function Dashboard() {
             {vm.activity.length === 0 && <CardEmpty>所选期间没有资产动态。</CardEmpty>}
           </div>
         </Card>
+        )}
       </div>
+      )}
       {dcaPlanToRecord && (
         <AddConversionModal
           preset={{ dcaPlanId: dcaPlanToRecord }}

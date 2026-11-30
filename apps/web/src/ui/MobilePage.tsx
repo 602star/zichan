@@ -44,8 +44,9 @@ export function mobileViewKey(state: MobileViewState | null, screen: string, fal
 }
 
 /** Subpages keep a real browser history entry, shared by the web and Android webview. */
-export function useMobileSection(screen: string, fallback = 'index') {
+export function useMobileSection(screen: string, fallback = 'index', options?: { replace?: boolean }) {
   const compact = useCompactView();
+  const replaceMode = options?.replace === true;
   const [section, setSection] = useState(() => typeof window === 'undefined' ? fallback : mobileViewKey(history.state, screen, fallback));
   const sectionRef = useRef(section);
   const compactRef = useRef(compact);
@@ -67,20 +68,20 @@ export function useMobileSection(screen: string, fallback = 'index') {
     if (compactRef.current) {
       // Desktop navigation may not have created a mobile history entry before
       // the viewport changed. Anchor this visible parent before adding its child.
-      if (!history.state?.zcDialog && history.state?.zcScreen !== screen) {
+      if (!replaceMode && !history.state?.zcDialog && history.state?.zcScreen !== screen) {
         history.replaceState({ ...history.state, zcScreen: screen, zcMobileView: { screen, key: sectionRef.current } }, '');
       }
       const nextState = { ...history.state, zcDialog: undefined, zcScreen: screen, zcMobileView: { screen, key: next } };
-      if (history.state?.zcDialog) history.replaceState(nextState, '');
+      if (replaceMode || history.state?.zcDialog) history.replaceState(nextState, '');
       else history.pushState(nextState, '');
     }
     sectionRef.current = next;
     setSection(next);
     if (compactRef.current) window.scrollTo({ top: 0 });
-  }, [screen]);
+  }, [screen, replaceMode]);
   const back = useCallback(() => {
-    if (compactRef.current && history.state?.zcMobileView?.screen === screen && sectionRef.current !== fallback) history.back();
+    if (!replaceMode && compactRef.current && history.state?.zcMobileView?.screen === screen && sectionRef.current !== fallback) history.back();
     else setSection(fallback);
-  }, [screen, fallback]);
+  }, [screen, fallback, replaceMode]);
   return [section, select, back] as const;
 }

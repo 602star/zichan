@@ -13,7 +13,7 @@ import { assetForm, dcaPlanForm } from '../forms.js';
 import { num } from '../format.js';
 import { EntityFormModal } from '../ui/EntityFormModal.js';
 import { Card, CardEmpty, CardFact } from '../ui/Card.js';
-import { MobilePageHeader } from '../ui/MobilePage.js';
+import { MobilePageHeader, useMobileSection } from '../ui/MobilePage.js';
 import { AddConversionModal } from './AddConversionModal.js';
 
 const FREQUENCY_LABEL: Record<DcaPlan['frequency'], string> = {
@@ -47,7 +47,7 @@ export function DcaPlans() {
   const { store, bump, preview } = useStore();
   const [editing, setEditing] = useState<DcaPlan | 'new' | null>(null);
   const [creatingAsset, setCreatingAsset] = useState(false);
-  const [detailId, setDetailId] = useState('');
+  const [detailId, setDetailId, closeDetail] = useMobileSection('dca-plans', '');
   const [recording, setRecording] = useState('');
   const [busyId, setBusyId] = useState('');
   const [err, setErr] = useState('');
@@ -96,7 +96,7 @@ export function DcaPlans() {
   return <div className="zc-mobile-task-page">
     {err && <p role="alert" className="zc-entry-field-error">{err}</p>}
     {detail ? <>
-      <MobilePageHeader title={detail.name} onBack={() => setDetailId('')} backLabel="返回定投计划" />
+      <MobilePageHeader title={detail.name} onBack={closeDetail} backLabel="返回定投计划" />
       <div className="zc-record-expansion-actions">
         <button type="button" className="zc-btn zc-btn--primary" disabled={!!preview} onClick={() => setRecording(detail.id)}>登记本次买入</button>
         {detail.status !== 'ended' && (

@@ -1,4 +1,4 @@
-import { readRestoreEntryDraft } from '../draft-preferences.js';
+import { readEntryCloseDraftBehavior, readRestoreEntryDraft } from '../draft-preferences.js';
 import { LedgerAttachmentField } from './LedgerAttachmentField.js';
 import { changedCaptureFields } from '../order-capture/attachment-review.js';
 import type { AttachmentApplication } from './AttachmentProcessing.js';
@@ -273,10 +273,11 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
   const showContextReason = spec.expenseCategoryDefaults && !initial && !pendingDraft && values.type === 'expense'
     && !manualFields.current.has('category') && contextualDefault.category === values.category;
 
+  const closeDraftBehavior = spec.compactDateTime ? readEntryCloseDraftBehavior() : 'ask';
   const fingerprint = formDraftFingerprint(values, fileValues);
   const dirty = fingerprint !== initialFingerprint.current;
   const draftAutosave = useFormDraftAutosave(
-    draftReady && !pendingDraft && dirty && !savedOrDeleted.current,
+    draftReady && !pendingDraft && dirty && !savedOrDeleted.current && closeDraftBehavior !== 'discard',
     fingerprint,
     () => saveFormDraft(draftKey, values, fileValues, entityVersion, [...manualFields.current]),
   );
@@ -312,14 +313,14 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
   }, [draftKey, baseDraftKey, separateDrafts, entityVersion, initialValues, initial, spec, creating]);
 
   useEffect(() => {
-    if (pendingDraft || !dirty || savedOrDeleted.current) return;
+    if (pendingDraft || !dirty || savedOrDeleted.current || closeDraftBehavior === 'discard') return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
-  }, [dirty, pendingDraft]);
+  }, [dirty, pendingDraft, closeDraftBehavior]);
 
   const fieldVersions = useRef<Record<string, number>>({});
   const set = (key: string, value: string) => {
@@ -357,8 +358,22 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
   const requestClose = () => {
     if (busy || iconBusy) return;
     if (pendingDraft) { onClose(); return; }
-    if (dirty) setCloseOpen(true);
-    else onClose();
+    if (!dirty) { onClose(); return; }
+    if (closeDraftBehavior === 'discard') {
+      void discardAndClose();
+      return;
+    }
+    if (closeDraftBehavior === 'keep') {
+      void persistDraftBeforeClose(
+        async () => {
+          await draftAutosave.drainPending();
+          await saveFormDraft(draftKey, values, fileValues, entityVersion, [...manualFields.current]);
+        },
+        onClose,
+      );
+      return;
+    }
+    setCloseOpen(true);
   };
   const allMoreFields = spec.fields.filter((f) => f.section === 'more' && !f.hidden);
   const allMoreFieldKeys = allMoreFields.map((f) => f.key);
@@ -670,7 +685,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
   return (
     <WorkspaceDialog
       workspace={workspace}
-      navigationBlocked={dirty || !!pendingDraft}
+      navigationBlocked={closeDraftBehavior !== 'discard' && (dirty || !!pendingDraft)}
       onSaveShortcut={() => void save()}
       onSaveContinueShortcut={onSaveContinue ? () => void save(undefined, true) : undefined}
       labelledBy={titleId}
@@ -734,9 +749,9 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
             {!draftReady && <span role="status" className="zc-modal-footer-status">
               正在加载草稿…
             </span>}
-            <button type="button" className="zc-btn" onClick={requestClose} disabled={busy || iconBusy}>取消</button>
-            {!compactView && onSaveContinue && <button type="button" className="zc-btn" title="保存并继续 (Ctrl+Shift+Enter)" disabled={busy || iconBusy || !draftReady || !!pendingDraft} onClick={() => void save(undefined, true)}>保存并继续</button>}
-            <button type="button" className="zc-btn zc-btn--primary" title="保存 (Ctrl+Enter)" onClick={() => void save()} disabled={busy || iconBusy || !draftReady || !!pendingDraft}>
+            {!compactEntry && <button type="button" className="zc-btn" onClick={requestClose} disabled={busy || iconBusy}>取消</button>}
+            {onSaveContinue && <button type="button" className="zc-btn" title="保存并继续 (Ctrl+Shift+Enter)" disabled={busy || iconBusy || !draftReady || !!pendingDraft} onClick={() => void save(undefined, true)}>{compactEntry ? '再记一笔' : '保存并继续'}</button>}
+            <button type="button" className={`zc-btn zc-btn--primary${compactEntry ? ' zc-entry-save-primary' : ''}`} title="保存 (Ctrl+Enter)" onClick={() => void save()} disabled={busy || iconBusy || !draftReady || !!pendingDraft}>
               {busy ? '保存中…' : '保存'}
             </button>
           </div>
@@ -746,21 +761,27 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
       {separateDrafts && otherDrafts.length > 0 && (
         <details className="zc-entry-draft-list">
           <summary>
-            <span>未完成草稿 · {otherDrafts.length} 份</span>
+            <span>未完成草稿（{otherDrafts.length}）</span>
           </summary>
           <div className="zc-entry-draft-list-body">
-            {otherDrafts.map((draft) => (
-              <div className="zc-entry-draft-row" key={draft.key}>
-                <span className="zc-entry-draft-meta">
-                  {new Date(draft.savedAt).toLocaleString()} · {draft.values.amount || '未填金额'}
-                  {Object.values(draft.files).reduce((sum, rows) => sum + rows.length, 0) > 0 && ` · 附件 ${Object.values(draft.files).reduce((sum, rows) => sum + rows.length, 0)} 个`}
-                </span>
-                <div className="zc-entry-draft-row-actions">
-                  <button type="button" className="zc-btn zc-btn--sm" disabled={busy || attachmentProcessing} onClick={() => void restoreAvailableDraft(draft)}>恢复</button>
-                  <button type="button" className="zc-btn zc-btn--sm" disabled={busy || attachmentProcessing} onClick={() => void removeAvailableDraft(draft.key)}>删除</button>
+            {otherDrafts.map((draft) => {
+              const saved = new Date(draft.savedAt);
+              const stamp = Number.isNaN(saved.getTime())
+                ? ''
+                : `${String(saved.getMonth() + 1).padStart(2, '0')}-${String(saved.getDate()).padStart(2, '0')} ${String(saved.getHours()).padStart(2, '0')}:${String(saved.getMinutes()).padStart(2, '0')}`;
+              const fileCount = Object.values(draft.files).reduce((sum, rows) => sum + rows.length, 0);
+              return (
+                <div className="zc-entry-draft-row" key={draft.key}>
+                  <span className="zc-entry-draft-meta">
+                    {stamp ? `${stamp} · ` : ''}{draft.values.amount || '未填金额'}{fileCount > 0 ? ` · ${fileCount} 附件` : ''}
+                  </span>
+                  <div className="zc-entry-draft-row-actions">
+                    <button type="button" className="zc-entry-text-action" disabled={busy || attachmentProcessing} onClick={() => void restoreAvailableDraft(draft)}>恢复</button>
+                    <button type="button" className="zc-entry-text-action is-danger" disabled={busy || attachmentProcessing} onClick={() => void removeAvailableDraft(draft.key)}>删除</button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             {otherDrafts.length > 1 && (
               <div className="zc-entry-draft-clear-bar">
                 <button type="button" className="zc-entry-text-action" disabled={busy || attachmentProcessing} onClick={() => void clearAvailableDrafts()}>清空全部旧草稿</button>
@@ -795,11 +816,40 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
       {draftReady && dirty && !pendingDraft && (!spec.compactDateTime || draftAutosave.status.state === 'error') && <FormDraftStatus status={draftAutosave.status} compact={spec.compactDateTime} />}
 
       {spec.summary?.(values) && <p role="status" className="zc-caption">{spec.summary(values)}</p>}
-      {coreGroups.map((group) => <Fragment key={`${group.kind}-${group.title}`}>
+      {coreGroups.map((group) => {
+        const mobileTypeField = compactEntry && group.kind === 'context'
+          ? group.fields.find((field) => field.key === 'type' && field.type === 'select')
+          : undefined;
+        const mobileTypeOptions = mobileTypeField ? optionsWithCreatedAssets(mobileTypeField, values) : [];
+        const renderedFields = mobileTypeField && mobileTypeOptions.length >= 2 && mobileTypeOptions.length <= 5
+          ? group.fields.filter((field) => field.key !== 'type')
+          : group.fields;
+        const showTypeBar = Boolean(mobileTypeField && mobileTypeOptions.length >= 2 && mobileTypeOptions.length <= 5);
+        return <Fragment key={`${group.kind}-${group.title}`}>
         <fieldset className={group.kind === 'standard' ? 'zc-form-task-group' : `zc-entry-section zc-entry-${group.kind}`}>
           {group.title && <legend>{group.title}</legend>}
-          <div className={`zc-modal-form-grid${compactEntry ? ' zc-entry-grid' : ''}`} style={{ display: 'grid', gridTemplateColumns: group.kind === 'context' && group.fields.length > 1 ? 'minmax(108px, 0.4fr) minmax(0, 1fr)' : workspace === 'composer' && !compactView ? 'repeat(3, minmax(0, 1fr))' : '1fr 1fr', gap: 12 }}>
-            {group.fields.map((f) => {
+          {showTypeBar && mobileTypeField && (
+            <div className="zc-entry-type-bar" role="radiogroup" aria-label={mobileTypeField.label} data-form-field={`${formId}-type`}>
+              {mobileTypeOptions.map((opt) => {
+                const active = (values.type ?? '') === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={active ? 'is-active' : undefined}
+                    onClick={() => set('type', opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {renderedFields.length > 0 && (
+          <div className={`zc-modal-form-grid${compactEntry ? ' zc-entry-grid' : ''}`} style={{ display: 'grid', gridTemplateColumns: !showTypeBar && group.kind === 'context' && renderedFields.length > 1 ? 'minmax(108px, 0.4fr) minmax(0, 1fr)' : workspace === 'composer' && !compactView ? 'repeat(3, minmax(0, 1fr))' : compactEntry && group.kind === 'context' ? 'minmax(0, 1fr)' : '1fr 1fr', gap: 12 }}>
+            {renderedFields.map((f) => {
               const fieldId = `${formId}-${f.key}`;
               const options = optionsWithCreatedAssets(f, values);
               const desktopHalf = !compactEntry && (
@@ -810,8 +860,8 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
               return (
                 <FormField
                   key={f.key}
-                  f={spec.compactDateTime ? { ...f, half: desktopHalf || (compactEntry && group.kind === 'context' && group.fields.length > 1), placeholder: f.key === 'amount' ? '0.00' : f.placeholder } : workspace === 'composer' && !compactView ? { ...f, half: f.type !== 'textarea' && f.type !== 'file' } : f}
-                  compactContext={compactEntry && group.kind === 'context'}
+                  f={spec.compactDateTime ? { ...f, half: desktopHalf || (!showTypeBar && compactEntry && group.kind === 'context' && renderedFields.length > 1), placeholder: f.key === 'amount' ? '0.00' : f.placeholder } : workspace === 'composer' && !compactView ? { ...f, half: f.type !== 'textarea' && f.type !== 'file' } : f}
+                  compactContext={compactEntry && group.kind === 'context' && !showTypeBar}
                   fieldId={fieldId}
                   options={options}
                   values={values}
@@ -839,6 +889,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
               );
             })}
           </div>
+          )}
         </fieldset>
         {group.kind === 'primary' && compactDateFields.length > 0 && <div className="zc-entry-datetime" role="group" aria-label="交易日期与时间">
           {compactDateFields.map((f) => <div key={f.key} data-form-field={`${formId}-${f.key}`}>
@@ -849,7 +900,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
             {fieldErrors[f.key] && <p className="zc-entry-field-error">{fieldErrors[f.key]}</p>}
           </div>)}
         </div>}
-      </Fragment>)}
+      </Fragment>; })}
 
       {moreFields.length > 0 && (
         <details open={moreExpanded} style={{ marginTop: 16 }}>
@@ -930,8 +981,8 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
       {closeOpen && (
         <ConfirmDialog
           title="关闭未保存表单"
-          confirmLabel="保留草稿并关闭"
-          secondaryLabel="放弃修改并关闭"
+          confirmLabel="保留草稿"
+          secondaryLabel="放弃修改"
           secondaryTone="danger"
           cancelLabel="继续编辑"
           onCancel={() => setCloseOpen(false)}

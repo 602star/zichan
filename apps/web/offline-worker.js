@@ -31,7 +31,23 @@ async function supportsInPlaceUpdate(worker) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.addAll(urls.map((url) => new Request(url, { cache: 'reload', credentials: 'omit' })));
+    const existingKeys = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== cacheName);
+    const existingCaches = await Promise.all(existingKeys.map((key) => caches.open(key)));
+    // Reuse unchanged content-hashed assets (e.g. 10 MB wenkai font) from existing caches or HTTP cache
+    // instead of forcing a second full download on mobile networks.
+    await Promise.all(urls.map(async (url) => {
+      const isHashedAsset = new URL(url).pathname.startsWith(assetPath);
+      if (isHashedAsset) {
+        for (const prev of existingCaches) {
+          const hit = await prev.match(url);
+          if (hit) { await cache.put(url, hit.clone()); return; }
+        }
+      }
+      const req = new Request(url, { cache: isHashedAsset ? 'default' : 'reload', credentials: 'omit' });
+      const res = await fetch(req);
+      if (!res.ok) throw new Error(`Failed to precache ${url}: ${res.status}`);
+      await cache.put(url, res);
+    }));
     // The old worker has no update button. Activate this migration release so
     // those pages can get the new UI with one ordinary refresh.
     if (self.registration.active && !(await supportsInPlaceUpdate(self.registration.active))) await self.skipWaiting();
@@ -96,12 +112,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => (await (await caches.open(cacheName)).match(request)) || fetch(request))());
   } else if (url.pathname.startsWith(assetPath)) {
     event.respondWith((async () => {
+      const current = await caches.open(cacheName);
+      const currentHit = await current.match(request);
+      if (currentHit) return currentHit;
       for (const key of await caches.keys()) {
         if (!key.startsWith(prefix) || key === cacheName) continue;
         const cached = await (await caches.open(key)).match(request);
         if (cached) return cached;
       }
-      return fetch(request);
+      const res = await fetch(request);
+      if (res.ok) await current.put(request, res.clone());
+      return res;
     })());
   }
 });

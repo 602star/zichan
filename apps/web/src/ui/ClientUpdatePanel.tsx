@@ -98,7 +98,9 @@ export function ClientUpdatePanel() {
     } catch (caught) {
       const detail = caught instanceof Error ? caught.message : String(caught);
       setError(detail);
-      setInfo((current) => current ? { ...current, targetVersion: undefined } : current);
+      if (info.mode !== 'android') {
+        setInfo((current) => current ? { ...current, targetVersion: undefined } : current);
+      }
       setHistory(writeHistory({ ...attempt, state: 'failed', detail }));
     }
     finally { setInstalling(false); }
@@ -110,8 +112,11 @@ export function ClientUpdatePanel() {
     {info?.targetVersion ? <p>发现新版本 {info.targetVersion}{info.notes ? ` · ${info.notes}` : ''}</p> : info?.enabled && !error ? <p>当前已是最新的可用版本。</p> : null}
     {error ? <p role="alert" style={{ color: 'var(--negative)' }}>{error}</p> : null}
     {outcome ? <p role="status">{outcome}</p> : null}
-    {installing ? <p role="status">{progress.stage}{progress.total ? ` · ${Math.min(100, Math.floor(progress.received / progress.total * 100))}%` : ''} · {(progress.received / 1024 / 1024).toFixed(1)} MiB
-      {progress.total ? ` / ${(progress.total / 1024 / 1024).toFixed(1)} MiB` : ''}</p> : null}
+    {installing ? <div role="status" style={{ marginBottom: 'var(--sp-3)' }}>
+      <p style={{ margin: '0 0 6px' }}>{progress.stage}{progress.total ? ` · ${Math.min(100, Math.floor(progress.received / progress.total * 100))}%` : ''} · {(progress.received / 1024 / 1024).toFixed(1)} MiB
+        {progress.total ? ` / ${(progress.total / 1024 / 1024).toFixed(1)} MiB` : ''}</p>
+      <progress value={progress.total ? Math.min(progress.received, progress.total) : undefined} max={progress.total || 100} style={{ width: '100%', height: 6, accentColor: 'var(--accent)' }} />
+    </div> : null}
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
       <button type="button" className="zc-btn" disabled={checking || installing} onClick={() => { void check(); }}>
         {checking ? '正在检查…' : '检查更新'}

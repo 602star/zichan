@@ -14,12 +14,14 @@ export function DashboardAgenda({ items, assets, today, compact }: { items: Dash
   const shown = expanded ? filtered : filtered.slice(0, limit);
   return <Card className="zc-dashboard-agenda" title="账单与还款" note="未来 30 天及待补记账单"
     action={<button type="button" className="zc-btn zc-btn--sm" onClick={() => navigateTo({ screen: 'transactions', tab: 'bills', id: 'new' })}>新增账单</button>}
-    footer={<div className="zc-dashboard-agenda-foot"><span>按今天 {today} 提醒，无需关联账户</span><button type="button" className="zc-workspace-link" onClick={() => navigateTo({ screen: 'transactions', tab: 'bills' })}>管理全部计划</button><button type="button" className="zc-workspace-link" onClick={() => navigateTo({ screen: 'transactions', tab: 'accounts' })}>账户还款日期</button></div>}>
+    footer={<div className="zc-dashboard-agenda-foot"><span>按今天 {today} 提醒，无需关联账户</span><button type="button" className="zc-workspace-link" onClick={() => navigateTo({ screen: 'transactions', tab: 'bills' })}>管理全部计划</button><button type="button" className="zc-workspace-link" onClick={() => navigateTo({ screen: compact ? 'assets' : 'transactions', tab: 'accounts' })}>账户还款日期</button></div>}>
+    {items.length > 0 && (
     <div className="zc-dashboard-agenda-filters" role="group" aria-label="提醒类型">
       {([['all', '全部'], ['scheduled', '账单计划'], ['repayment', '账户日期']] as const).map(([id, label]) => <button key={id} type="button"
-        className={`zc-btn zc-btn--sm${filter === id ? ' zc-btn--primary' : ' zc-btn--ghost'}`} aria-label={label} aria-pressed={filter === id}
+        className={`zc-btn zc-btn--sm${filter === id ? ' is-active' : ' zc-btn--ghost'}`} aria-label={label} aria-pressed={filter === id}
         onClick={() => { setFilter(id); setExpanded(false); }}>{label}<span className="zc-agenda-count">{id === 'all' ? items.length : items.filter((item) => item.kind === id).length}</span></button>)}
     </div>
+    )}
     {shown.length ? <ul className="zc-dashboard-agenda-list">{shown.map((item) => {
       const asset = assets.find((row) => row.id === item.assetId);
       const Icon = item.kind === 'repayment' ? CreditCard : ReceiptText;

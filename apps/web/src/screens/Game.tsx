@@ -211,7 +211,7 @@ export function Game() {
             <label style={{ display: 'block', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>
               游戏名称
               <input
-                autoFocus
+                autoFocus={!compactView}
                 value={newGameName}
                 onChange={(event) => setNewGameName(event.target.value)}
                 placeholder="例如：最终幻想 XIV"

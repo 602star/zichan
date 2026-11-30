@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.net.Uri
 import android.provider.Settings
+import android.util.Base64
 import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -21,6 +22,7 @@ class ShareArgs {
     var mimeType: String = "application/octet-stream"
     lateinit var contents: String
     var title: String = "分享文件"
+    var encoding: String = "utf8"
 }
 
 @InvokeArg
@@ -87,7 +89,11 @@ class SystemSharePlugin(private val activity: Activity) : Plugin(activity) {
                 ?.filter { it.name != cleanName && it.lastModified() < staleBefore }
                 ?.forEach { it.delete() }
             val target = File(shareDirectory, cleanName)
-            target.writeText(args.contents, Charsets.UTF_8)
+            if (args.encoding.equals("base64", ignoreCase = true)) {
+                target.writeBytes(Base64.decode(args.contents, Base64.DEFAULT))
+            } else {
+                target.writeText(args.contents, Charsets.UTF_8)
+            }
 
             val uri = FileProvider.getUriForFile(
                 activity,

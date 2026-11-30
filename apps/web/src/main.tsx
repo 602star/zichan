@@ -11,6 +11,29 @@ import { saveFirstUseMode } from './browser-storage-policy.js';
 import { reportPageView } from './traffic-view.js';
 import { startStartupTiming } from './startup-timing.js';
 import { syncAddressPresetUrl } from './sync-config.js';
+import {
+  APPEARANCE_CHANGED_EVENT,
+  appearanceTokens,
+  applyBrowserChrome,
+  applyThemeTokens,
+  readAppearancePreference,
+  resolveThemeMode,
+  subscribeSystemMode,
+} from './appearance.js';
+import { installMobileViewportSync } from './ui/mobile-viewport.js';
+
+function syncDocumentAppearance() {
+  const preference = readAppearancePreference();
+  const mode = resolveThemeMode(preference.mode);
+  const tokens = appearanceTokens(preference.theme, mode);
+  applyThemeTokens(document.documentElement, tokens, mode);
+  applyBrowserChrome(tokens);
+}
+
+syncDocumentAppearance();
+window.addEventListener(APPEARANCE_CHANGED_EVENT, syncDocumentAppearance);
+subscribeSystemMode(syncDocumentAppearance);
+installMobileViewportSync();
 
 const AdminApp = lazy(() => import('./admin/AdminApp.js').then((module) => ({ default: module.AdminApp })));
 const LedgerApp = lazy(() => import('./LedgerApp.js').then((module) => ({ default: module.LedgerApp })));

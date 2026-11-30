@@ -163,12 +163,29 @@ export async function shareJsonFile(contents: string, fileName: string, title = 
   return true;
 }
 
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
+  }
+  return btoa(binary);
+}
+
 export async function shareBlobFile(
   blob: Blob,
   fileName: string,
   mimeType: string,
   title = '有本账本备份',
 ): Promise<boolean> {
+  if (isMobileTauriRuntime()) {
+    const contents = await blobToBase64(blob);
+    const result = await invokeRequired<{ shared: boolean }>('plugin:system-share|share', {
+      payload: { contents, fileName, mimeType, title, encoding: 'base64' },
+    });
+    return result.shared;
+  }
   const file = new File([blob], fileName, { type: mimeType });
   const shareData: ShareData = { title, files: [file] };
   if (!navigator.share || (navigator.canShare && !navigator.canShare(shareData))) return false;

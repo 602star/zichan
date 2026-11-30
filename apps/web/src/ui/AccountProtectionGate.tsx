@@ -48,7 +48,9 @@ export function AccountProtectionGate({ connection, children }: { connection: Sy
       const password = takeLoginPassword(connection.serverId, connection.accountId);
       if (isTauriRuntime()) {
         // Native Ready switches the ledger profile and unmounts this gate before
-        // STARTUP_READY_EVENT. Persist the password envelope before that handoff.
+        // STARTUP_READY_EVENT. Persist both the offline password envelope and
+        // the trusted-device record (for biometric quick unlock) before handoff.
+        await measureStartupStage('background.rememberDevice', rememberDevice).catch(() => undefined);
         if (password) await measureStartupStage('background.prepareOfflinePassword', () => enableOfflinePassword(password));
       } else {
         prepareOffline = () => {

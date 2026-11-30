@@ -64,7 +64,7 @@ export function TimelineExplorer<T>(props: {
     return (
       <div style={stack}>
         <Navigator label="月份" onPrevious={() => onFocusDate(addMonths(`${month}-01`, -1))} onNext={() => onFocusDate(addMonths(`${month}-01`, 1))}>
-          <input aria-label="选择月份" className="zc-input" type="month" value={month} onChange={(event) => onFocusDate(`${event.target.value}-01`)} style={{ width: 160 }} />
+          <CalendarDatePicker granularity="month" required label="选择月份" value={month} onChange={(next) => { if (next) onFocusDate(`${next}-01`); }} />
         </Navigator>
         <div className="zc-timeline-month-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', borderTop: '1px solid var(--border)', borderLeft: '1px solid var(--border)' }}>
           {['一', '二', '三', '四', '五', '六', '日'].map((label) => <div className="zc-timeline-weekday" key={label} style={weekday}>周{label}</div>)}

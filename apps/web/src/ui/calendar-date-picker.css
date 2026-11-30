@@ -1,14 +1,14 @@
 .zc-calendar-picker { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
-.zc-calendar-trigger { font: inherit; min-height: 38px; min-width: 145px; display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-primary); cursor: pointer; }
+.zc-calendar-trigger { font: inherit; min-height: 38px; min-width: 145px; display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer; }
 .zc-calendar-trigger svg { flex: 0 0 auto; }
 .zc-calendar-trigger[aria-expanded="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .zc-calendar-popover { padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-lg); }
 .zc-calendar-nav, .zc-calendar-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .zc-calendar-nav button, .zc-calendar-actions button { border: 0; background: transparent; color: var(--text-primary); cursor: pointer; padding: 5px 8px; }
 .zc-calendar-nav button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
-.zc-calendar-tabs { display: flex; gap: 4px; margin: 9px 0; }
-.zc-calendar-tabs button { flex: 1; min-height: 44px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-primary); cursor: pointer; }
-.zc-calendar-tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.zc-calendar-tabs { display: flex; gap: 2px; padding: 3px; margin: 9px 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); }
+.zc-calendar-tabs button { flex: 1; min-height: 36px; border: 1px solid transparent; border-radius: var(--r-xs); background: transparent; color: var(--fg-muted); font-weight: var(--fw-medium); cursor: pointer; }
+.zc-calendar-tabs button[aria-selected="true"] { background: var(--surface); color: var(--fg); border-color: var(--border-strong, var(--border)); font-weight: var(--fw-bold); }
 .zc-calendar-grid { display: grid; gap: 3px; }
 .zc-calendar-grid-period { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .zc-calendar-grid-day { grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -27,6 +27,17 @@
 .zc-calendar-actions button + button { color: var(--danger); }
 .zc-date-boundary .zc-calendar-picker { width: 146px; }
 .zc-date-boundary .zc-calendar-trigger { width: 100%; min-width: 0; }
+@media (max-width: 767px) {
+  .zc-date-boundary .zc-calendar-trigger {
+    gap: 4px;
+    padding: 0 6px;
+    font-size: var(--fs-caption);
+  }
+  .zc-date-boundary .zc-calendar-trigger svg {
+    width: 15px;
+    height: 15px;
+  }
+}
 @media (max-width: 375px) {
   .zc-calendar-grid-day { gap: 0; }
   .zc-calendar-grid-day button { width: 100%; }

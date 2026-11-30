@@ -238,7 +238,6 @@ export function Manage() {
     ]} />
     <TaskList title="资产资料" items={[
       { label: '资产', note: '币种与资产启用状态', onClick: () => openMobile('assets') },
-      { label: '账户', note: '现金、银行与信用账户', onClick: () => openMobile('accounts') },
       { label: '价格标记', note: '折算与估值依据', onClick: () => openMobile('prices') },
       { label: '物品分类', onClick: () => openMobile('fixedCategories') },
     ]} />
@@ -524,6 +523,7 @@ function CategorySection({ snap, store, bump }: {
   store: SqlLedgerStore;
   bump: () => void;
 }) {
+  const compact = useCompactView();
   const compactView = useCompactView();
   const categories = allCategories(snap.categories, { includeInactive: true });
   const parents = categories.filter((category) => !category.parentId);
@@ -648,8 +648,7 @@ function CategorySection({ snap, store, bump }: {
       <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 14 }}>
         <div>
           <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>
-            收支分类
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginLeft: 8, fontWeight: 'var(--fw-medium)' }}>{categories.length}</span>
+            {compact ? `共 ${categories.length} 个分类` : <>收支分类<span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginLeft: 8, fontWeight: 'var(--fw-medium)' }}>{categories.length}</span></>}
           </div>
           <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 4 }}>按一级分类折叠管理；隐藏分类仍可通过搜索找到。</div>
           {duplicateCount > 0 && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--negative)', marginTop: 3 }}>发现 {duplicateCount} 组可能重复分类。</div>}

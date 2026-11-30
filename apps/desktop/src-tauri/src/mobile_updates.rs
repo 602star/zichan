@@ -118,7 +118,8 @@ fn verify_feed(feed: &AndroidFeed) -> Result<(), String> {
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(60))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .read_timeout(std::time::Duration::from_secs(45))
         .build()
         .map_err(|error| error.to_string())
 }
@@ -199,74 +200,79 @@ pub async fn client_update_install(
         .0
         .lock()
         .map_err(|_| "Android 更新状态锁不可用")?
-        .take()
+        .clone()
         .ok_or("请先检查 Android 更新")?;
     if feed.version != version {
         return Err("目标 APK 版本与已检查的清单不一致".into());
     }
-    let url = endpoint()?
-        .join(&feed.artifact)
-        .map_err(|_| "APK 下载地址无效")?;
-    let mut response = client()?
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| error.to_string())?;
-    if !response.status().is_success() {
-        return Err(format!("APK 下载响应 {}", response.status()));
-    }
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_APK_BYTES)
-    {
-        return Err("APK 超过大小限制".into());
-    }
-    let _ = on_event.send(DownloadEvent::Started {
-        content_length: response.content_length(),
-    });
     let directory = app
         .path()
         .app_cache_dir()
         .map_err(|error| error.to_string())?
         .join("zichan-updates");
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| error.to_string())?
-        .as_millis();
-    let file = directory.join(format!("zichan-{version}-{nonce}.apk"));
-    let mut output = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&file)
-        .map_err(|error| error.to_string())?;
-    let mut hash = Sha256::new();
-    let mut received = 0u64;
-    let download = async {
-        while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
-            received += chunk.len() as u64;
-            if received > MAX_APK_BYTES {
-                return Err("APK 超过大小限制".to_string());
-            }
-            hash.update(&chunk);
-            output
-                .write_all(&chunk)
-                .map_err(|error| error.to_string())?;
-            let _ = on_event.send(DownloadEvent::Progress {
-                chunk_length: chunk.len(),
-            });
-        }
-        output.flush().map_err(|error| error.to_string())?;
-        if format!("{:x}", hash.finalize()) != feed.sha256 {
-            return Err("APK SHA256 校验失败".into());
-        }
-        Ok(())
-    }
-    .await;
-    drop(output);
-    if let Err(error) = download {
+    let short_hash = &feed.sha256[..feed.sha256.len().min(12)];
+    let file = directory.join(format!("zichan-{version}-{short_hash}.apk"));
+    let already_verified = fs::read(&file)
+        .ok()
+        .filter(|bytes| !bytes.is_empty() && bytes.len() as u64 <= MAX_APK_BYTES)
+        .map(|bytes| format!("{:x}", Sha256::digest(&bytes)) == feed.sha256)
+        .unwrap_or(false);
+    if !already_verified {
         let _ = fs::remove_file(&file);
-        return Err(error);
+        let url = endpoint()?
+            .join(&feed.artifact)
+            .map_err(|_| "APK 下载地址无效")?;
+        let mut response = client()?
+            .get(url)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("APK 下载响应 {}", response.status()));
+        }
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_APK_BYTES)
+        {
+            return Err("APK 超过大小限制".into());
+        }
+        let _ = on_event.send(DownloadEvent::Started {
+            content_length: response.content_length(),
+        });
+        let mut output = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+            .map_err(|error| error.to_string())?;
+        let mut hash = Sha256::new();
+        let mut received = 0u64;
+        let download = async {
+            while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+                received += chunk.len() as u64;
+                if received > MAX_APK_BYTES {
+                    return Err("APK 超过大小限制".to_string());
+                }
+                hash.update(&chunk);
+                output
+                    .write_all(&chunk)
+                    .map_err(|error| error.to_string())?;
+                let _ = on_event.send(DownloadEvent::Progress {
+                    chunk_length: chunk.len(),
+                });
+            }
+            output.flush().map_err(|error| error.to_string())?;
+            if format!("{:x}", hash.finalize()) != feed.sha256 {
+                return Err("APK SHA256 校验失败".into());
+            }
+            Ok(())
+        }
+        .await;
+        drop(output);
+        if let Err(error) = download {
+            let _ = fs::remove_file(&file);
+            return Err(error);
+        }
     }
     let _ = on_event.send(DownloadEvent::Finished);
     let _ = on_event.send(DownloadEvent::Installing);
@@ -275,5 +281,8 @@ pub async fn client_update_install(
             path: file.to_string_lossy().into_owned(),
         })
         .map_err(|error| error.to_string())?;
+    if let Ok(mut slot) = pending.0.lock() {
+        *slot = None;
+    }
     Ok(())
 }

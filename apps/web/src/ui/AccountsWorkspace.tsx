@@ -74,24 +74,26 @@ export function AccountsWorkspace(props: Props) {
       if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
     });
   }
+  const showListTools = !compact || funds.length > 5 || search.trim() !== '' || status !== 'all';
   return <div className="zc-accounts-workspace">
-    <AccountDefaultSettings accounts={snap.accounts} setting={snap.setting} />
-    <Card title="资金账户" note={`${funds.length} 个账户 · 按原币查看余额`} action={<button type="button" className="zc-btn zc-btn--primary" disabled={props.readOnly} onClick={props.onAdd}>添加银行卡 / 钱包</button>}>
-      <div className="zc-account-list-tools"><input className="zc-input" aria-label="搜索资金账户" placeholder="搜索名称或平台" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <ValuePicker id={`${id}-status`} label="账户状态筛选" value={status} options={[{ value: 'all', label: '全部状态' }, { value: 'active', label: '仅启用' }, { value: 'inactive', label: '停用与归档' }]} onChange={setStatus} /></div>
+    {!compact && <AccountDefaultSettings accounts={snap.accounts} setting={snap.setting} />}
+    <Card title="资金账户" note={compact ? `${funds.length} 个账户` : `${funds.length} 个账户 · 按原币查看余额`} action={<button type="button" className={compact ? 'zc-btn zc-btn--primary zc-btn--sm' : 'zc-btn zc-btn--primary'} disabled={props.readOnly} onClick={props.onAdd}>{compact ? '+ 添加账户' : '添加银行卡 / 钱包'}</button>}>
+      {showListTools && <div className="zc-account-list-tools"><input className="zc-input" aria-label="搜索资金账户" placeholder="搜索名称或平台" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <ValuePicker id={`${id}-status`} label="账户状态筛选" value={status} options={[{ value: 'all', label: '全部状态' }, { value: 'active', label: '仅启用' }, { value: 'inactive', label: '停用与归档' }]} onChange={setStatus} /></div>}
       {props.balanceError && <CardAlert tone="danger" role="alert">账户余额读取失败：{props.balanceError}。<button type="button" className="zc-workspace-link" onClick={props.onRetryRead}>重新读取账户</button></CardAlert>}
       {!shown.length ? <CardEmpty>{funds.length ? '没有匹配的账户，请调整搜索或状态。' : '添加银行卡、钱包或现金账户后，可查看余额与核对账单；也可以继续用系统默认账户记收支。'}</CardEmpty> : compact
         ? <TaskList label="资金账户清单" items={shown.map((account) => ({ label: account.name, note: <>{typeLabel(account)}{roles(account)}</>, value: formattedBalance(account), onClick: () => selectAccount(account.id) }))} />
         : <div className="zc-account-table-wrap"><table className="zc-workspace-table zc-account-list-table"><thead><tr><th>账户</th><th>类型与平台</th><th>原币余额</th><th>默认用途 / 状态</th><th>余额起点</th></tr></thead>
           <tbody>{shown.map((account) => <tr key={account.id} className={selectedId === account.id ? 'is-selected' : ''}><td><button type="button" className="zc-workspace-link" aria-pressed={selectedId === account.id} onClick={() => selectAccount(account.id)}>{account.name}</button></td>
             <td>{typeLabel(account)}{account.platform && <small>{account.platform}</small>}</td><td>{formattedBalance(account)}</td><td>{roles(account)}</td><td>{account.balanceStartDate ?? '未设置'}</td></tr>)}</tbody></table></div>}
-      <div className="zc-account-list-foot"><span>余额包含收支、转账和资产转换；不同币种分别列示。</span><button type="button" className="zc-workspace-link" disabled={props.readOnly} onClick={props.onHistory}>整理以前的记录</button></div>
+      <div className="zc-account-list-foot">{!compact && <span>余额包含收支、转账和资产转换；不同币种分别列示。</span>}<button type="button" className="zc-workspace-link" disabled={props.readOnly} onClick={props.onHistory}>整理以前的记录</button></div>
     </Card>
+    {compact && <AccountDefaultSettings accounts={snap.accounts} setting={snap.setting} />}
     {selected && <div ref={detailAnchor} className="zc-account-detail-anchor"><Card title={selected.name} className="zc-account-workspace-detail" note={`${typeLabel(selected)}${selected.archivedAt ? ' · 已归档' : selected.isActive === false ? ' · 已停用' : ''}`}
-      action={<div className="zc-mobile-shortcuts">{!isSystemDefaultAccount(selected) && <button type="button" className="zc-btn zc-btn--primary" disabled={!isActive(selected) || props.readOnly} onClick={() => props.onReconcile()}>核对账单</button>}<button type="button" className="zc-btn" disabled={props.readOnly} onClick={() => props.onEdit(selected)}>编辑账户</button></div>}>
+      action={<div className="zc-mobile-shortcuts">{!isSystemDefaultAccount(selected) && <button type="button" className="zc-btn zc-btn--primary" disabled={!isActive(selected) || props.readOnly} onClick={() => props.onReconcile()}>核对账单</button>}<button type="button" className="zc-btn" disabled={props.readOnly} onClick={() => props.onEdit(selected)}>编辑账户</button>{compact && <button type="button" className="zc-btn" onClick={() => props.onSelect('')}>收起</button>}</div>}>
       <div className="zc-account-selected-balances">{formattedBalance(selected)}{roles(selected)}</div>
       <div className="zc-tabs" role="tablist" aria-label="账户工作区">{detailTabs.map(([id, label]) => <button key={id} type="button" className={activeTab === id ? 'zc-tab is-active' : 'zc-tab'} {...tabs.tabProps(id)}>{label}</button>)}</div>
-      {activeTab !== 'profile' && <DateRangeBar value={props.range} onChange={props.onRangeChange} />}
+      {activeTab !== 'profile' && <DateRangeBar value={props.range} onChange={props.onRangeChange} compact />}
       <section {...tabs.panelProps}>
         {activeTab === 'ledger' && <>
           <div className="zc-account-ledger-tools"><ValuePicker id={`${id}-asset`} label="账户流水币种" value={props.assetId} options={[{ value: 'all', label: '全部币种' }, ...props.accountAssets.map((id) => ({ value: id, label: snap.assets.find((asset) => asset.id === id)?.code ?? id }))]} onChange={props.onAssetChange} />

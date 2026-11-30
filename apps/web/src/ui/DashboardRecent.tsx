@@ -6,12 +6,8 @@ import { TaskList } from './MobilePage.js';
 
 export function DashboardRecent({ rows, assets, accounts, compact }: { rows: Transaction[]; assets: Asset[]; accounts: Account[]; compact: boolean }) {
   return <Card className="zc-dashboard-recent" title="最近流水" note={`所选期间 · 最近 ${compact ? 3 : 6} 笔`}
-    footer={<button type="button" className="zc-workspace-link" onClick={() => navigateTo({ screen: 'transactions', tab: 'records' })}>查看全部流水</button>}>
-    {compact && <div className="zc-mobile-shortcuts">
-      <button type="button" className="zc-btn" onClick={() => navigateTo({ screen: 'reports' })}>收支报表</button>
-      <button type="button" className="zc-btn" onClick={() => navigateTo({ screen: 'transactions', tab: 'budget' })}>预算</button>
-      <button type="button" className="zc-btn" onClick={() => navigateTo({ screen: 'assets' })}>查看资产</button>
-    </div>}
+    action={compact ? <button type="button" className="zc-workspace-link" onClick={() => navigateTo({ screen: 'transactions', tab: 'records' })}>全部</button> : undefined}
+    footer={compact ? undefined : <button type="button" className="zc-workspace-link" onClick={() => navigateTo({ screen: 'transactions', tab: 'records' })}>查看全部流水</button>}>
     <TaskList label="最近流水记录" items={rows.slice(0, compact ? 3 : 6).map((row) => {
       const account = accounts.find((item) => item.id === row.accountId);
       const asset = assets.find((item) => item.id === row.assetId);

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { D, isLegacyExternalAccount } from '@zichan/core';
+import { D, isLegacyExternalAccount, type Account } from '@zichan/core';
 import type { AccountBalanceAggregateRow } from '@zichan/db';
 import { useStore } from '../db/store.js';
 import { useSnapshot } from '../db/snapshot.js';
@@ -12,17 +12,20 @@ import { useCompactView } from '../ui/useCompactView.js';
 import { MobilePageHeader, TaskList, useMobileSection } from '../ui/MobilePage.js';
 import { useTabSet } from '../ui/useTabSet.js';
 import { hasMobileDialog } from '../ui/mobile-dialog-history.js';
+import { AccountSetupPanel } from '../ui/AccountSetupPanel.js';
 
 const Fixed = lazy(() => import('./Fixed.js').then((module) => ({ default: module.Fixed })));
+const Transactions = lazy(() => import('./Transactions.js').then((module) => ({ default: module.Transactions })));
 const TABS = ['overview', 'accounts', 'holdings', 'items'] as const;
 type AssetTab = typeof TABS[number];
 
 export function Assets() {
   const compact = useCompactView();
-  const { store, rev, preview } = useStore();
+  const { store, rev, bump, preview } = useStore();
   const snap = useSnapshot('convert');
   const target = useScreenTarget('assets');
   const [view, open, back] = useMobileSection('assets');
+  const [editingAccount, setEditingAccount] = useState<Account | 'new' | null>(null);
   const [tab, setTabState] = useState<AssetTab>(() => typeof window !== 'undefined' && TABS.includes(history.state?.zcAssetsTab) ? history.state.zcAssetsTab : compact ? 'accounts' : 'overview');
   const setTab = useCallback((next: AssetTab) => { setTabState(next); history.replaceState({ ...history.state, zcAssetsTab: next }, ''); }, []);
   const [balances, setBalances] = useState<AccountBalanceAggregateRow[]>([]);
@@ -58,23 +61,37 @@ export function Assets() {
     const asset = snap.assets.find((a) => a.id === row.assetId);
     return { ...row, code: asset?.code ?? row.assetId, amount: row.amounts.reduce((total, amount) => total.plus(amount), D(0)), decimals: asset?.decimals ?? 8 };
   });
+  if (editingAccount) {
+    return (
+      <div className="zc-mobile-task-page">
+        <AccountSetupPanel
+          key={editingAccount === 'new' ? 'new-asset-account' : editingAccount.id}
+          store={store}
+          assets={snap.assets}
+          accounts={snap.accounts}
+          setting={snap.setting}
+          initial={editingAccount === 'new' ? undefined : editingAccount}
+          onSaved={() => { setEditingAccount(null); bump(); }}
+          onClose={() => setEditingAccount(null)}
+        />
+      </div>
+    );
+  }
   if (account) return <div className="zc-mobile-task-page">
     <MobilePageHeader title={account.name} onBack={back} backLabel="返回资产" />
     <section className="zc-paper-detail" aria-label="账户详情">
-      <h2>{account.name}</h2>
       <CardFact label="账户类型" value={({ bank: '银行', cash: '现金', exchange: '交易所', wallet: '钱包', credit_card: '信用卡', loan: '贷款', game_platform: '游戏平台', other: '其他' } as Record<string, string>)[account.kind] ?? '其他'} />
       {accountRows(account.id).map((row) => <CardFact key={row.assetId} label={row.code} tone={row.amount.lt(0) ? 'negative' : 'default'} value={`${num(row.amount, row.decimals)} ${row.code}`} />)}
       {!accountRows(account.id).length && <CardEmpty>{loading ? '正在读取余额…' : '此账户尚无余额记录。'}</CardEmpty>}
     </section>
     <TaskList label="账户操作" items={[
-      { label: '查看账户流水', note: '收支、转账和余额变化', onClick: () => navigateTo({ screen: 'transactions', tab: 'accounts', id: account.id }) },
-      ...(!preview ? [{ label: '管理账户', onClick: () => navigateTo({ screen: 'manage', tab: 'accounts', id: account.id }) }] : []),
+      { label: '查看账户流水与对账', note: '收支、转账、余额核对', onClick: () => navigateTo({ screen: 'transactions', tab: 'accounts', id: account.id }) },
+      ...(!preview ? [{ label: '编辑账户资料', note: '名称、类型、期初余额与状态', onClick: () => setEditingAccount(account) }] : []),
     ]} />
   </div>;
   if (holding) return <div className="zc-mobile-task-page">
     <MobilePageHeader title={holding.assetCode} onBack={back} backLabel="返回持仓" />
     <section className="zc-paper-detail" aria-label="持仓详情">
-      <h2>{holding.assetCode}</h2>
       <CardFact label="持有数量" value={`${num(holding.holdings, holding.decimals)} ${holding.assetCode}`} />
       <CardFact label="折算现值" value={holding.value === null ? '缺少价格' : reportValue(holding.value)} />
       <CardFact label="持仓成本" value={holding.costTotal === null ? '成本尚未完整确认' : `${num(holding.costTotal, snap.assets.find((a) => a.id === holding.costCurrencyAssetId)?.decimals ?? 2)} ${snap.assets.find((a) => a.id === holding.costCurrencyAssetId)?.code ?? ''}`} />
@@ -108,17 +125,47 @@ export function Assets() {
           { label: '物品与使用成本', note: '参考残值与金融资产估值分别查看', onClick: () => setTab('items') },
         ]} />
       </div>}
-      {tab === 'accounts' && <>
-        <button type="button" className="zc-btn" onClick={() => navigateTo({ screen: 'transactions', tab: 'accounts' })}>账户管理与默认收支</button>
-        <TaskList label="账户列表" items={snap.accounts.filter((row) => !isLegacyExternalAccount(row)).map((row) => ({ label: row.name, note: accountRows(row.id).map((b) => `${num(b.amount, b.decimals)} ${b.code}`).join(' · ') || (loading ? '正在读取余额…' : '暂无余额'), onClick: () => open(`account:${row.id}`) }))} />
-        {!snap.accounts.some((row) => !isLegacyExternalAccount(row)) && <CardEmpty>还没有自行管理的账户，可从添加账户开始。</CardEmpty>}
-        {!preview && <button type="button" className="zc-btn zc-btn--primary" onClick={() => navigateTo({ screen: 'manage', tab: 'accounts' })}>添加或管理账户</button>}
-      </>}
-      {tab === 'holdings' && <>
-        {compact ? <TaskList label="资产持仓" items={positions.map((group) => ({ label: group.assetCode, note: `${num(group.holdings, group.decimals)} ${group.assetCode}`, value: group.value === null ? '缺少价格' : reportValue(group.value), onClick: () => open(`holding:${group.assetId}`) }))} /> : <div className="zc-card is-flush"><div className="zc-scroll-x"><table className="zc-workspace-table"><thead><tr><th>资产</th><th>持有数量</th><th>参考现值</th><th>持仓成本</th></tr></thead><tbody>{positions.map((group) => <tr key={group.assetId}><td><button type="button" className="zc-workspace-link" onClick={() => open(`holding:${group.assetId}`)}>{group.assetCode}</button></td><td className="is-numeric">{num(group.holdings, group.decimals)} {group.assetCode}</td><td className="is-numeric">{group.value === null ? '缺少价格' : reportValue(group.value)}</td><td className="is-numeric">{group.costTotal === null ? '待核对' : `${num(group.costTotal, 8)} ${snap.assets.find((asset) => asset.id === group.costCurrencyAssetId)?.code ?? ''}`}</td></tr>)}</tbody></table></div></div>}
-        {!positions.length && <CardEmpty>尚无持仓，已有转换记录会自动归入对应资产。</CardEmpty>}
-        <TaskList label="转换入口" items={[{ label: '资产转换', note: '换汇、买卖及连续转换', onClick: () => navigateTo({ screen: 'convert' }) }]} />
-      </>}
+      {tab === 'accounts' && (compact ? (
+        <Suspense fallback={<p role="status">正在读取账户…</p>}>
+          <Transactions accountsOnly initialAccountId={target?.tab === 'accounts' ? target.id : undefined} />
+        </Suspense>
+      ) : (
+        <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {!preview && <button type="button" className="zc-btn zc-btn--primary" onClick={() => setEditingAccount('new')}>+ 添加账户</button>}
+            <button type="button" className="zc-btn" onClick={() => navigateTo({ screen: 'transactions', tab: 'accounts' })}>默认收支与对账</button>
+          </div>
+          <TaskList label="账户列表" items={snap.accounts.filter((row) => !isLegacyExternalAccount(row)).map((row) => ({ label: row.name, note: accountRows(row.id).map((b) => `${num(b.amount, b.decimals)} ${b.code}`).join(' · ') || (loading ? '正在读取余额…' : '暂无余额'), onClick: () => open(`account:${row.id}`) }))} />
+          {!snap.accounts.some((row) => !isLegacyExternalAccount(row)) && <CardEmpty>还没有自行管理的账户，可从添加账户开始。</CardEmpty>}
+        </>
+      ))}
+      {tab === 'holdings' && (() => {
+        const valuedTotal = positions.filter((group) => group.value !== null).reduce((sum, group) => sum.plus(group.value!), D(0));
+        const missingPriceCount = positions.filter((group) => group.value === null).length;
+        return (
+          <>
+            {compact && positions.length > 0 && (
+              <div className="zc-holdings-summary">
+                <div className="zc-holdings-summary-main">
+                  <span className="zc-holdings-summary-label">
+                    已估值持仓 · {positions.length} 类{missingPriceCount > 0 ? `（${missingPriceCount} 类待补价）` : ''}
+                  </span>
+                  <strong>{reportValue(valuedTotal.toString())}</strong>
+                </div>
+                <button type="button" className="zc-btn zc-btn--sm" onClick={() => navigateTo({ screen: 'convert' })}>买卖 / 换汇</button>
+              </div>
+            )}
+            {compact ? <TaskList label="资产持仓" items={positions.map((group) => ({ label: group.assetCode, note: `${num(group.holdings, group.decimals)} ${group.assetCode}`, value: group.value === null ? '缺少价格' : reportValue(group.value), onClick: () => open(`holding:${group.assetId}`) }))} /> : <div className="zc-card is-flush"><div className="zc-scroll-x"><table className="zc-workspace-table"><thead><tr><th>资产</th><th>持有数量</th><th>参考现值</th><th>持仓成本</th></tr></thead><tbody>{positions.map((group) => <tr key={group.assetId}><td><button type="button" className="zc-workspace-link" onClick={() => open(`holding:${group.assetId}`)}>{group.assetCode}</button></td><td className="is-numeric">{num(group.holdings, group.decimals)} {group.assetCode}</td><td className="is-numeric">{group.value === null ? '缺少价格' : reportValue(group.value)}</td><td className="is-numeric">{group.costTotal === null ? '待核对' : `${num(group.costTotal, 8)} ${snap.assets.find((asset) => asset.id === group.costCurrencyAssetId)?.code ?? ''}`}</td></tr>)}</tbody></table></div></div>}
+            {!positions.length && (
+              <div className="zc-holdings-empty">
+                <CardEmpty>尚无持仓，记录买入或换汇后会自动归入对应资产。</CardEmpty>
+                {compact && <button type="button" className="zc-btn zc-btn--primary" onClick={() => navigateTo({ screen: 'convert' })}>前往买卖 / 换汇</button>}
+              </div>
+            )}
+            {!compact && <TaskList label="转换入口" items={[{ label: '资产转换', note: '换汇、买卖及连续转换', onClick: () => navigateTo({ screen: 'convert' }) }]} />}
+          </>
+        );
+      })()}
       {tab === 'items' && <Suspense fallback={<p role="status">正在读取物品…</p>}><Fixed navigationKey="assets" /></Suspense>}
     </div>
   </div>;

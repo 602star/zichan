@@ -41,7 +41,7 @@ import { BrandMark } from './ui/BrandMark.js';
 import { runSynchronousFlight, VaultUnlockPrompt } from './ui/VaultUnlockPrompt.js';
 import { DialogShell } from './ui/DialogShell.js';
 import { TaskList } from './ui/MobilePage.js';
-import { hasMobileDialog } from './ui/mobile-dialog-history.js';
+import { hasMobileDialog, isMobileDialogHistorySettling } from './ui/mobile-dialog-history.js';
 import { canNavigateWorkspace, navigateTo, rememberScreenTarget, type ScreenTarget } from './screen-target.js';
 import { installSyncLifecycle } from './background-sync.js';
 import { finishStartupTiming } from './startup-timing.js';
@@ -57,7 +57,7 @@ import { isTauriRuntime } from './tauri.js';
 import { reportPageView } from './traffic-view.js';
 import { syncAddressPresetUrl } from './sync-config.js';
 import type { SettingsSection } from './screens/Settings.js';
-import { X, ArrowLeftRight, BarChart3, ChartPie, Ellipsis, Gamepad2, Grid2X2, History as HistoryIcon, Package, Settings2, UserRound, Cloud, Wallet, CalendarDays, ReceiptText, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { X, ArrowLeft, ArrowLeftRight, BarChart3, Ellipsis, Gamepad2, Grid2X2, History as HistoryIcon, Settings2, UserRound, Cloud, Wallet, CalendarDays, ReceiptText, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import {
   NAVIGATION_ITEMS,
   navigationLabel,
@@ -322,9 +322,9 @@ export function App() {
     window.scrollTo({ top: 0 });
   }, []);
   useEffect(() => {
-    history.replaceState({ ...history.state, zcScreen: screenRef.current }, '');
+    history.replaceState({ ...history.state, zcDialog: undefined, zcScreen: screenRef.current }, '');
     const restore = () => {
-      if (hasMobileDialog()) return;
+      if (hasMobileDialog() || isMobileDialogHistorySettling()) return;
       const next = history.state?.zcScreen;
       if (typeof next === 'string' && SCREEN_IDS.has(next as ScreenId)) {
         setScreenState(preview ? clampPreviewScreen(next as ScreenId) : next as ScreenId);
@@ -335,7 +335,7 @@ export function App() {
     // Programmatic dialog cleanup can finish after a fast page navigation.
     // Keep the entry under the next sheet attached to the page actually shown.
     const settleDialogHistory = () => {
-      if (!hasMobileDialog()) history.replaceState({ ...history.state, zcScreen: screenRef.current }, '');
+      if (!hasMobileDialog()) history.replaceState({ ...history.state, zcDialog: undefined, zcScreen: screenRef.current }, '');
     };
     window.addEventListener('zichan:dialog-history-settled', settleDialogHistory);
     return () => {
@@ -395,16 +395,19 @@ export function App() {
   useEffect(() => {
     if (preview) setScreen((current) => clampPreviewScreen(current));
   }, [preview, setScreen]);
+  if (base) setBaseSymbol(base.symbol?.trim() || `${base.code} `);
   useEffect(() => {
-    if (base) setBaseSymbol(base.symbol ?? `${base.code} `);
+    if (base) setBaseSymbol(base.symbol?.trim() || `${base.code} `);
   }, [base]);
 
   useEffect(() => {
     const onNavigate = (event: Event) => {
       const detail = (event as CustomEvent<ScreenTarget>).detail;
       if (!detail?.screen || (!SCREEN_IDS.has(detail.screen) && detail.screen !== 'sync')) return;
-      const next = detail.screen === 'sync' ? 'settings' : detail.screen;
-      const tab = detail.screen === 'sync' ? 'server' : detail.tab;
+      const isMobile = window.matchMedia('(max-width: 767px)').matches;
+      const redirectedAccounts = isMobile && detail.screen === 'transactions' && detail.tab === 'accounts';
+      const next = redirectedAccounts ? 'assets' : detail.screen === 'sync' ? 'settings' : detail.screen;
+      const tab = redirectedAccounts ? 'accounts' : detail.screen === 'sync' ? 'server' : detail.tab;
       const target = { ...detail, screen: next, tab };
       rememberScreenTarget(target);
       window.dispatchEvent(new CustomEvent('zichan:screen-target', { detail: target }));
@@ -585,9 +588,32 @@ export function App() {
       <main id="zc-app-main" className="zc-app-main" tabIndex={-1} aria-labelledby="zc-page-title">
         <header className="zc-app-header">
           <div className="zc-header-title">
-            <h1 id="zc-page-title" style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 'var(--fs-heading)', fontWeight: 'var(--fw-bold)' }}>{title}</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              {compactView && !['dashboard', 'transactions', 'assets'].includes(screen) && (
+                <button
+                  type="button"
+                  className="zc-mobile-header-back"
+                  aria-label="返回更多菜单"
+                  onClick={() => setMobileMoreOpen(true)}
+                >
+                  <ArrowLeft size={18} aria-hidden="true" />
+                  <span>更多</span>
+                </button>
+              )}
+              <h1 id="zc-page-title" style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 'var(--fs-heading)', fontWeight: 'var(--fw-bold)' }}>{title}</h1>
+            </div>
             <div className="zc-header-subtitle" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-secondary)', marginTop: 3 }}>{sub}</div>
           </div>
+          {compactView && staleCutoff && (
+            <button
+              type="button"
+              className="zc-header-stale-mobile"
+              onClick={() => setScreen('settings')}
+              title="账本日已落后，点击去设置更新"
+            >
+              账本日早 {staleCutoff.daysBehind} 天
+            </button>
+          )}
           <div className="zc-header-meta">
             <div className="zc-header-colophon">
               <div className="zc-header-colophon-cell">
@@ -984,33 +1010,55 @@ function MobileNavigation(props: {
           backdropClassName="zc-mobile-drawer-backdrop"
           backdropStyle={{ zIndex: 80 }}
           panelClassName="zc-mobile-drawer"
-
-      header={<> <div className="zc-mobile-drawer-handle" /><div className="zc-mobile-drawer-head"><b id={drawerTitleId}>更多功能</b><button type="button" data-dialog-initial-focus aria-label="关闭更多菜单" onClick={() => props.onMoreOpen(false)}><X size={20} aria-hidden="true" /></button></div> </>}
-    >
-
-
-            <TaskList title="查看与计划" items={[
-              { label: '报表', note: '收支、资产、物品与游戏', icon: BarChart3, onClick: () => props.onNavigate('reports') },
-              { label: '预算', note: '本月计划与剩余额度', icon: ChartPie, onClick: () => navigateTo({ screen: 'transactions', tab: 'budget' }) },
-              { label: '账单与还款', note: '生活账单、分期和还款 · 无需关联账户', icon: ReceiptText, onClick: () => navigateTo({ screen: 'transactions', tab: 'bills' }) },
-              { label: '游戏赛季', note: '投入、产出与回收', icon: Gamepad2, onClick: () => props.onNavigate('game') },
-            ]} />
-            <TaskList title="账本资料" items={[
-              { label: '资产转换', note: '换汇、买卖和连续步骤', icon: ArrowLeftRight, onClick: () => props.onNavigate('convert') },
-              { label: '物品资产', note: '使用、费用与生命周期', icon: Package, onClick: () => props.onNavigate('fixed') },
-              { label: '资料管理', note: '分类、交易对象、币种与价格', icon: Grid2X2, onClick: () => props.onNavigate('manage') },
-              { label: '操作历史', note: '记录变更与撤销', icon: HistoryIcon, onClick: () => props.onNavigate('history') },
-            ]} />
-            {props.navigation.visible.includes('settings') && <TaskList title="我的与设备" items={[
-              { label: '同步与备份', note: '连接、恢复点和恢复演练', icon: Cloud, onClick: () => navigateTo({ screen: 'settings', tab: 'server' }) },
-              { label: '设置', note: '记账、外观与设备', icon: Settings2, onClick: () => props.onNavigate('settings') },
-              { label: '我的账号', note: '资料、邮箱、配额与安全', icon: UserRound, onClick: () => props.onNavigate('account') },
-            ]} />}
-            <div className="zc-mobile-drawer-status">
-              <span>报表币种 <b>{props.reportCurrency}</b></span>
-              <span>账本日 <b>{props.asOf}</b></span>
-              <details><summary>存储位置</summary><span>{props.storageLabel}</span><small title={props.dataLocation}>{props.dataLocation}</small></details>
+          header={
+            <div className="zc-mobile-drawer-head">
+              <h2 id={drawerTitleId} className="zc-mobile-drawer-title">更多</h2>
+              <button type="button" data-dialog-initial-focus aria-label="关闭更多页面" onClick={() => props.onMoreOpen(false)}>
+                <X size={20} aria-hidden="true" />
+              </button>
             </div>
+          }
+        >
+          <section className="zc-mobile-more-section" aria-label="常用功能">
+            <h3 className="zc-mobile-drawer-section-head">常用功能</h3>
+            <div className="zc-mobile-more-grid">
+              <button type="button" className={`zc-mobile-more-tile${props.screen === 'reports' ? ' is-active' : ''}`} onClick={() => props.onNavigate('reports')}>
+                <BarChart3 size={20} aria-hidden="true" />
+                <strong>报表</strong>
+                <span>收支、资产与趋势</span>
+              </button>
+              <button type="button" className={`zc-mobile-more-tile${props.screen === 'convert' ? ' is-active' : ''}`} onClick={() => props.onNavigate('convert')}>
+                <ArrowLeftRight size={20} aria-hidden="true" />
+                <strong>资产转换</strong>
+                <span>换汇、买卖与步骤</span>
+              </button>
+              <button type="button" className={`zc-mobile-more-tile${props.screen === 'manage' ? ' is-active' : ''}`} onClick={() => props.onNavigate('manage')}>
+                <Grid2X2 size={20} aria-hidden="true" />
+                <strong>资料管理</strong>
+                <span>分类、对象与模板</span>
+              </button>
+              {props.navigation.visible.includes('settings') && (
+                <button type="button" className="zc-mobile-more-tile" onClick={() => { props.onMoreOpen(false); navigateTo({ screen: 'settings', tab: 'server' }); }}>
+                  <Cloud size={20} aria-hidden="true" />
+                  <strong>同步与备份</strong>
+                  <span>云同步与恢复点</span>
+                </button>
+              )}
+            </div>
+          </section>
+          <TaskList title="账本与我的" items={[
+            { label: '操作历史', note: '记录变更与撤销', icon: HistoryIcon, onClick: () => props.onNavigate('history') },
+            { label: '游戏赛季', note: '投入、产出与回收', icon: Gamepad2, onClick: () => props.onNavigate('game') },
+            ...(props.navigation.visible.includes('settings') ? [
+              { label: '设置', note: '记账、外观与设备安全', icon: Settings2, onClick: () => props.onNavigate('settings') },
+              { label: '我的账号', note: '资料、邮箱、配额与安全', icon: UserRound, onClick: () => props.onNavigate('account') },
+            ] : []),
+          ]} />
+          <div className="zc-mobile-drawer-status">
+            <span>报表币种 <b>{props.reportCurrency}</b></span>
+            <span>账本日 <b>{props.asOf}</b></span>
+            <details><summary>存储位置</summary><span>{props.storageLabel}</span><small title={props.dataLocation}>{props.dataLocation}</small></details>
+          </div>
         </DialogShell>
       )}
     </>

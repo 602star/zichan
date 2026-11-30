@@ -23,7 +23,7 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
   const consumeReleaseClick = useRef(false);
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
-  const [preview, setPreview] = useState<{ id: string; direction: 'left' | 'right' } | null>(null);
+  const [preview, setPreview] = useState<{ id: string; direction: 'left' | 'right'; offset: number; ready: boolean } | null>(null);
 
   const cancel = useCallback(() => {
     clearTimeout(timer.current);
@@ -34,6 +34,7 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
   function open(id: string) {
     suppressed.current = { id, until: Date.now() + 800 };
     consumeReleaseClick.current = true;
+    try { navigator.vibrate?.(10); } catch { /* ignore unsupported haptics */ }
     cancel();
     openRef.current(id);
   }
@@ -101,7 +102,10 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
             if (Math.abs(dx) > Math.abs(dy) * 1.5) active.horizontal = true;
           }
           active.dx = dx;
-          if (active.horizontal) setPreview({ id, direction: dx < 0 ? 'left' : 'right' });
+          if (active.horizontal) {
+            const offset = Math.round(Math.max(-64, Math.min(64, dx * 0.65)));
+            setPreview({ id, direction: dx < 0 ? 'left' : 'right', offset, ready: Math.abs(dx) >= SWIPE_DISTANCE });
+          }
         },
         onPointerUp(event: ReactPointerEvent<HTMLTableRowElement>) {
           const active = gesture.current;

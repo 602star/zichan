@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestJson, HttpRequestError, type SyncAuthSession } from '@zichan/db';
 import { AccountLedgerGate } from './AccountLedgerGate.js';
 import { FirstServerConnectionGate } from './FirstServerConnectionGate.js';
@@ -9,6 +9,9 @@ import { OfflineAccountGate } from './OfflineAccountGate.js';
 import { canOfferOfflineCache } from '../account-restore-error.js';
 import { activeDesktopLedgerProfile, nativeBootstrapConnection,
   verifyNativeProfileSession } from '../desktop-ledger-profile.js';
+import { authenticateBiometric, readDevicePreferences } from '../device-capabilities.js';
+import { hasRememberedDevice, unlockRememberedDevice } from '../offline-access.js';
+import { BrandMark } from './BrandMark.js';
 
 function Ready({ onReady }: { onReady: () => Promise<void> }) {
   useEffect(() => { void onReady(); }, [onReady]);
@@ -25,6 +28,12 @@ export function NativeAccountGate({ onReady, onCancel }: { onReady: () => Promis
   });
   const [offlineAvailable, setOfflineAvailable] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [biometricCandidate, setBiometricCandidate] = useState(false);
+  const [biometricUnlocked, setBiometricUnlocked] = useState(false);
+  const [biometricBusy, setBiometricBusy] = useState(false);
+  const [biometricError, setBiometricError] = useState('');
+  const [usePasswordFallback, setUsePasswordFallback] = useState(false);
+  const autoPrompted = useRef(false);
   const [profile, setProfile] = useState(() => {
     const first = loadSyncConnections()[0];
     const binding = activeDesktopLedgerProfile()?.ledgerProfileBinding;
@@ -33,6 +42,41 @@ export function NativeAccountGate({ onReady, onCancel }: { onReady: () => Promis
       && first.ledgerId === binding.ledgerId && first.streamEpoch === binding.streamEpoch;
     return first && matches && hasAccountSession(runtimeCredential(first.id)) ? first : undefined;
   });
+
+  const unlockWithBiometric = useCallback(async () => {
+    if (!saved || biometricBusy) return;
+    setBiometricBusy(true);
+    setBiometricError('');
+    try {
+      await authenticateBiometric('使用指纹或人脸解锁有本账本');
+      const ok = await unlockRememberedDevice(saved);
+      if (!ok) {
+        setBiometricError('本机快捷解锁已过期，请使用账号密码登录一次以续期。');
+        setUsePasswordFallback(true);
+        return;
+      }
+      setBiometricUnlocked(true);
+    } catch (reason) {
+      setBiometricError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBiometricBusy(false);
+    }
+  }, [saved, biometricBusy]);
+
+  useEffect(() => {
+    if (profile || !saved?.serverId || !saved.accountId || !readDevicePreferences().biometricLock) return;
+    let active = true;
+    void hasRememberedDevice(saved).then((ok) => {
+      if (!active || !ok) return;
+      setBiometricCandidate(true);
+      if (!autoPrompted.current) {
+        autoPrompted.current = true;
+        queueMicrotask(() => void unlockWithBiometric());
+      }
+    });
+    return () => { active = false; };
+  }, [profile, saved, unlockWithBiometric]);
+
   useEffect(() => {
     if (!saved?.serverId || !saved.accountId) return;
     let active = true;
@@ -57,8 +101,29 @@ export function NativeAccountGate({ onReady, onCancel }: { onReady: () => Promis
     applySyncAuthSession(next.id, { password: '', inviteCode: '' }, session);
     setProfile(next);
   }
+  if (biometricUnlocked) return <Ready onReady={onReady} />;
   if (offline && saved) return <OfflineAccountGate connection={saved}><Ready onReady={onReady} /></OfflineAccountGate>;
+  if (!profile && saved && biometricCandidate && !usePasswordFallback) {
+    return (
+      <main className="zc-auth-page" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom))', boxSizing: 'border-box', background: 'var(--bg)', color: 'var(--text-primary)' }}>
+        <section className="zc-card" style={{ width: 'min(400px, 100%)', textAlign: 'center' }}>
+          <div className="zc-auth-brand" style={{ justifyContent: 'center' }}><BrandMark /><span>有本</span></div>
+          <h1 style={{ margin: '14px 0 6px', fontSize: 'var(--fs-heading)' }}>解锁本机账本</h1>
+          <p className="zc-caption" style={{ margin: '0 0 18px' }}>当前账号：{saved.username} · 刷指纹或人脸即可直接进入，无需输入密码。</p>
+          {biometricError && <div role="alert" style={{ marginBottom: 14, color: 'var(--negative)', fontSize: 'var(--fs-caption)', overflowWrap: 'anywhere' }}>{biometricError}</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button type="button" className="zc-btn zc-btn--primary" disabled={biometricBusy} onClick={() => void unlockWithBiometric()}>
+              {biometricBusy ? '正在等待生物识别…' : '使用指纹 / 人脸解锁'}
+            </button>
+            <button type="button" className="zc-btn" disabled={biometricBusy} onClick={() => setUsePasswordFallback(true)}>
+              改用账号密码登录
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
   return profile ? <AccountLedgerGate connection={profile}><Ready onReady={onReady} /></AccountLedgerGate>
-    : <>{offlineAvailable && saved && <div className="zc-protection" style={{ padding: 16 }}><p>主服务器暂时不可用。可离线打开本设备已有的账本；未开启离线免密或免密已到期时，需要输入账号密码。</p><button onClick={() => setOffline(true)}>离线打开 {saved.username} 的本机账本</button></div>}
+    : <>{offlineAvailable && saved && <div className="zc-protection" style={{ padding: 16 }}><p>主服务器暂时不可用。可离线打开本设备已有的账本；未开启离线免密或免密已到期时，需要输入账号密码。</p><button type="button" className="zc-btn" onClick={() => setOffline(true)}>离线打开 {saved.username} 的本机账本</button></div>}
       <FirstServerConnectionGate initialProfile={saved} onAuthenticated={authenticated} onReady={async () => {}} onCancel={onCancel} /></>;
 }

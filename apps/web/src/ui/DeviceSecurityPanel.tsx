@@ -3,6 +3,7 @@ import {
   authenticateBiometric,
   biometricStatus,
   currentDevicePosition,
+  isMobileTauriRuntime,
   readDevicePreferences,
   requestNotificationPermission,
   sendDeviceNotification,
@@ -10,6 +11,8 @@ import {
   type BiometricStatus,
   type DevicePreferences,
 } from '../device-capabilities.js';
+import { rememberDevice } from '../offline-access.js';
+import { isTauriRuntime } from '../tauri.js';
 import {
   credentialVaultState,
   lockCredentialVault,
@@ -32,7 +35,7 @@ export function DeviceSecurityPanel() {
   const [preferences, setPreferences] = useState<DevicePreferences>(readDevicePreferences);
   const [biometry, setBiometry] = useState<BiometricStatus | null>(null);
   const [vault, setVault] = useState<CredentialVaultState>(credentialVaultState);
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => 'Notification' in window ? Notification.permission : 'unsupported');
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => (!isMobileTauriRuntime() && 'Notification' in window) ? Notification.permission : 'unsupported');
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -52,7 +55,7 @@ export function DeviceSecurityPanel() {
   async function toggleBiometric(enabled: boolean) {
     if (!enabled) {
       setPreferences(writeDevicePreferences({ biometricLock: false }));
-      setNotice('应用锁已关闭。');
+      setNotice('指纹 / 人脸解锁已关闭。');
       return;
     }
     setBusy('biometric');
@@ -61,11 +64,12 @@ export function DeviceSecurityPanel() {
       const status = await biometricStatus();
       setBiometry(status);
       if (!status.isAvailable) throw new Error(status.error || '当前设备未配置可用的生物识别或设备密码');
-      await authenticateBiometric('确认启用账本应用锁');
+      await authenticateBiometric('确认启用指纹 / 人脸解锁账本');
+      await rememberDevice().catch(() => undefined);
       setPreferences(writeDevicePreferences({ biometricLock: true }));
-      setNotice('应用锁已开启；下次启动或从后台恢复时会验证。');
+      setNotice('指纹 / 人脸解锁已开启；下次打开账本或从后台恢复时可直接刷指纹 / 人脸进入，无需重复输入密码。');
     } catch (error) {
-      setNotice(`未开启应用锁：${error instanceof Error ? error.message : String(error)}`);
+      setNotice(`未开启指纹 / 人脸解锁：${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy('');
     }
@@ -141,13 +145,15 @@ export function DeviceSecurityPanel() {
         )}
       </div>
       <div className="zc-settings-health-grid">
-        <DeviceControl
-          label="应用锁"
-          value={statusText(biometry)}
-          checked={preferences.biometricLock}
-          disabled={!biometry?.isAvailable || busy === 'biometric'}
-          onChange={(checked) => void toggleBiometric(checked)}
-        />
+        {isTauriRuntime() && (
+          <DeviceControl
+            label="指纹 / 人脸解锁"
+            value={statusText(biometry)}
+            checked={preferences.biometricLock}
+            disabled={!biometry?.isAvailable || busy === 'biometric'}
+            onChange={(checked) => void toggleBiometric(checked)}
+          />
+        )}
         <DeviceControl
           label="同步通知"
           value={notificationPermission === 'unsupported' ? '当前环境不支持' : `权限：${notificationPermission}`}
