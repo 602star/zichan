@@ -2943,7 +2943,9 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
                 : undefined;
               const selectable = tx.type !== 'adjustment' && item.statusLabel !== '已对账';
               const subsidyNote = tx.grossAmount && tx.subsidyAmount
-                ? `应付 ${num(tx.grossAmount, item.assetDecimals)} · 补贴 ${num(tx.subsidyAmount, item.assetDecimals)}`
+                ? (tx.type === 'income'
+                  ? `应得 ${num(tx.grossAmount, item.assetDecimals)} · 扣减 ${num(tx.subsidyAmount, item.assetDecimals)}`
+                  : `应付 ${num(tx.grossAmount, item.assetDecimals)} · 补贴 ${num(tx.subsidyAmount, item.assetDecimals)}`)
                 : undefined;
               const details = [
                 item.typeLabel,
@@ -3047,7 +3049,12 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
                       <CardFact label="日期" value={`${tx.date} ${tx.time ?? ''}`} />
                       <CardFact label="原币金额" value={`${tx.amount} ${item.assetCode}`} />
                       {tx.grossAmount && tx.subsidyAmount && (
-                        <CardFact label="应付 / 补贴" value={`应付 ${tx.grossAmount} ${item.assetCode} · 补贴 ${tx.subsidyAmount} ${item.assetCode}${tx.amountExpression ? `（${tx.amountExpression}）` : ''}`} />
+                        <CardFact
+                          label={tx.type === 'income' ? '应得 / 扣减' : '应付 / 补贴'}
+                          value={tx.type === 'income'
+                            ? `应得 ${tx.grossAmount} ${item.assetCode} · 扣减 ${tx.subsidyAmount} ${item.assetCode}${tx.amountExpression ? `（${tx.amountExpression}）` : ''}`
+                            : `应付 ${tx.grossAmount} ${item.assetCode} · 补贴 ${tx.subsidyAmount} ${item.assetCode}${tx.amountExpression ? `（${tx.amountExpression}）` : ''}`}
+                        />
                       )}
                       {!tx.grossAmount && tx.amountExpression && <CardFact label="金额算式" value={tx.amountExpression} />}
                       <CardFact label="分类" value={item.categoryLabel} />
@@ -3100,7 +3107,12 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
           {panel.mode === 'detail' && <div className="zc-record-sheet-facts">
             <CardFact label="分类" value={active.categoryLabel} />
             {active.tx.grossAmount && active.tx.subsidyAmount && (
-              <CardFact label="应付 / 补贴" value={`应付 ${active.tx.grossAmount} ${active.assetCode} · 补贴 ${active.tx.subsidyAmount} ${active.assetCode}${active.tx.amountExpression ? `（${active.tx.amountExpression}）` : ''}`} />
+              <CardFact
+                label={active.tx.type === 'income' ? '应得 / 扣减' : '应付 / 补贴'}
+                value={active.tx.type === 'income'
+                  ? `应得 ${active.tx.grossAmount} ${active.assetCode} · 扣减 ${active.tx.subsidyAmount} ${active.assetCode}${active.tx.amountExpression ? `（${active.tx.amountExpression}）` : ''}`
+                  : `应付 ${active.tx.grossAmount} ${active.assetCode} · 补贴 ${active.tx.subsidyAmount} ${active.assetCode}${active.tx.amountExpression ? `（${active.tx.amountExpression}）` : ''}`}
+              />
             )}
             {!active.tx.grossAmount && active.tx.amountExpression && <CardFact label="金额算式" value={active.tx.amountExpression} />}
             {usesAccounts && <CardFact label="账户" value={active.accountName} />}

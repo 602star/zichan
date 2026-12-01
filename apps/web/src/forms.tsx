@@ -623,10 +623,15 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
           const raw = v.amount ?? '';
           if (/[+-＋－−—]/.test(raw)) {
             const txType = expenseOnly ? 'expense' : (v.type || 'expense');
-            const parsed = parseAmountExpression(raw, { trackSubsidy: txType === 'expense' && !refundMode });
+            const trackBreakdown = (txType === 'expense' || txType === 'income') && !refundMode;
+            const parsed = parseAmountExpression(raw, { trackSubsidy: trackBreakdown });
             if (!parsed.ok) return parsed.error;
-            if (parsed.grossAmount && parsed.subsidyAmount) return `实付 ${parsed.netAmount} · 应付 ${parsed.grossAmount} · 补贴 ${parsed.subsidyAmount}`;
-            return `实付 ${parsed.netAmount}`;
+            if (parsed.grossAmount && parsed.subsidyAmount) {
+              return txType === 'income'
+                ? `实收 ${parsed.netAmount} · 应得 ${parsed.grossAmount} · 扣减 ${parsed.subsidyAmount}`
+                : `实付 ${parsed.netAmount} · 应付 ${parsed.grossAmount} · 补贴 ${parsed.subsidyAmount}`;
+            }
+            return txType === 'income' ? `实收 ${parsed.netAmount}` : `实付 ${parsed.netAmount}`;
           }
           return refundMode && options.refundRemaining ? `本次到账金额；剩余可退 ${options.refundRemaining}。改小即为部分退款。` : undefined;
         } },
@@ -717,7 +722,7 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
     }),
     fromValues: (v, e, files) => {
       const txType = (expenseOnly ? 'expense' : v.type) as Transaction['type'];
-      const parsedAmount = parseAmountExpression(v.amount || '', { trackSubsidy: txType === 'expense' });
+      const parsedAmount = parseAmountExpression(v.amount || '', { trackSubsidy: txType === 'expense' || txType === 'income' });
       const transaction = {
       ...base(e),
       date: v.date,
@@ -793,7 +798,8 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
         catch { return { costValueInBase: '核算价值必须是有效数字' }; }
         if (v.costValueConfirmed !== 'true') return { costValueConfirmed: '条件已变化，请重新确认核算价值或清空为未知' };
       }
-      const parsedAmount = parseAmountExpression(v.amount || '', { trackSubsidy: (expenseOnly ? 'expense' : v.type) === 'expense' });
+      const txType = expenseOnly ? 'expense' : v.type;
+      const parsedAmount = parseAmountExpression(v.amount || '', { trackSubsidy: txType === 'expense' || txType === 'income' });
       if (!parsedAmount.ok) return { amount: parsedAmount.error } as Record<string, string>;
       if (v.type === 'transfer' && usesAccounts && (!v.accountId || !v.transferAccountId)) return { accountId: '转账需要转出账户', transferAccountId: '转账需要转入账户' } as Record<string, string>;
       if (v.type === 'refund' && !v.refundForId) return { refundForId: '退款必须关联原支出' } as Record<string, string>;

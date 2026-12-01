@@ -2,6 +2,11 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-02 — 收入算式支持「应得 / 扣减」预览与展示
+
+- 在 `apps/web/src/forms.tsx` 与 `apps/web/src/screens/Transactions.tsx` 补齐收入类型（`type === 'income'`）的 `+-` 算式明细：输入 `200-6-3` 或 `5000-350` 时实时预览并保存为 `实收 / 应得 / 扣减`（如 `实收 191 · 应得 200 · 扣减 9`），编辑时自动回显原算式，且严格不计入支出侧的「支付补贴」汇总。
+- **验证**：`npm run typecheck -w @zichan/web` 与 `apps/web/test/form-validation.test.ts`（90/90）通过。
+
 ## 2026-12-01 — 邮件报告接入补贴汇总、周/月多维度排行与隐私明细隐藏开关
 
 - **核心报告摘要**（`packages/core/src/report-digest.ts`）：`buildLedgerReportDigest` 接入 `tags`、`payees`、`locations`、`accounts`，在 `ReportCurrencySummary` 中新增本期支付补贴（`subsidyTotal` / `subsidyGrossTotal` / `subsidyCount`）及支出排行（`topPayees` Top 5、`topTags` Top 5 含 `groupName`、`topLocations` Top 3、`topAccounts` Top 3），退款按原支出自动冲减对应维度。
