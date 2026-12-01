@@ -6,6 +6,7 @@ import { persistCredential, runtimeCredentialMap } from '../credential-vault.js'
 import { isTauriRuntime } from '../tauri.js';
 import { cryptoContextProblem } from '../browser-storage-policy.js';
 import { enableOfflinePassword, rememberDevice } from '../offline-access.js';
+import { markAppRecentlyUnlocked } from '../device-capabilities.js';
 import { takeLoginPassword } from '../login-password.js';
 import { adoptFirstWebLedgerReplica } from '../account-storage.js';
 import { STARTUP_READY_EVENT, measureStartupStage, ensureStartupTiming, failStartupTiming } from '../startup-timing.js';
@@ -67,7 +68,10 @@ export function AccountProtectionGate({ connection, children }: { connection: Sy
         };
         window.addEventListener(STARTUP_READY_EVENT, prepareOffline, { once: true });
       }
-      if (active) setReady(true);
+      if (active) {
+        markAppRecentlyUnlocked();
+        setReady(true);
+      }
     }).catch((reason) => { if (active) { failStartupTiming('account.protectionFailed'); setError(reason instanceof Error ? reason.message : String(reason)); } });
     return () => {
       active = false;

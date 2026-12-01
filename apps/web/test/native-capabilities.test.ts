@@ -4,11 +4,21 @@ import { installSyncLifecycle, type LifecycleSyncResult, type SyncLifecycleReaso
 import {
   authenticateBiometric,
   currentDevicePosition,
+  markAppRecentlyUnlocked,
+  recentlyAuthenticatedBiometric,
   scanBarcode,
   sendDeviceNotification,
   shareJsonFile,
 } from '../src/device-capabilities.js';
 import { appLockResumeAction, authenticateAppLock, shouldRelockApp } from '../src/ui/AppSecurityGate.js';
+import {
+  clearRuntimeLocalPassphrase,
+  forgetLocalDevicePassphrase,
+  hasRememberedLocalDevice,
+  readRememberedLocalDevicePassphrase,
+  rememberLocalDevicePassphrase,
+  setRuntimeLocalPassphrase,
+} from '../src/offline-access.js';
 import { getDeviceId } from '../src/db/cloud.js';
 import {
   closeStoreOnce,
@@ -499,5 +509,77 @@ describe('mobile device bridges', () => {
     expect(shares[0]?.files?.[0]?.name).toBe('backup.json');
     expect(await sendDeviceNotification('同步完成', '没有冲突')).toBe(true);
     expect(shown).toEqual([{ title: '同步完成', body: '没有冲突' }]);
+  });
+
+  it('marks password unlock as recently authenticated so AppSecurityGate does not prompt twice', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+      markAppRecentlyUnlocked();
+      expect(recentlyAuthenticatedBiometric(10_000)).toBe(true);
+      vi.advanceTimersByTime(10_001);
+      expect(recentlyAuthenticatedBiometric(10_000)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stores, reads, and forgets local device biometric unlock passphrases', async () => {
+    const stores = new Map<string, Map<string, unknown>>();
+    const originalIndexedDb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    const fakeIndexedDb = {
+      open(name: string) {
+        const req: Record<string, unknown> = {};
+        queueMicrotask(() => {
+          const map = stores.get(name) ?? new Map<string, unknown>();
+          stores.set(name, map);
+          const db = {
+            createObjectStore: () => undefined,
+            close: () => undefined,
+            transaction: () => {
+              const tx: Record<string, unknown> = {};
+              const store = {
+                put: (value: unknown, key: string) => {
+                  map.set(key, value);
+                  queueMicrotask(() => (tx.oncomplete as (() => void) | undefined)?.());
+                  return { result: key };
+                },
+                get: (key: string) => {
+                  const result = map.get(key);
+                  queueMicrotask(() => (tx.oncomplete as (() => void) | undefined)?.());
+                  return { result };
+                },
+                delete: (key: string) => {
+                  map.delete(key);
+                  queueMicrotask(() => (tx.oncomplete as (() => void) | undefined)?.());
+                  return { result: undefined };
+                },
+              };
+              return Object.assign(tx, { objectStore: () => store });
+            },
+          };
+          req.result = db;
+          (req.onsuccess as (() => void) | undefined)?.();
+        });
+        return req;
+      },
+    };
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: fakeIndexedDb });
+    try {
+      clearRuntimeLocalPassphrase();
+      expect(await rememberLocalDevicePassphrase()).toBe(false);
+      setRuntimeLocalPassphrase('my-local-pass-123');
+      expect(await rememberLocalDevicePassphrase()).toBe(true);
+      expect(await hasRememberedLocalDevice()).toBe(true);
+      expect(await readRememberedLocalDevicePassphrase()).toBe('my-local-pass-123');
+
+      await forgetLocalDevicePassphrase();
+      expect(await hasRememberedLocalDevice()).toBe(false);
+      expect(await readRememberedLocalDevicePassphrase()).toBeNull();
+    } finally {
+      clearRuntimeLocalPassphrase();
+      if (originalIndexedDb) Object.defineProperty(globalThis, 'indexedDB', originalIndexedDb);
+      else Reflect.deleteProperty(globalThis, 'indexedDB');
+    }
   });
 });

@@ -11,7 +11,8 @@ import {
   type BiometricStatus,
   type DevicePreferences,
 } from '../device-capabilities.js';
-import { rememberDevice } from '../offline-access.js';
+import { accountProtection } from '../account-protection.js';
+import { forgetLocalDevicePassphrase, rememberDevice, rememberLocalDevicePassphrase } from '../offline-access.js';
 import { isTauriRuntime } from '../tauri.js';
 import {
   credentialVaultState,
@@ -55,6 +56,7 @@ export function DeviceSecurityPanel() {
   async function toggleBiometric(enabled: boolean) {
     if (!enabled) {
       setPreferences(writeDevicePreferences({ biometricLock: false }));
+      void forgetLocalDevicePassphrase().catch(() => undefined);
       setNotice('指纹 / 人脸解锁已关闭。');
       return;
     }
@@ -65,9 +67,17 @@ export function DeviceSecurityPanel() {
       setBiometry(status);
       if (!status.isAvailable) throw new Error(status.error || '当前设备未配置可用的生物识别或设备密码');
       await authenticateBiometric('确认启用指纹 / 人脸解锁账本');
-      await rememberDevice().catch(() => undefined);
+      let quickUnlockReady = false;
+      if (accountProtection()) {
+        await rememberDevice();
+        quickUnlockReady = true;
+      } else {
+        quickUnlockReady = await rememberLocalDevicePassphrase();
+      }
       setPreferences(writeDevicePreferences({ biometricLock: true }));
-      setNotice('指纹 / 人脸解锁已开启；下次打开账本或从后台恢复时可直接刷指纹 / 人脸进入，无需重复输入密码。');
+      setNotice(quickUnlockReady
+        ? '指纹 / 人脸解锁已开启；下次打开账本或从后台恢复时可直接刷指纹 / 人脸进入，无需重复输入密码。'
+        : '指纹 / 人脸解锁已开启；下次输入一次账本密码后，后续打开账本即可直接刷指纹 / 人脸进入。');
     } catch (error) {
       setNotice(`未开启指纹 / 人脸解锁：${error instanceof Error ? error.message : String(error)}`);
     } finally {

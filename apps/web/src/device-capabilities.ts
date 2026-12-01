@@ -76,6 +76,10 @@ export async function biometricStatus(): Promise<BiometricStatus> {
   }
 }
 
+export function markAppRecentlyUnlocked(): void {
+  lastBiometricAuthAt = Date.now();
+}
+
 export async function authenticateBiometric(reason = '解锁有本账本'): Promise<void> {
   await invokeRequired('plugin:biometric|authenticate', {
     reason,
@@ -84,7 +88,7 @@ export async function authenticateBiometric(reason = '解锁有本账本'): Prom
     subtitle: '验证后继续查看本机资产数据',
     confirmationRequired: true,
   });
-  lastBiometricAuthAt = Date.now();
+  markAppRecentlyUnlocked();
 }
 
 export function recentlyAuthenticatedBiometric(maxAgeMs = 10_000): boolean {

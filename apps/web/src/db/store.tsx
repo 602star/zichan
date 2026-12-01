@@ -58,6 +58,15 @@ import {
   type FirstUseMode,
 } from '../browser-storage-policy.js';
 import { isTauriRuntime } from '../tauri.js';
+import { authenticateBiometric, markAppRecentlyUnlocked, readDevicePreferences } from '../device-capabilities.js';
+import {
+  clearRuntimeLocalPassphrase,
+  forgetLocalDevicePassphrase,
+  hasRememberedLocalDevice,
+  readRememberedLocalDevicePassphrase,
+  rememberLocalDevicePassphrase,
+  setRuntimeLocalPassphrase,
+} from '../offline-access.js';
 import { ACCOUNT_EXIT_KEY, ACCOUNT_LOCK_REQUEST_EVENT, exitBrowserAccount, setAccountCloseHandlerMounted } from '../browser-account-exit.js';
 import { clearSyncConfiguration, hasSavedSyncConnection, loadSyncConnections, saveSyncConnections } from '../sync-config.js';
 import { clearCredentialVaultRuntimeState, persistCredential, runtimeCredentialMap, unlockCredentialVault } from '../credential-vault.js';
@@ -254,8 +263,68 @@ function DeviceStorageGate(props: {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [biometricCandidate, setBiometricCandidate] = useState(false);
+  const [biometricBusy, setBiometricBusy] = useState(false);
+  const [biometricError, setBiometricError] = useState('');
+  const [usePasswordFallback, setUsePasswordFallback] = useState(false);
+  const autoPrompted = useRef(false);
   const creating = !props.state.initialized;
   const canSubmit = password.length >= 8 && (!creating || password === confirmation);
+
+  const unlockWithBiometric = useCallback(async () => {
+    if (biometricBusy || props.busy) return;
+    setBiometricBusy(true);
+    setBiometricError('');
+    try {
+      await authenticateBiometric('使用指纹或人脸解锁有本账本');
+      const remembered = await readRememberedLocalDevicePassphrase();
+      if (!remembered) {
+        setBiometricError('本机快捷解锁已过期，请使用账本密码解锁一次以续期。');
+        setUsePasswordFallback(true);
+        return;
+      }
+      await props.onUnlock(remembered);
+    } catch (reason) {
+      setBiometricError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBiometricBusy(false);
+    }
+  }, [biometricBusy, props]);
+
+  useEffect(() => {
+    if (!isTauriRuntime() || creating || !readDevicePreferences().biometricLock) return;
+    let active = true;
+    void hasRememberedLocalDevice().then((ok) => {
+      if (!active || !ok) return;
+      setBiometricCandidate(true);
+      if (!autoPrompted.current) {
+        autoPrompted.current = true;
+        queueMicrotask(() => void unlockWithBiometric());
+      }
+    });
+    return () => { active = false; };
+  }, [creating, unlockWithBiometric]);
+
+  if (!creating && biometricCandidate && !usePasswordFallback) {
+    return (
+      <main className="zc-auth-page" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom))', boxSizing: 'border-box', background: 'var(--bg)', color: 'var(--text-primary)' }}>
+        <section className="zc-card" style={{ width: 'min(400px, 100%)', textAlign: 'center' }}>
+          <div className="zc-auth-brand" style={{ justifyContent: 'center' }}><BrandMark /><span>有本</span></div>
+          <h1 style={{ margin: '14px 0 6px', fontSize: 'var(--fs-heading)' }}>解锁本机账本</h1>
+          <p className="zc-caption" style={{ margin: '0 0 18px' }}>刷指纹或人脸即可直接进入，无需输入账本密码。</p>
+          {(biometricError || props.error) && <div role="alert" style={{ marginBottom: 14, color: 'var(--negative)', fontSize: 'var(--fs-caption)', overflowWrap: 'anywhere' }}>{biometricError || props.error}</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button type="button" className="zc-btn zc-btn--primary" disabled={biometricBusy || props.busy} onClick={() => void unlockWithBiometric()}>
+              {biometricBusy || props.busy ? '正在等待生物识别…' : '使用指纹 / 人脸解锁'}
+            </button>
+            <button type="button" className="zc-btn" disabled={biometricBusy || props.busy} onClick={() => setUsePasswordFallback(true)}>
+              改用账本密码解锁
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
   return (
     <div style={{
       minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24,
@@ -740,6 +809,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           lockStorage: lockDeviceStorage,
           resetPlatform: resetPlatformData,
         });
+        clearRuntimeLocalPassphrase();
+        await forgetLocalDevicePassphrase().catch(() => undefined);
         clearFirstUseMode();
         window.location.reload();
       } catch (reason) {
@@ -767,6 +838,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         }
         storagePassphrase.current = password;
+        markAppRecentlyUnlocked();
+        setRuntimeLocalPassphrase(password);
+        if (isTauriRuntime() && firstUseMode === 'local' && readDevicePreferences().biometricLock) {
+          void rememberLocalDevicePassphrase(password).catch(() => undefined);
+        }
         setStorageProtection(unlocked.state);
       } catch (reason) {
         setUnlockError(reason instanceof Error ? reason.message : String(reason));

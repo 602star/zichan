@@ -8,6 +8,8 @@ import { isTauriRuntime } from './tauri.js';
 
 const OFFLINE_KEY = 'zichan.offline-access.v1';
 const AAD = 'zichan-offline-access-v1';
+const LOCAL_TRUSTED_RECORD_KEY = 'local-access';
+let runtimeLocalPassphraseValue: string | null = null;
 interface OfflineRecord { envelope: LedgerKeyEnvelope; payload: Encrypted }
 /**
  * Native records keep a non-extractable CryptoKey that JavaScript can never read
@@ -80,6 +82,68 @@ export async function rememberDevice(): Promise<void> {
 export async function forgetOfflineAccess(): Promise<void> {
   accountLocalStorage.removeItem(OFFLINE_KEY);
   await trustedStore('readwrite', (store) => store.delete('access'));
+  await forgetLocalDevicePassphrase().catch(() => undefined);
+}
+
+export function setRuntimeLocalPassphrase(passphrase: string): void {
+  runtimeLocalPassphraseValue = passphrase.length >= 8 ? passphrase : null;
+}
+
+export function clearRuntimeLocalPassphrase(): void {
+  runtimeLocalPassphraseValue = null;
+}
+
+export async function rememberLocalDevicePassphrase(passphrase = runtimeLocalPassphraseValue ?? ''): Promise<boolean> {
+  if (passphrase.length < 8) return false;
+  const databaseName = accountDatabaseName();
+  const aad = new TextEncoder().encode(`local:${databaseName}`);
+  const plaintext = new TextEncoder().encode(JSON.stringify({ v: 1, passphrase }));
+  const expiresAt = Date.now() + 7 * 86400_000;
+  if (hasNativeSubtle()) {
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, plaintext);
+    await trustedStore('readwrite', (store) => store.put({ key, iv, ciphertext, expiresAt } satisfies TrustedRecord, LOCAL_TRUSTED_RECORD_KEY), databaseName);
+    return true;
+  }
+  const key = secureRandomBytes(32);
+  const iv = secureRandomBytes(12);
+  const ciphertext = await aesGcmEncrypt(key, iv, plaintext, aad);
+  await trustedStore('readwrite', (store) => store.put({ kind: 'raw', key, iv, ciphertext, expiresAt } satisfies TrustedRecord, LOCAL_TRUSTED_RECORD_KEY), databaseName);
+  return true;
+}
+
+export async function hasRememberedLocalDevice(): Promise<boolean> {
+  try {
+    const databaseName = accountDatabaseName();
+    const record = await trustedStore<TrustedRecord | undefined>('readonly', (store) => store.get(LOCAL_TRUSTED_RECORD_KEY), databaseName);
+    return Boolean(record && record.expiresAt > Date.now());
+  } catch {
+    return false;
+  }
+}
+
+export async function readRememberedLocalDevicePassphrase(): Promise<string | null> {
+  const databaseName = accountDatabaseName();
+  const record = await trustedStore<TrustedRecord | undefined>('readonly', (store) => store.get(LOCAL_TRUSTED_RECORD_KEY), databaseName);
+  if (!record) return null;
+  if (record.expiresAt <= Date.now()) {
+    await trustedStore('readwrite', (store) => store.delete(LOCAL_TRUSTED_RECORD_KEY), databaseName);
+    return null;
+  }
+  const aad = new TextEncoder().encode(`local:${databaseName}`);
+  const plaintext = 'kind' in record
+    ? await aesGcmDecrypt(record.key, record.iv, record.ciphertext, aad)
+    : new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData: aad }, record.key, record.ciphertext));
+  const payload = JSON.parse(new TextDecoder().decode(plaintext)) as { v?: number; passphrase?: unknown };
+  return payload.v === 1 && typeof payload.passphrase === 'string' && payload.passphrase.length >= 8
+    ? payload.passphrase
+    : null;
+}
+
+export async function forgetLocalDevicePassphrase(): Promise<void> {
+  runtimeLocalPassphraseValue = null;
+  await trustedStore('readwrite', (store) => store.delete(LOCAL_TRUSTED_RECORD_KEY));
 }
 
 async function restore(profile: SyncConnection, state: UnlockedProtection): Promise<void> {

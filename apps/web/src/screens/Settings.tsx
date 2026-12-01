@@ -938,7 +938,6 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
               <p className="zc-caption">这里是当前浏览器或桌面应用正在使用的账本，以及保存在本机的备份。</p>
             </div>
             <PortableStoragePanel />
-            <DeviceSecurityPanel />
             </MobileDisclosure>
             <div className="zc-card">
               <section className="zc-section">
@@ -1177,6 +1176,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
 
           {section === 'security' && <section aria-label="解锁与安全" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
             <h2 className="zc-section-title">解锁与安全</h2>
+            <DeviceSecurityPanel />
             <LedgerProtectionPanel store={store} />
             {securityPanel}
           </section>}
