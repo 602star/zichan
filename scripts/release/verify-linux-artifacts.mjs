@@ -57,7 +57,7 @@ async function verifyResources(root, label) {
   const manifestPath = await findFile(root, 'installed-files.json');
   const directory = dirname(manifestPath);
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  if (manifest.formatVersion !== 1 || manifest.product !== '资产生命周期'
+  if (manifest.formatVersion !== 1 || manifest.product !== '有本'
     || manifest.appVersion !== version || manifest.architecture !== 'x64'
     || manifest.nodeVersion !== nodeVersion || !Array.isArray(manifest.files)) {
     throw new Error(`${label}: installed resource metadata does not match the release`);

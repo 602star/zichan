@@ -445,7 +445,7 @@ fn acquire_instance_lock(runtime: &Path) -> Result<PortableInstanceLock, String>
         if error.kind() == std::io::ErrorKind::WouldBlock
             || error.raw_os_error() == contended.raw_os_error()
         {
-            "这个数据目录已经由另一个资产生命周期实例打开；请先关闭它".to_string()
+            "这个数据目录已经由另一个有本实例打开；请先关闭它".to_string()
         } else {
             format!("锁定数据目录失败：{error}")
         }
@@ -664,7 +664,7 @@ fn validate_installed_resource_manifest(root: &Path) -> Result<(), String> {
     )
     .map_err(|error| format!("安装资源清单格式无效：{error}"))?;
     if manifest.format_version != 1
-        || manifest.product != "资产生命周期"
+        || !matches!(manifest.product.as_str(), "有本" | "资产生命周期")
         || manifest.app_version != env!("CARGO_PKG_VERSION")
         || manifest.architecture != "x64"
         || manifest.node_version != include_str!("../../../../.node-version").trim()
@@ -724,7 +724,7 @@ fn validate_resource_manifest(root: &Path) -> Result<(), String> {
         return Err("编译内置的 WebView2 版本锁元数据无效".into());
     }
     if manifest.format_version != PORTABLE_FORMAT_VERSION
-        || manifest.product != "资产生命周期"
+        || !matches!(manifest.product.as_str(), "有本" | "资产生命周期")
         || manifest.app_version != env!("CARGO_PKG_VERSION")
         || manifest.architecture != "x64"
         || manifest.webview2_runtime_version != runtime_lock.runtime_version
@@ -1124,7 +1124,7 @@ pub fn show_native_error(message: &str) {
             .encode_wide()
             .chain(Some(0))
             .collect();
-        let title: Vec<u16> = std::ffi::OsStr::new("资产生命周期 · 便携版启动失败")
+        let title: Vec<u16> = std::ffi::OsStr::new("有本 · 便携版启动失败")
             .encode_wide()
             .chain(Some(0))
             .collect();
@@ -1138,7 +1138,7 @@ pub fn show_native_error(message: &str) {
         }
     }
     #[cfg(not(windows))]
-    eprintln!("资产生命周期启动失败：{message}");
+    eprintln!("有本启动失败：{message}");
 }
 
 #[cfg(test)]

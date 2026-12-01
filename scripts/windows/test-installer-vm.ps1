@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory = $true)][ValidateSet('msi', 'nsis')][string]$Format,
   [Parameter(Mandatory = $true)][string]$CurrentInstaller,
   [Parameter(Mandatory = $true)][string]$CurrentVersion,
@@ -21,9 +21,9 @@ if ($PreviousInstaller -and ([version]$PreviousVersion -ge [version]$CurrentVers
 }
 if (-not $InstallRoot) {
   $InstallRoot = if ($Format -eq 'msi') {
-    Join-Path $env:ProgramFiles '资产生命周期'
+    Join-Path $env:ProgramFiles '有本'
   } else {
-    Join-Path $env:LOCALAPPDATA '资产生命周期'
+    Join-Path $env:LOCALAPPDATA '有本'
   }
 }
 $CurrentInstaller = (Resolve-Path -LiteralPath $CurrentInstaller).Path

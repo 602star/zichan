@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "资产生命周期",
+  "productName": "有本",
   "version": "0.7.9",
   "identifier": "com.zichan.ledger",
   "mainBinaryName": "zichan",

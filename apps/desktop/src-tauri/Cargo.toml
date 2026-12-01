@@ -1,7 +1,7 @@
 [package]
 name = "zichan"
 version = "0.7.9"
-description = "资产生命周期 · Lifecycle Ledger"
+description = "有本 · 收支与资产账本"
 edition = "2021"
 rust-version = "1.90"
 default-run = "zichan"

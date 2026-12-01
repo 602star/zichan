@@ -204,7 +204,7 @@ async function generateFileManifest(directory, metadata) {
   }
   await writeFile(manifestPath, `${JSON.stringify({
     formatVersion: 1,
-    product: '资产生命周期',
+    product: '有本',
     appVersion: metadata.version,
     architecture: 'x64',
     webview2RuntimeVersion: metadata.runtimeVersion,
@@ -320,7 +320,7 @@ export async function createWindowsPortable(options = {}) {
   const runtime = resolve(options.runtime ?? join(root, '.tools', 'webview2-fixed', runtimeLock.runtimeVersion, runtimeLock.architecture));
   const outputDirectory = resolve(options.outputDirectory ?? join(root, 'apps', 'desktop', 'src-tauri', 'target', 'release', 'portable'));
   const docsDirectory = resolve(options.docsDirectory ?? join(root, 'docs', 'portable'));
-  const folderName = `资产生命周期_${version}_windows-x64_portable`;
+  const folderName = `有本_${version}_windows-x64_portable`;
   const finalDirectory = join(outputDirectory, folderName);
   const archive = join(outputDirectory, `${folderName}.zip`);
 

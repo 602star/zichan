@@ -112,7 +112,7 @@ function expandArchive(archive, destination) {
 }
 
 async function verifyPortableZipContents(artifact, expected) {
-  const topLevel = `资产生命周期_${expected.version}_windows-x64_portable`;
+  const topLevel = `有本_${expected.version}_windows-x64_portable`;
   validateZipEntryNames(await zipEntries(artifact), topLevel);
   const temporary = await mkdtemp(join(tmpdir(), 'zichan-portable-verify-'));
   try {
@@ -131,7 +131,7 @@ export async function verifyReleaseArtifacts(options) {
   const artifact = resolve(options.artifact);
   const sidecar = resolve(options.sha256File ?? `${artifact}.sha256`);
   const version = options.version;
-  const expectedName = `资产生命周期_${version}_windows-x64_portable.zip`;
+  const expectedName = `有本_${version}_windows-x64_portable.zip`;
   const failures = [];
   const fileName = basename(artifact);
   if (fileName !== expectedName) failures.push(`portable ZIP must be named ${expectedName}, received ${fileName}`);

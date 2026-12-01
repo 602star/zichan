@@ -199,7 +199,7 @@ fn choose_backup_save_path(suggested_file_name: &str) -> Result<Option<PathBuf>,
         return Err("建议的备份文件名过长".into());
     }
     file[..suggested.len()].copy_from_slice(&suggested);
-    let filter: Vec<u16> = "资产生命周期加密备份 (*.zcbak)\0*.zcbak\0\0"
+    let filter: Vec<u16> = "有本加密备份 (*.zcbak)\0*.zcbak\0\0"
         .encode_utf16()
         .collect();
     let default_extension: Vec<u16> = "zcbak\0".encode_utf16().collect();
