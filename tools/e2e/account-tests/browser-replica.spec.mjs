@@ -132,8 +132,8 @@ test('the browser carries a personal ledger between independent servers', async 
     await secondPage.locator('.zc-sidebar').getByText('流水', { exact: true }).click();
     await secondPage.locator('.zc-transaction-summary-title').filter({ hasText: 'first-browser-entry' }).click();
     await secondPage.getByRole('button', { name: '编辑流水', exact: true }).click();
-    await expect(secondPage.getByRole('dialog').getByText('订单凭证.png', { exact: true })).toBeVisible();
-    await expect.poll(async () => secondPage.getByRole('dialog').getByRole('img', { name: '订单凭证.png' })
+    await expect(secondPage.getByRole('dialog').getByText(/first-browser-entry_订单凭证\.png/, { exact: true })).toBeVisible();
+    await expect.poll(async () => secondPage.getByRole('dialog').getByRole('img', { name: /first-browser-entry_订单凭证\.png/ })
       .evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
     await secondPage.keyboard.press('Escape');
     await saveExpense(secondPage, 'second-browser-entry');

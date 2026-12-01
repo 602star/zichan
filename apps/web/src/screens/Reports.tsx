@@ -314,11 +314,22 @@ export function Reports() {
       ? buildBudgetVariance(snap, transactionAggregates, comparisonRanges?.current ?? effectiveTransactionRange)
       : { planned: '0', actual: '0', variance: '0', overCount: 0, complete: true, rows: [] }
   ), [comparisonRanges, effectiveTransactionRange, snap, tab, transactionAggregates]);
-  if (!snap) return null;
+  const reportCurrency = useMemo(() => snap ? createReportCurrency(snap, effectiveRange.to) : null, [snap, effectiveRange.to]);
+  const subsidySummary = useMemo(
+    () => (tab === 'transactions' && reportCurrency ? buildSubsidySummary(subsidyRows, reportCurrency) : null),
+    [tab, subsidyRows, reportCurrency],
+  );
+  const dimensionBreakdown = useMemo(
+    () => (tab === 'transactions' && dimension !== 'category' && dimensionRows && reportCurrency
+      ? buildDimensionBreakdown(dimension, dimensionRows, reportCurrency, comparison?.expense.current)
+      : null),
+    [tab, dimension, dimensionRows, reportCurrency, comparison?.expense],
+  );
+  if (!snap || !reportCurrency) return null;
   if (!table) return <div role="status" style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>{transactionAggregateBusy ? '正在计算报表…' : '报表暂不可用'}</div>;
   const reportTable = table;
+  const readyReportCurrency = reportCurrency;
   const tabLabel = TABS.find(([id]) => id === tab)?.[1] ?? '报表';
-  const reportCurrency = createReportCurrency(snap, effectiveRange.to);
 
   /*
    * 分类下钻是两级：一级板块（环上的段）+ 二级细分。表头那一行直接点某一行则是
@@ -354,16 +365,6 @@ export function Reports() {
     else drillTransactions(parent, child, range);
   }
 
-  const subsidySummary = useMemo(
-    () => (tab === 'transactions' ? buildSubsidySummary(subsidyRows, reportCurrency) : null),
-    [tab, subsidyRows, reportCurrency],
-  );
-  const dimensionBreakdown = useMemo(
-    () => (tab === 'transactions' && dimension !== 'category' && dimensionRows
-      ? buildDimensionBreakdown(dimension, dimensionRows, reportCurrency, comparison?.expense.current)
-      : null),
-    [tab, dimension, dimensionRows, reportCurrency, comparison?.expense.current],
-  );
   const activeExportTable = tab === 'transactions' && dimension !== 'category' && dimensionBreakdown
     ? dimensionBreakdown.table
     : reportTable;
@@ -397,11 +398,11 @@ export function Reports() {
     const data = expenseCompositionFromTable(reportTable, { categories: snap?.categories });
     return {
       title: '支出构成（按一级板块）',
-      totalText: reportCurrency.formatReport(D(data.total)),
+      totalText: readyReportCurrency.formatReport(D(data.total)),
       slices: [
-        ...data.slices.map((slice) => ({ label: slice.label, amountText: reportCurrency.formatReport(D(slice.amount)), weight: slice.weight })),
+        ...data.slices.map((slice) => ({ label: slice.label, amountText: readyReportCurrency.formatReport(D(slice.amount)), weight: slice.weight })),
         ...(data.others.count > 0
-          ? [{ label: `其他 ${data.others.count} 类`, amountText: reportCurrency.formatReport(D(data.others.amount)), weight: data.others.weight, isOther: true }]
+          ? [{ label: `其他 ${data.others.count} 类`, amountText: readyReportCurrency.formatReport(D(data.others.amount)), weight: data.others.weight, isOther: true }]
           : []),
       ],
     };

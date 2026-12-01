@@ -78,7 +78,7 @@ test('front-end range fields share the admin calendar and keep preset and clear 
     await page.keyboard.press('Escape');
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.locator('.zc-date-range-bar').getByRole('button', { name: '清除', exact: true }).click();
+  await page.locator('.zc-date-range-bar').getByRole('button', { name: '重置', exact: true }).click();
   await expect(preset).toHaveValue('all');
   await expect(start).toHaveText('选择日期');
   await expect(end).toHaveText('选择日期');

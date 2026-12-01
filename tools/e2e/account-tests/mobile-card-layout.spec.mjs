@@ -63,7 +63,8 @@ test('populated mobile cards keep amounts and actions within the phone viewport'
             await page.getByRole('button', { name: '快捷时间范围' }).first().click();
             await page.getByRole('dialog', { name: '快捷时间范围' }).getByRole('option', { name: '自定义' }).click();
           }
-          const [from, to] = await page.locator('.zc-date-range-bar').first().locator('.zc-date-boundary').evaluateAll((nodes) =>
+          const range = screen === 'dashboard' ? page.locator('.zc-dashboard-custom-range') : page.locator('.zc-date-range-bar').first();
+          const [from, to] = await range.locator('.zc-date-boundary').evaluateAll((nodes) =>
             nodes.slice(0, 2).map((node) => Math.round(node.getBoundingClientRect().top)));
           expect(to, `320px ${screen} date inputs should be stacked`).toBeGreaterThan(from);
         }

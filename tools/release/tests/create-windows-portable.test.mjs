@@ -284,7 +284,7 @@ test('a failed compression leaves an existing ZIP and sidecar untouched', async 
   const value = await fixture();
   try {
     await mkdir(value.output, { recursive: true });
-    const archive = join(value.output, `资产生命周期_${VERSION}_windows-x64_portable.zip`);
+    const archive = join(value.output, `有本_${VERSION}_windows-x64_portable.zip`);
     await writeFile(archive, 'previous release');
     await writeFile(`${archive}.sha256`, 'previous sidecar');
     await assert.rejects(createWindowsPortable({
@@ -308,7 +308,7 @@ test('a ZIP that fails content verification cannot replace an existing release',
   const value = await fixture();
   try {
     await mkdir(value.output, { recursive: true });
-    const archive = join(value.output, `资产生命周期_${VERSION}_windows-x64_portable.zip`);
+    const archive = join(value.output, `有本_${VERSION}_windows-x64_portable.zip`);
     await writeFile(archive, 'previous release');
     await writeFile(`${archive}.sha256`, 'previous sidecar');
     await assert.rejects(createWindowsPortable({
@@ -418,7 +418,7 @@ test('creates a ZIP with one portable top-level directory and a valid outer hash
     await mkdir(extracted);
     await expandPortableArchive(result.archive, extracted);
     const entries = await readdir(extracted);
-    assert.deepEqual(entries, [`资产生命周期_${VERSION}_windows-x64_portable`]);
+    assert.deepEqual(entries, [`有本_${VERSION}_windows-x64_portable`]);
   } finally {
     await rm(value.root, { recursive: true, force: true });
   }
@@ -462,7 +462,7 @@ test('rejects a ZIP with another top level, a missing required file, or content 
     const extracted = join(value.root, 'extracted');
     await mkdir(extracted);
     await expandPortableArchive(result.archive, extracted);
-    const topLevel = `资产生命周期_${VERSION}_windows-x64_portable`;
+    const topLevel = `有本_${VERSION}_windows-x64_portable`;
 
     await writeFile(join(extracted, 'unexpected.txt'), 'extra top level');
     await rm(result.archive);

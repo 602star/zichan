@@ -113,12 +113,12 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('zichan:navigate', { detail: { screen: 'manage', tab: 'attachments' } })));
-    await page.getByRole('button', { name: '预览 原图凭证.png', exact: true }).click();
+    await page.locator('button.zc-attachment-trigger[aria-label="预览 原图凭证.png"]').click();
     const storedImage = page.getByRole('dialog', { name: '附件预览 · 原图凭证.png', exact: true }).getByRole('img');
     await expect(storedImage).toBeVisible();
     expect(await storedImage.evaluate((element) => element.naturalWidth)).toBe(1800);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: '预览 两页发票.pdf', exact: true }).click();
+    await page.getByRole('button', { name: '预览 两页发票.pdf', exact: true }).last().click();
     await expect(page.getByRole('dialog', { name: '附件预览 · 两页发票.pdf', exact: true }).getByRole('img', { name: 'PDF 第 1 页', exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });

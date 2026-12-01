@@ -16,7 +16,7 @@ test('points at the field that blocks a save instead of only refusing', async ({
   // The refusal now names the fields and offers a jump, instead of a bare "请检查标出的必填项".
   const recovery = form.locator('.zc-modal-error-summary');
   await expect(recovery).toContainText('待修正');
-  await expect(form.getByText('金额必须大于 0', { exact: true })).toBeVisible();
+  await expect(form.getByText('请输入金额', { exact: true })).toBeVisible();
   await expect(amount).toBeFocused();
 
   // Moving away and clicking the chip comes back to the same field.

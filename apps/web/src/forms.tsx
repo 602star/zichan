@@ -621,7 +621,7 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
         suffix: (v) => { const asset = snap.assets.find((row) => row.id === (v.assetId || defaultAssetId)); return asset?.name ?? asset?.code ?? ''; },
         hint: (v) => {
           const raw = v.amount ?? '';
-          if (/[+-＋－−—]/.test(raw)) {
+          if (/[+＋－−—-]/.test(raw)) {
             const txType = expenseOnly ? 'expense' : (v.type || 'expense');
             const trackBreakdown = (txType === 'expense' || txType === 'income') && !refundMode;
             const parsed = parseAmountExpression(raw, { trackSubsidy: trackBreakdown });

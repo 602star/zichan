@@ -603,9 +603,10 @@ describe('ledger mode forms', () => {
     const s = makeSnapshot();
     const withRemaining = transactionForm(s, { refundMode: true, refundRemaining: '42' });
     const withoutRemaining = transactionForm(s, { refundMode: true });
-    expect(withRemaining.fields.find((f) => f.key === 'amount')!.hint).toContain('剩余可退 42');
-    // 非退款表单不该拿到退款提示。
-    expect(withoutRemaining.fields.find((f) => f.key === 'amount')!.hint).toBeUndefined();
+    const hint = withRemaining.fields.find((f) => f.key === 'amount')!.hint;
+    const noHint = withoutRemaining.fields.find((f) => f.key === 'amount')!.hint;
+    expect(typeof hint === 'function' ? hint({ amount: '42' }) : hint).toContain('剩余可退 42');
+    expect(typeof noHint === 'function' ? noHint({ amount: '42' }) : noHint).toBeUndefined();
   });
 
   it('uses leaf categories and exposes template tags and locations', () => {

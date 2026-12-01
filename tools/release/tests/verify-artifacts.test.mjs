@@ -8,7 +8,7 @@ import { verifyReleaseArtifacts } from '../../../scripts/release/verify-artifact
 
 async function fixture(version = '1.2.3') {
   const root = await mkdtemp(join(tmpdir(), 'zichan-portable-artifact-'));
-  const name = `资产生命周期_${version}_windows-x64_portable.zip`;
+  const name = `有本_${version}_windows-x64_portable.zip`;
   const artifact = join(root, name);
   const bytes = Buffer.from('fixture portable zip bytes');
   const hash = createHash('sha256').update(bytes).digest('hex');
@@ -35,7 +35,7 @@ test('rejects a renamed portable artifact and sidecar pointing at another file',
     await assert.rejects(
       verifyReleaseArtifacts({ artifact: value.artifact, version: '1.2.3', skipContents: true }),
       (error) => {
-        assert.match(error.message, /must be named 资产生命周期_1\.2\.3_windows-x64_portable\.zip/);
+        assert.match(error.message, /must be named 有本_1\.2\.3_windows-x64_portable\.zip/);
         assert.match(error.message, /sidecar references another\.zip/);
         return true;
       },

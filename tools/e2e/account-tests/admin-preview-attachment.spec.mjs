@@ -176,7 +176,7 @@ test('an administrator downloads a user attachment from the read-only preview', 
     await expect(attachmentRow).toBeVisible({ timeout: 20_000 });
 
     // A preview cannot claim this device holds the file, so it says so and offers the download.
-    await expect(attachmentRow).toContainText('预览不适用');
+    await expect(attachmentRow).toContainText('预览不显示同步状态');
     await attachmentRow.getByRole('button', { name: `预览 ${fileName}`, exact: true }).click();
     const viewer = page.getByRole('dialog', { name: `附件预览 · ${fileName}`, exact: true });
     // This fixture deliberately has a PDF signature without a valid page tree: the bytes still

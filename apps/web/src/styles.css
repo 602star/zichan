@@ -6683,3 +6683,7 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   min-height: 40px;
   resize: none;
 }
+
+@media (pointer: coarse) {
+  .zc-date-reset { min-height: 44px; }
+}

@@ -409,7 +409,7 @@ export function QuickExpenseModal({
             />
             {selectedAsset && <output className="zc-amount-currency" aria-label="当前币种">{selectedAsset.name || selectedAsset.code}</output>}
           </span>
-          {/[+-＋－−—]/.test(amount) && (() => {
+          {/[+＋－−—-]/.test(amount) && (() => {
             const preview = parseAmountExpression(amount, { trackSubsidy: true });
             return (
               <span

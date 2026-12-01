@@ -59,7 +59,7 @@ test('replaces the selected attachment with flattened masks and syncs numbers as
     const plaintext = JSON.stringify(material.backup);
     for (const sentinel of [PHONE, '虚构测试姓名', 'PRIVATE-SOURCE']) expect(plaintext).not.toContain(sentinel);
     expect(material.backup.transactions.find(row => row.description === '订单脱敏验收')).toMatchObject({ orderNumber: ORDER, trackingNumber: TRACKING });
-    const attachment = material.backup.attachments[0]; expect(attachment.fileName).toBe('订单凭证.png');
+    const attachment = material.backup.attachments[0]; expect(attachment.fileName).toBe('2026-11-25_订单脱敏验收_订单凭证.png');
     const session = await loginAccount(baseURL, user.username, 'E2E-account-password', { deviceId: 'privacy-verifier-device', deviceName: 'Privacy verifier' });
     const context = await deriveAttachmentCryptoContext(material.crypto, { v: 2, ledgerId: material.ledgerId });
     async function decryptedBlob(sha256, size) {

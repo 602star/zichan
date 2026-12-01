@@ -154,7 +154,7 @@ test('every screen keeps the phone/tablet layout contract across the device matr
       settings: { screens: 2.0, controls: 25, surfaces: 6, boldShare: 0.3 },
       // Collapsing the detail table removes many regular-weight cells, raising
       // the bold percentage even though there is less emphasized text overall.
-      reports: { screens: 2.8, controls: 26, surfaces: 12, boldCount: 45 },
+      reports: { screens: 2.8, controls: 27, surfaces: 12, boldCount: 45 },
       // Daily cards collapse older regular-weight rows; cap emphasized blocks
       // directly instead of dividing by the number of expanded records.
       transactions: { screens: 4.35, controls: 70, surfaces: 8, boldCount: 30 },
