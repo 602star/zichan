@@ -69,6 +69,8 @@ test('PDF capture flattens all pages and redacted output contains neither PDF me
   const external = []; page.on('request', (request) => { if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== new URL(page.url()).origin) external.push(request.url()); });
   const panel = await addAndExtract(page, form, { name: 'two-page-invoice.pdf', mimeType: 'application/pdf', buffer: source });
   await expect(panel).toContainText('全部 2 页 PDF');
+  await expect(panel.getByRole('button', { name: '取消识别', exact: true })).toBeHidden({ timeout: 120_000 });
+  await expect(panel.getByRole('button', { name: '重新识别', exact: true })).toBeVisible();
   await expect(panel.getByLabel('价税合计候选', { exact: true })).toHaveValue('113');
   const privacy = panel.getByRole('region', { name: '附件隐私核对', exact: true });
   await expect.poll(() => privacy.locator('canvas').evaluate((canvas) => [canvas.width, canvas.height])).toEqual([1080, 2800]);

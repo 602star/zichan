@@ -9,7 +9,7 @@ export function createTestSyncServer(options: SyncServerOptions = {}) {
   const listen = instance.server.listen.bind(instance.server) as (...args: unknown[]) => typeof instance.server;
   // Windows on this host allocates port 0 in a range that includes Fetch's
   // forbidden ports. Keep test HTTP listeners above that range and retry when
-  // another local process already owns the selected port.
+  // another process owns the selected port or Windows reserves it.
   instance.server.listen = ((...args: unknown[]) => {
     if (args[0] !== 0) return listen(...args);
     const callback = typeof args[args.length - 1] === 'function' ? args.pop() as () => void : undefined;
@@ -19,7 +19,7 @@ export function createTestSyncServer(options: SyncServerOptions = {}) {
       attempts += 1;
       const onError = (error: NodeJS.ErrnoException) => {
         instance.server.off('listening', onListening);
-        if (error.code === 'EADDRINUSE' && attempts < 20) {
+        if ((error.code === 'EADDRINUSE' || error.code === 'EACCES') && attempts < 20) {
           tryListen();
           return;
         }
