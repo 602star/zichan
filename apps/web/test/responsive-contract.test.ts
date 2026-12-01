@@ -85,7 +85,7 @@ describe('responsive shell contract', () => {
     expect(transactions).toContain('zc-transaction-timeline-entry');
     expect(transactions).toContain('zc-budget-grid');
     expect(adminTable).toContain("overflowX: 'auto'");
-    expect(adminOverview).toContain('repeat(auto-fit, minmax(160px, 1fr))');
+    expect(adminOverview).toContain('zc-admin-ops-band');
     // Direct navigation visibility is exercised at desktop/mobile widths in admin-clarity e2e.
     // Admin record cards retain secondary fields on phones; browser tests cover their visibility.
     expect(reports).toContain('zc-report-chart-grid');

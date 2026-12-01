@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Activity, Bell, Database, ExternalLink, Globe, HardDrive, LayoutDashboard, ListTodo, LogOut, Menu, Monitor, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, Users, X, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, Database, ExternalLink, Eye, EyeOff, Globe, HardDrive, LayoutDashboard, ListTodo, LogOut, Menu, Monitor, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, Users, X, type LucideIcon } from 'lucide-react';
 import { MfaRequiredError, type SyncAuthMe } from '@zichan/db';
 import {
   appearanceTokens,
@@ -72,12 +72,14 @@ export function AdminApp({ baseUrl }: { baseUrl: string }) {
   const [health, setHealth] = useState<AdminHealth>();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(true);
+  const [booting, setBooting] = useState(true);
   const [attempt, setAttempt] = useState(0);
   // Present only between a password that needs a code and the code that finishes the login.
   const [mfaChallenge, setMfaChallenge] = useState<{ expiresAt: string }>();
   const [mfaCode, setMfaCode] = useState('');
-  const [message, setMessage] = useState('正在检查服务器与管理会话…');
+  const [message, setMessage] = useState('');
   // The same device preference the ledger app uses, so the two surfaces agree and
   // an operator who picked a dark screen does not get a cream console.
   const [appearance, setAppearance] = useState(readAppearancePreference);
@@ -100,16 +102,18 @@ export function AdminApp({ baseUrl }: { baseUrl: string }) {
     let active = true;
     const client = new AdminClient(baseUrl, (note) => { if (active) { setAccount(undefined); setPassword(''); setMfaChallenge(undefined); setMfaCode(''); setMessage(note); } });
     clientRef.current = client;
-    setBusy(true); setHealth(undefined); setMessage('正在检查服务器与管理会话…');
+    setBooting(true); setBusy(true); setHealth(undefined); setMessage('');
     void (async () => {
       try {
         const server = await client.health();
         if (!active) return;
+        const restored = server.claimed ? await client.restore(true) : undefined;
+        if (!active) return;
         setHealth(server);
-        const restored = server.claimed ? await client.restore() : undefined;
-        if (active) { setAccount(restored); setMessage(''); }
+        setAccount(restored);
+        setMessage('');
       } catch (error) { if (active) setMessage(error instanceof Error ? error.message : String(error)); }
-      finally { if (active) setBusy(false); }
+      finally { if (active) { setBooting(false); setBusy(false); } }
     })();
     return () => {
       active = false; client.dispose();
@@ -259,31 +263,46 @@ export function AdminApp({ baseUrl }: { baseUrl: string }) {
           ) : null}
         </div>
       </header>
-      {message && <p role="alert" className="zc-admin-global-alert">{message}</p>}
-      {account && clientRef.current
-        ? <AdminShell client={clientRef.current} account={account} baseUrl={baseUrl} onSignedOut={signOutWithNote} />
-        : <section style={{ maxWidth: 580, margin: '24px auto', padding: 24, borderRadius: 'var(--r-md)', background: 'var(--surface)', border: '1px solid var(--border)' }}>
+      {!booting && message && <p role="alert" className="zc-admin-global-alert">{message}</p>}
+      {booting
+        ? <section className="zc-admin-booting" role="status" aria-live="polite">
+          <p>正在检查服务器与管理会话…</p>
+        </section>
+        : account && clientRef.current
+          ? <AdminShell client={clientRef.current} account={account} baseUrl={baseUrl} onSignedOut={signOutWithNote} />
+          : <section className="zc-admin-auth-card">
+          <div className="zc-auth-brand" aria-hidden="true">
+            <BrandMark />
+            <span>有本 · 后台</span>
+          </div>
           <h2>{!health ? '尚未连接管理服务器' : !health.claimed ? '初始化服务器所有者' : '管理员登录'}</h2>
           {!health && !busy && <p>请确认后端服务已启动。仅启动 5173 前端页面不能创建服务器账号。</p>}
           {!busy && message && <button onClick={() => { setPassword(''); setAttempt((value) => value + 1); }}>重新连接服务器</button>}
           {mfaChallenge
-            ? <form className="zc-admin-auth-form" onSubmit={(event) => void submitMfa(event)} style={{ display: 'grid', gap: 16 }}>
-              <p style={{ margin: 0 }}>两步验证已开启。挑战将在 {new Date(mfaChallenge.expiresAt).toLocaleTimeString()} 失效，超时后请重新输入账号密码。</p>
+            ? <form className="zc-admin-auth-form" onSubmit={(event) => void submitMfa(event)}>
+              <p className="zc-admin-auth-note">两步验证已开启。挑战将在 {new Date(mfaChallenge.expiresAt).toLocaleTimeString()} 失效，超时后请重新输入账号密码。</p>
               <label>验证码或恢复码<input className="zc-input" aria-label="两步验证码" inputMode="numeric" autoComplete="one-time-code" maxLength={9} required value={mfaCode} disabled={busy} onChange={(event) => setMfaCode(event.target.value)} /></label>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div className="zc-admin-auth-actions">
                 <button disabled={busy || !mfaCode.trim()} type="submit">{busy ? '校验中…' : '验证并进入后台'}</button>
                 <button type="button" disabled={busy} onClick={() => { setMfaChallenge(undefined); setMfaCode(''); setMessage(''); }}>返回账号密码</button>
               </div>
-              <p style={{ margin: 0 }}>恢复码每个只能使用一次；用它登录成功后，请在“账号安全”页重新生成。</p>
+              <p className="zc-admin-auth-note">恢复码每个只能使用一次；用它登录成功后，请在“账号安全”页重新生成。</p>
             </form>
-            : <form className="zc-admin-auth-form" onSubmit={(event) => void submit(event)} style={{ display: 'grid', gap: 16 }}>
-      <label>{health?.claimed ? '登录账号或邮箱' : '用户名'}<input className="zc-input" aria-label="管理账号用户名" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={2} maxLength={health?.claimed ? 254 : 64} value={username} disabled={busy} onChange={(event) => setUsername(event.target.value)} />{!health?.claimed && <small>使用 2 至 64 个中文、字母、数字或 _ . -；不能使用邮箱地址。</small>}</label>
-              <label>账号密码<input className="zc-input" aria-label="管理账号密码" type="password" autoComplete={health?.claimed ? 'current-password' : 'new-password'} required minLength={8} value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} /></label>
-              {health && !health.claimed && <p>首次使用：设置管理员用户名和密码即可。创建成功后，此页面将只提供登录，不会创建个人账本。</p>}
+            : <form className="zc-admin-auth-form" onSubmit={(event) => void submit(event)}>
+              <label>{health?.claimed ? '登录账号或邮箱' : '用户名'}<input className="zc-input" aria-label="管理账号用户名" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={2} maxLength={health?.claimed ? 254 : 64} value={username} disabled={busy} onChange={(event) => setUsername(event.target.value)} />{!health?.claimed && <small>使用 2 至 64 个中文、字母、数字或 _ . -；不能使用邮箱地址。</small>}</label>
+              <label>账号密码
+                <div className="zc-password-wrap">
+                  <input className="zc-input" aria-label="管理账号密码" type={showPassword ? 'text' : 'password'} autoComplete={health?.claimed ? 'current-password' : 'new-password'} required minLength={8} value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
+                  <button type="button" className="zc-admin-password-toggle" aria-label={showPassword ? '隐藏密码' : '显示密码'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
+                    {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                  </button>
+                </div>
+              </label>
+              {health && !health.claimed && <p className="zc-admin-auth-note">首次使用：设置管理员用户名和密码即可。创建成功后，此页面将只提供登录，不会创建个人账本。</p>}
               <button disabled={busy || !health} type="submit">{busy ? '处理中…' : !health ? '等待服务器连接' : health.claimed ? '登录管理后台' : '创建所有者并进入后台'}</button>
             </form>}
           {health?.claimed && <PasswordRecovery baseUrl={baseUrl} onComplete={setUsername} />}
-          <section aria-label="管理后台权限与存储说明" style={{ marginTop: 24, lineHeight: 1.8 }}>
+          <section aria-label="管理后台权限与存储说明" className="zc-admin-auth-privacy">
             <strong>登录会使用什么权限？</strong>
             <p>仅验证服务器管理身份，不创建或解锁个人账本，不申请账本持久存储或磁盘文件访问权限。</p>
             <p>使用独立的 HttpOnly 管理会话 Cookie，不与记账登录互相覆盖。账号密码不写入应用存储，访问令牌仅在内存中；此后台不提供“记住设备”。</p>
@@ -436,7 +455,7 @@ function AdminShell({ client, account, baseUrl, onSignedOut }: {
         {/* The role is stated up front, because a read-only operator sees every page and would
             otherwise only find out by being refused. */}
         {role === 'viewer'
-          ? <p role="status" style={{ padding: 12, marginBottom: 12, borderRadius: 'var(--r-sm)', background: 'var(--warn-surface)', border: '1px solid var(--border)' }}>
+          ? <p role="status" className="zc-admin-notice is-warn zc-admin-readonly-banner">
             只读运维角色：可以查看全部页面并导出日志与审计，不能执行任何管理变更（修改账号、会话、注册策略、任务、设置或备份操作都会被服务端拒绝）。
           </p>
           : null}

@@ -195,24 +195,16 @@ export function PreviewPage({ client, username, operator, navigate }: {
 
   return (
     <>
-      <div
-        role="status"
-        aria-label="只读预览"
-        style={{
-          display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between',
-          padding: '10px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--accent)',
-          background: 'var(--surface-2)', position: 'sticky', top: 0, zIndex: 6,
-        }}
-      >
+      <div role="status" aria-label="只读预览" className="zc-admin-preview-banner">
         <div>
           <strong>只读预览</strong>
           <span style={{ marginLeft: 8 }}>管理员 {operator} 正在查看 {summary.username} 的记账</span>
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', marginTop: 4 }}>
+          <div className="zc-admin-preview-banner-note">
             本次查看已记录审计；数据只在服务器内存中，不写入磁盘，也不进入你的本机账本。
           </div>
         </div>
         <div style={row}>
-          <span aria-live="polite">{remaining ? `剩余 ${remaining}` : '预览已过期'}</span>
+          <span aria-live="polite" className="zc-admin-preview-banner-timer">{remaining ? `剩余 ${remaining}` : '预览已过期'}</span>
           <button disabled={closing} onClick={() => void closePreview()}>{closing ? '正在退出…' : '退出预览'}</button>
         </div>
       </div>

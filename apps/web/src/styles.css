@@ -97,7 +97,7 @@
 .zc-period-expenses svg { grid-column: 2; grid-row: 1 / 3; align-self: center; color: var(--text-tertiary); }
 .zc-period-expenses button[aria-pressed="true"] { background: var(--accent-soft); }
 .zc-transaction-days { display: flex; flex-direction: column; gap: 14px; }
-.zc-transaction-day { min-width: 0; padding: 0 12px 8px; border: 1px solid var(--border); border-top: 2px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); }
+.zc-transaction-day { min-width: 0; padding: 0 12px 8px; border: 1px solid var(--border); border-top: 2px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); content-visibility: auto; contain-intrinsic-size: auto 72px; }
 .zc-transaction-day.is-collapsed { padding-bottom: 0; }
 .zc-transaction-day-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: var(--fs-caption); color: var(--text-secondary); padding: 10px 0 8px; }
 .zc-transaction-day:not(.is-collapsed) .zc-transaction-day-summary { border-bottom: 1px solid var(--border); margin-bottom: 4px; }
@@ -6448,7 +6448,7 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 .zc-entry-primary .zc-input-with-suffix.is-amount {
   align-items: baseline;
   border-bottom: 1px solid var(--border-strong);
-  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 .zc-entry-primary .zc-input-with-suffix.is-amount:focus-within {
   border-bottom-color: var(--accent);

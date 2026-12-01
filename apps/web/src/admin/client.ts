@@ -200,9 +200,9 @@ export class AdminClient {
     return account;
   }
 
-  async restore(): Promise<SyncAuthMe | undefined> {
+  async restore(healthAlreadyVerified = false): Promise<SyncAuthMe | undefined> {
     try {
-      await this.refresh();
+      await this.refresh(healthAlreadyVerified);
       const account = await this.me();
       if (account.role === 'member') { await this.logout(); return undefined; }
       return account;
@@ -212,12 +212,12 @@ export class AdminClient {
     }
   }
 
-  private async refresh(): Promise<void> {
+  private async refresh(skipHealth = false): Promise<void> {
     if (this.refreshing) return this.refreshing;
     const generation = this.generation;
     const expected = this.session?.accountId;
     const pending = (async () => {
-      await this.health();
+      if (!skipHealth || !this.identity) await this.health();
       const run = async () => {
         this.current(generation);
         const session = await refreshAccountSession(this.baseUrl, '', 'cookie', 'admin', { signal: this.controller.signal });

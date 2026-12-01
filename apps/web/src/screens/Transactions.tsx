@@ -2943,9 +2943,6 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
                   className={`zc-transaction-row${setSelectedIds ? ' has-selection' : ''}${usesAccounts ? ' has-account' : ''}`}
                   key={tx.id}
                   {...gestures.bind(tx.id)}
-                  data-gesture-direction={gestures.preview?.id === tx.id ? gestures.preview.direction : undefined}
-                  data-gesture-ready={gestures.preview?.id === tx.id && gestures.preview.ready ? 'true' : undefined}
-                  style={gestures.preview?.id === tx.id ? { transform: `translateX(${gestures.preview.offset}px)`, transition: 'none' } : undefined}
                   aria-expanded={!compact ? panel?.id === tx.id : undefined}
                   tabIndex={0}
                   onKeyDown={(event) => {

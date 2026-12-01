@@ -97,6 +97,8 @@ group('服务状态', {
   system_sample_failed: ['系统采集失败', '系统状态采集失败。'],
 });
 
+export const LOG_ACTION_OPTIONS: [string, string][] = Object.entries(ACTIONS).map(([code, entry]) => [code, entry.title]);
+export function hasLogAction(action: string): boolean { return Object.prototype.hasOwnProperty.call(ACTIONS, action); }
 export function logActionTitle(action: string): string { return ACTIONS[action]?.title ?? action; }
 export function logActionGroup(action: string): string { return ACTIONS[action]?.group ?? '其他事件'; }
 export function logActionOption(action: string): string {

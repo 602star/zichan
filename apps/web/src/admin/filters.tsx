@@ -1,6 +1,7 @@
 /** Shared filters: a time window and an account picker, used by the diagnostic pages. */
 import { useEffect, useState } from 'react';
 import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
+import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { TimeRangeSelect } from '../ui/TimeRangeSelect.js';
 import type { AdminClient } from './client.js';
 import { Button, Field, Notice, TextInput, muted, row, useResource } from './ui.js';
@@ -67,12 +68,12 @@ export function TimeRangeFilter({ from, until, onApply, label = '时间范围', 
         <div className="zc-admin-time-boundary" role="group" aria-label="起始时间">
           <span>从</span>
           <CalendarDatePicker value={fromDraft.slice(0, 10)} onChange={(date) => setDate(date, fromDraft, setFromDraft, '00:00')} label="起始日期" />
-          <TextInput type="time" value={fromDraft.slice(11, 16)} disabled={!fromDraft} onChange={(event) => setTime(event.target.value, fromDraft, setFromDraft)} aria-label="起始时分" />
+          <DateTimeInput type="time" className="zc-admin-input" value={fromDraft.slice(11, 16)} disabled={!fromDraft} onChange={(value) => setTime(value, fromDraft, setFromDraft)} aria-label="起始时分" />
         </div>
         <div className="zc-admin-time-boundary" role="group" aria-label="结束时间">
           <span style={muted}>至</span>
           <CalendarDatePicker value={untilDraft.slice(0, 10)} onChange={(date) => setDate(date, untilDraft, setUntilDraft, '23:59:59.999')} label="结束日期" />
-          <TextInput type="time" value={untilDraft.slice(11, 16)} disabled={!untilDraft} onChange={(event) => setTime(event.target.value, untilDraft, setUntilDraft)} aria-label="结束时分" />
+          <DateTimeInput type="time" className="zc-admin-input" value={untilDraft.slice(11, 16)} disabled={!untilDraft} onChange={(value) => setTime(value, untilDraft, setUntilDraft)} aria-label="结束时分" />
         </div>
         <Button disabled={Boolean(problem)} onClick={() => onApply({ from: localInputToIso(fromDraft), until: localInputToIso(untilDraft) })}>应用</Button>
         <Button onClick={clear}>清除</Button>

@@ -97,7 +97,7 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
     <Panel title={`${definition.title}记录`}>
       <div className="zc-admin-table zc-admin-log-table" data-category={category}><table>
         <thead><tr>{columns.map((field) => <th scope="col" key={field.key}>{field.label}</th>)}<th scope="col">详情</th></tr></thead>
-        <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((field) => <td key={field.key} data-column={field.key} data-label={field.label}><LogCell field={field} value={row[field.key]} />{field.supporting?.map((key) => { const secondary = definition.fields.find((f) => f.key === key); return secondary ? <small key={key}>{secondary.label}：{logFieldText(secondary, row[key])}</small> : null; })}</td>)}<td data-column="actions" data-label="详情"><Button onClick={() => { setNotice(''); setSelected(row); }}>查看详情</Button></td></tr>)}
+        <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((field) => <td key={field.key} data-column={field.key} data-label={field.label}><LogCell field={field} value={row[field.key]} record={row} />{field.supporting?.map((key) => { const secondary = definition.fields.find((f) => f.key === key); return secondary ? <small key={key}>{secondary.label}：{logFieldText(secondary, row[key], row)}</small> : null; })}</td>)}<td data-column="actions" data-label="详情"><Button onClick={() => { setNotice(''); setSelected(row); }}>查看详情</Button></td></tr>)}
           {!rows.length ? <tr><td colSpan={columns.length + 1}>{resource.loading ? '正在读取日志…' : resource.error ? '读取失败，请点击刷新重试。' : '当前筛选范围内没有记录。可清除筛选或扩大时间范围。'}</td></tr> : null}
         </tbody>
       </table></div>
@@ -111,10 +111,11 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
   </>;
 }
 
-function LogCell({ field, value }: { field: LogField; value: unknown }) {
-  const text = logFieldText(field, value);
+function LogCell({ field, value, record, showRawCode = false }: { field: LogField; value: unknown; record?: LogRecord; showRawCode?: boolean }) {
+  const text = logFieldText(field, value, record);
   if (field.kind === 'result' || field.key === 'level' || field.key === 'status') return <Badge tone={['failure','failed','blocked','error','interrupted'].includes(String(value)) || (field.key === 'status' && Number(value) >= 500) ? 'bad' : ['warn','challenge','queued','running'].includes(String(value)) ? 'warn' : 'muted'}>{text}</Badge>;
-  return <span className={['requestId','jobId','instanceId','ip','durationMs','attempt'].includes(field.key) ? 'zc-admin-log-identifier' : undefined}>{text}</span>;
+  const raw = showRawCode && typeof value === 'string' && value && text !== value ? value : undefined;
+  return <span className={['requestId','jobId','instanceId','ip','durationMs','attempt'].includes(field.key) ? 'zc-admin-log-identifier' : undefined}>{text}{raw ? <small className="zc-admin-log-identifier">{raw}</small> : null}</span>;
 }
 
 function LogDetailDrawer({ client, category, entry, query, navigate, onClose }: { client: AdminClient; category: LogCategory; entry: LogRecord; query: URLSearchParams; navigate: (to: string) => void; onClose: () => void }) {
@@ -129,7 +130,7 @@ function LogDetailDrawer({ client, category, entry, query, navigate, onClose }: 
     <aside className="zc-admin-request-drawer zc-admin-log-detail-drawer" ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${definition.title}详情`}>
       <div className="zc-admin-panel-header"><h3>{definition.title}详情</h3><Button onClick={onClose}>关闭详情</Button></div>
       <Loading loading={detail.loading} error={detail.error} stale={detail.stale} />{detail.error ? <Button onClick={detail.reload}>重试详情</Button> : null}
-      <dl className="zc-admin-ops-facts">{definition.fields.filter((field) => !['minDuration','maxDuration'].includes(field.key) && field.kind !== 'json' && field.key !== 'stack').map((field) => <div key={field.key}><dt>{field.label}</dt><dd><LogCell field={field} value={full[field.key]} /></dd></div>)}</dl>
+      <dl className="zc-admin-ops-facts">{definition.fields.filter((field) => !['minDuration','maxDuration'].includes(field.key) && field.kind !== 'json' && field.key !== 'stack').map((field) => <div key={field.key}><dt>{field.label}</dt><dd><LogCell field={field} value={full[field.key]} record={full} showRawCode /></dd></div>)}</dl>
       {full['requestId'] ? <div className="zc-admin-ops-toolbar"><CopyValue value={String(full['requestId'])} label="复制 Request ID" />{category !== 'system' ? <Button onClick={() => related('/logs')}>关联系统日志</Button> : null}{category !== 'access' ? <Button onClick={() => related('/access-logs')}>关联访问日志</Button> : null}</div> : null}
       {typeof full['ip'] === 'string' && full['ip'] ? <div className="zc-admin-ops-toolbar"><CopyValue value={full['ip']} label="复制 IP" /><Button onClick={() => { const next = new URLSearchParams(query); next.delete('cursor'); next.set('ip', String(full['ip'])); navigate(`${definition.path}?${next}`); }}>筛选此 IP</Button></div> : null}
       {category === 'tasks' ? <Button onClick={() => navigate(`/jobs?job=${encodeURIComponent(entry.id)}`)}>进入任务中心</Button> : null}

@@ -7,9 +7,9 @@
 }
 .zc-admin-frame { --admin-nav-width: 224px; min-height: 100dvh; }
 .zc-admin-topbar { display: grid; grid-template-columns: var(--admin-nav-width) minmax(0, 1fr); min-height: 76px; border-bottom: 2px solid var(--border-strong); box-shadow: 0 2px 0 var(--bg), 0 3px 0 var(--border); background: var(--surface); box-sizing: border-box; }
-.zc-admin-appearance-controls { display: inline-flex; align-items: center; gap: 6px; }
-.zc-admin-root .zc-admin-theme-select { min-height: 44px; padding: 4px 8px; font-size: var(--fs-caption); }
-.zc-admin-root .zc-admin-mode-toggle { min-height: 44px; padding: 4px 10px; font-size: var(--fs-caption); }
+.zc-admin-appearance-controls { display: inline-flex; align-items: stretch; gap: 0; border: 1px solid var(--border); border-top: 2px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
+.zc-admin-root .zc-admin-theme-select { min-height: 36px; padding: 4px 10px; border: 0; border-radius: 0; background: transparent; font-size: var(--fs-caption); }
+.zc-admin-root .zc-admin-mode-toggle { min-height: 36px; padding: 4px 12px; border: 0; border-left: 1px solid var(--border); border-radius: 0; background: transparent; font-size: var(--fs-caption); }
 .zc-admin-brand { display: flex; gap: 12px; align-items: center; min-width: 0; padding: 14px 26px; background: var(--sidebar-bg); color: var(--sidebar-fg); }
 .zc-admin-brand .zc-brand-mark { flex: none; color: var(--sidebar-brand); }
 .zc-admin-brand-copy { display: grid; min-width: 0; line-height: 1.3; }
@@ -47,8 +47,40 @@
 .zc-admin-root .zc-admin-button--primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); filter: brightness(0.94); }
 .zc-admin-root .zc-admin-button--danger { color: var(--danger); border-color: var(--danger); background: var(--surface); }
 .zc-admin-root .zc-admin-button--danger:hover:not(:disabled) { background: var(--danger-surface); border-color: var(--danger); }
-.zc-admin-global-alert { max-width: clamp(1540px, 78vw, 2200px); margin: 16px auto 0; padding: 12px 16px; background: var(--danger-surface); border: 1px solid var(--negative); border-radius: var(--r-sm); color: var(--text-primary); }
+.zc-admin-global-alert { position: relative; max-width: clamp(1540px, 78vw, 2200px); margin: 16px auto 0; padding: 12px 16px 12px 22px; background: var(--danger-surface); border: 0; border-radius: var(--r-md); color: var(--text-primary); }
+.zc-admin-global-alert::before { content: ''; position: absolute; left: var(--sp-2); top: 12px; bottom: 12px; border-left: 1px solid var(--text-primary); }
+.zc-admin-badge { display: inline-flex; align-items: center; padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: var(--r-seal); background: var(--surface-2); color: var(--text-secondary); font-size: var(--fs-meta); font-weight: var(--fw-medium); line-height: 1.4; letter-spacing: 0.03em; white-space: nowrap; }
+.zc-admin-badge.is-ok { border-color: var(--positive); background: var(--ok-surface); color: var(--positive); }
+.zc-admin-badge.is-warn { border-color: var(--warning); background: var(--warn-surface); color: var(--warning); }
+.zc-admin-badge.is-bad { border-color: var(--danger); background: var(--danger-surface); color: var(--danger); }
+.zc-admin-badge.is-muted { border-color: var(--border); background: var(--surface-2); color: var(--text-secondary); }
+.zc-admin-notice { position: relative; margin: 10px 0 0; padding: 10px 14px 10px 20px; border: 0; border-radius: var(--r-md); background: var(--surface-2); color: var(--text-primary); font-size: var(--fs-caption); line-height: 1.6; overflow-wrap: anywhere; }
+.zc-admin-notice::before { content: ''; position: absolute; left: var(--sp-2); top: 10px; bottom: 10px; border-left: 1px solid var(--text-primary); }
+.zc-admin-notice.is-warn { background: var(--warn-surface); }
+.zc-admin-notice.is-bad { background: var(--danger-surface); }
+.zc-admin-readonly-banner { margin: 0 0 12px; }
+.zc-admin-preview-banner { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 6; padding: 10px 16px; background: var(--surface-2); color: var(--text-primary); border-top: 2px solid var(--accent); border-bottom: 1px solid var(--border); box-shadow: 0 2px 0 var(--surface), 0 3px 0 var(--border); }
+.zc-admin-preview-banner-note { margin-top: 4px; font-size: var(--fs-caption); color: var(--text-secondary); }
+.zc-admin-preview-banner-timer { font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
+.zc-admin-field { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 4px; font-size: var(--fs-sm); }
+.zc-admin-field-label { color: var(--text-secondary); font-size: var(--fs-caption); }
+.zc-admin-input, .zc-admin-select { min-width: 0; max-width: 100%; }
+.zc-admin-pager { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin-top: 12px; }
+.zc-admin-booting { max-width: 560px; margin: 48px auto; padding: 24px 28px; text-align: center; color: var(--text-secondary); font-size: var(--fs-caption); }
+.zc-admin-booting p { margin: 0; }
+.zc-admin-auth-card { max-width: 560px; margin: 28px auto; padding: 28px; border: 1px solid var(--border); border-top: 2px solid var(--fg); border-radius: var(--r-md); background: var(--surface); box-shadow: inset 0 2px 0 var(--surface), inset 0 3px 0 var(--border); box-sizing: border-box; }
+.zc-admin-auth-card .zc-auth-brand { margin-top: 0; margin-bottom: 14px; }
+.zc-admin-auth-card .zc-auth-brand .zc-brand-mark { width: 24px; height: 24px; }
+.zc-admin-auth-card h2 { margin-bottom: 14px; }
+.zc-admin-auth-form { display: grid; gap: 16px; }
 .zc-admin-auth-form label { display: grid; gap: 6px; font-size: var(--fs-body); }
+.zc-admin-auth-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.zc-admin-auth-note { margin: 0; font-size: var(--fs-caption); }
+.zc-admin-root .zc-admin-password-toggle { position: absolute; right: 4px; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 4px; border: 0; background: transparent; color: var(--text-secondary); }
+.zc-admin-root .zc-admin-password-toggle:hover:not(:disabled) { border: 0; background: var(--surface-2); color: var(--text-primary); }
+.zc-admin-auth-privacy { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); font-size: var(--fs-caption); line-height: 1.7; color: var(--text-secondary); }
+.zc-admin-auth-privacy strong { display: block; margin-bottom: 6px; color: var(--text-primary); font-weight: var(--fw-medium); }
+.zc-admin-auth-privacy p { margin: 4px 0; }
 .zc-admin-tab-dirty { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: var(--r-round); background: var(--accent); vertical-align: middle; }
 .zc-admin-issue-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .zc-admin-issue-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -78,7 +110,7 @@
 .zc-admin-stat-hint { margin-top: auto; padding-top: 6px; line-height: 1.45; }
 .zc-admin-shell { display: grid; grid-template-columns: var(--admin-nav-width) minmax(0, 1fr); align-items: start; }
 /* The rail owns the full column; its navigation scrolls independently inside it. */
-.zc-admin-nav-rail { align-self: stretch; min-width: 0; min-height: calc(100dvh - 76px); background: var(--sidebar-bg); border-right: 1px solid var(--sidebar-active); box-shadow: inset -1px 0 0 color-mix(in srgb, var(--sidebar-fg) 12%, transparent), 3px 0 10px rgba(20, 16, 12, 0.07); }
+.zc-admin-nav-rail { align-self: stretch; min-width: 0; min-height: calc(100dvh - 76px); background: var(--sidebar-bg); border-right: 1px solid var(--sidebar-active); box-shadow: inset -1px 0 0 color-mix(in srgb, var(--sidebar-fg) 12%, transparent), 3px 0 10px color-mix(in srgb, var(--fg) 7%, transparent); }
 .zc-admin-nav { display: grid; align-content: start; gap: 14px; position: sticky; top: 76px; padding: 16px 14px 20px; background: var(--sidebar-bg); color: var(--sidebar-fg); height: calc(100dvh - 76px); min-height: calc(100dvh - 76px); max-height: calc(100dvh - 76px); overflow-y: auto; overscroll-behavior-y: contain; box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--sidebar-muted) var(--sidebar-bg); }
 @media (min-width: 1024px) {
   .zc-admin-topbar { position: sticky; top: 0; z-index: 20; height: 76px; }
@@ -104,7 +136,7 @@
 .zc-admin-security-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .zc-admin-runtime-note { margin: 0; }
 .zc-admin-overview-jumps { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 18px 0 20px; }
-.zc-admin-overview-jumps a, .zc-admin-overview-jumps button { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface); text-decoration: none; font-size: var(--fs-caption); box-sizing: border-box; }
+.zc-admin-overview-jumps a, .zc-admin-overview-jumps button { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); text-decoration: none; font-size: var(--fs-caption); box-sizing: border-box; }
 .zc-admin-overview-jumps a:hover, .zc-admin-overview-jumps button:hover { background: var(--accent-soft); border-color: var(--accent); }
 .zc-admin-savebar { position: sticky; top: 12px; z-index: 2; background: var(--surface); padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); margin-bottom: 16px; }
 .zc-admin-deployment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -149,7 +181,7 @@
   .zc-admin-dashboard > *, .zc-admin-deployment > *, .zc-admin-user-workspace > *, .zc-admin-storage-workspace > * { width: 100%; box-sizing: border-box; }
   .zc-admin-dashboard > #section-服务状态 { order: -2; }
   .zc-admin-dashboard > #section-待处理事项 { order: -1; }
-  .zc-admin-dashboard > #section-服务状态 > div { grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important; }
+  .zc-admin-dashboard > #section-服务状态 > div { grid-template-columns: minmax(0, 1fr) !important; gap: 1px !important; }
   #section-服务状态 .zc-admin-stat { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: baseline; min-height: 0; padding: 10px !important; }
   #section-服务状态 .zc-admin-stat > :last-child:not(:nth-child(2)) { grid-column: 2; }
   #section-服务状态 .zc-admin-stat > :nth-child(2) { font-size: var(--fs-title) !important; }
@@ -158,7 +190,6 @@
   .zc-admin-setting { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
 @media (min-width: 360px) and (max-width: 767px) {
-  #section-数据保障 > div[style*="grid"], #section-核心指标 > div[style*="grid"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .zc-admin-user-workspace .zc-admin-grid, .zc-admin-detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #section-账号信息 .zc-admin-detail-stats > :first-child { grid-column: 1 / -1; }
   .zc-admin-user-workspace .zc-admin-stat { min-height: 0; padding: 12px; }
@@ -189,13 +220,20 @@
 .zc-admin-time-boundary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .zc-admin-time-boundary > span { color: var(--text-secondary); font-size: var(--fs-sm); }
 .zc-admin-time-boundary input[type="time"] { width: 108px; max-width: 100%; }
+.zc-admin-time-boundary .zc-datetime-trigger { width: auto; min-width: 108px; max-width: 100%; }
 .zc-admin-trend-range { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); width: 100%; min-width: 0; margin-bottom: var(--sp-3); }
 .zc-admin-trend-range > [role="group"] { width: 100%; min-width: 0; }
 .zc-admin-history-note { color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
-.zc-admin-table td { overflow-wrap: anywhere; }
+.zc-admin-table table { width: 100%; border-collapse: collapse; }
+.zc-admin-table th { text-align: left; padding: 10px; border-bottom: 1px solid var(--border-strong); color: var(--text-secondary); font-size: var(--fs-caption); font-weight: var(--fw-medium); }
+.zc-admin-table th.zc-admin-selection-head { width: 1px; }
+.zc-admin-table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .zc-admin-table td[data-column="actions"] { min-width: 170px; }
 .zc-admin-table thead { background: var(--surface-2); }
 .zc-admin-table th, .zc-admin-table td { line-height: 1.45; }
+.zc-admin-table tbody tr.is-clickable { cursor: pointer; }
+.zc-admin-table tbody tr[data-active="true"] { background: var(--surface-2); }
+.zc-admin-table tbody tr.zc-admin-expanded-row td { padding: 12px 10px; background: var(--surface-2); }
 .zc-admin-table tbody tr:hover { background: var(--accent-soft); }
 .zc-admin-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .zc-admin-row-actions details { position: relative; }
@@ -236,8 +274,18 @@
 .zc-admin-ops-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 16px 0; }
 .zc-admin-ops-toolbar > span { color: var(--text-secondary); font-size: var(--fs-caption); }
 .zc-admin-ops-provenance { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 16px 0; color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
-.zc-admin-ops-band { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+.zc-admin-ops-band { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-top: 2px solid var(--border-strong); border-radius: var(--r-md); box-shadow: inset 0 2px 0 var(--surface), inset 0 3px 0 var(--border); overflow: hidden; }
 .zc-admin-ops-band > .zc-admin-stat { border: 0; border-radius: 0; background: var(--surface); }
+.zc-admin-panel .zc-admin-ops-band,
+.zc-admin-panel .zc-admin-grid,
+.zc-admin-panel .zc-admin-detail-stats,
+.zc-admin-panel .zc-admin-security-stats,
+.zc-admin-panel > div:has(> .zc-admin-stat) { gap: 1px !important; background: var(--border); border: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; }
+.zc-admin-panel .zc-admin-ops-band > .zc-admin-stat,
+.zc-admin-panel .zc-admin-grid > .zc-admin-stat,
+.zc-admin-panel .zc-admin-detail-stats > .zc-admin-stat,
+.zc-admin-panel .zc-admin-security-stats > .zc-admin-stat,
+.zc-admin-panel > div:has(> .zc-admin-stat) > .zc-admin-stat { border: 0; border-radius: 0; background: var(--surface); min-height: 92px; }
 .zc-admin-panel .zc-admin-monitor-mini-stats > .zc-admin-stat { border: 0; border-radius: 0; background: transparent; border-bottom: 1px solid var(--border); }
 .zc-admin-ops-facts { margin: 20px 0; }
 .zc-admin-ops-facts > div { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
@@ -245,7 +293,8 @@
 .zc-admin-ops-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .zc-admin-ops-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .zc-admin-root .zc-admin-request-scrim { position: fixed; z-index: 40; inset: 0; padding: 0; border: 0; border-radius: 0; background: var(--scrim); }
-.zc-admin-request-drawer { position: fixed; z-index: 41; inset: 0 0 0 auto; width: min(540px, 100%); padding: 24px; box-sizing: border-box; overflow-y: auto; border-left: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-lg); }
+.zc-admin-request-drawer { position: fixed; z-index: 41; inset: 0 0 0 auto; width: min(540px, 100%); padding: 24px; box-sizing: border-box; overflow-y: auto; border-left: 1px solid var(--border); border-top: 2px solid var(--fg); background: var(--surface); box-shadow: var(--shadow-lg); }
+.zc-admin-request-drawer > .zc-admin-panel-header { padding-bottom: 14px; border-bottom: 2px solid var(--border-strong); box-shadow: 0 2px 0 var(--surface), 0 3px 0 var(--border); }
 .zc-admin-root ::selection { background: var(--accent); color: var(--on-accent); }
 .zc-admin-root input, .zc-admin-root textarea { caret-color: var(--accent); }
 @media (max-width: 767px) {
@@ -266,6 +315,7 @@
 .zc-admin-line-chart, .zc-admin-bar-chart { margin: 10px 0 2px; min-width: 0; }
 .zc-admin-line-chart svg { display: block; width: 100%; height: auto; max-height: 260px; }
 .zc-admin-bar-chart svg { display: block; width: 100%; height: auto; max-height: 240px; }
+.zc-admin-line-chart svg text, .zc-admin-bar-chart svg text { font-variant-numeric: tabular-nums; }
 .zc-admin-line-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--text-secondary); font-size: var(--fs-sm); }
 .zc-admin-line-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .zc-admin-line-legend i { width: 9px; height: 9px; border-radius: var(--r-round); flex: none; }
@@ -312,7 +362,7 @@
 .zc-admin-user-toolbar input[type="checkbox"]:disabled, .zc-admin-user-card-head input[type="checkbox"]:disabled { cursor: not-allowed; }
 .zc-admin-user-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); align-items: stretch; gap: 14px; }
 .zc-admin-panel.zc-admin-user-records { padding: 0; border: 0; border-radius: 0; background: transparent; }
-.zc-admin-user-card { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: var(--sp-5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.zc-admin-user-card { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: var(--sp-5); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); content-visibility: auto; contain-intrinsic-size: auto 220px; }
 .zc-admin-user-card[data-disabled="true"], .zc-admin-user-card[data-quota="over"] { border-top-color: var(--text-primary); }
 .zc-admin-user-card[data-quota="warning"]:not([data-disabled="true"]) { border-top-color: var(--text-primary); }
 .zc-admin-user-card[data-active="true"] { grid-column: 1 / -1; border-color: var(--border-strong); }
@@ -416,6 +466,9 @@
   .zc-admin-root summary,
   .zc-admin-root [role="tab"],
   .zc-admin-root .zc-admin-button,
+  .zc-admin-root .zc-admin-theme-select,
+  .zc-admin-root .zc-admin-mode-toggle,
+  .zc-admin-root .zc-admin-password-toggle,
   .zc-admin-root .zc-admin-row-actions summary,
   .zc-admin-root .zc-calendar-grid button,
   .zc-admin-root .zc-calendar-trigger,

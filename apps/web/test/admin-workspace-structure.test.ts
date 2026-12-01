@@ -45,5 +45,11 @@ describe('one primary workspace per administrative capability', () => {
     expect(logFieldText({ key: 'durationMs', label: '耗时', kind: 'duration' }, null)).toBe('未记录');
     expect(logFieldText({ key: 'durationMs', label: '耗时', kind: 'duration' }, 0)).toBe('0.0');
     expect(logFieldText(LOG_DEFINITIONS.login.fields.find((field) => field.key === 'result')!, 'blocked')).toBe('拦截');
+    expect(logFieldText(LOG_DEFINITIONS.login.fields.find((field) => field.key === 'action')!, 'login.failure')).toBe('登录失败');
+    expect(logFieldText(LOG_DEFINITIONS.login.fields.find((field) => field.key === 'reasonCode')!, 'INVALID_CREDENTIALS')).toBe('账号或密码不正确');
+    expect(logFieldText(LOG_DEFINITIONS.system.fields.find((field) => field.key === 'component')!, 'sync')).toBe('同步与副本');
+    expect(logFieldText(LOG_DEFINITIONS.system.fields.find((field) => field.key === 'action')!, 'commits_pushed')).toBe('加密记录已接收');
+    expect(logFieldText(LOG_DEFINITIONS.system.fields.find((field) => field.key === 'message')!, 'Commits pushed', { action: 'commits_pushed', detail: { count: 3 } })).toBe('加密记录已接收 · 服务端已接收 3 条加密记录。');
+    expect(logFieldText(LOG_DEFINITIONS.operations.fields.find((field) => field.key === 'target')!, 'server')).toBe('服务器');
   });
 });

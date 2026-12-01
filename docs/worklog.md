@@ -2,6 +2,35 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-01 — 后台 UI 风格对齐、日志汉化、消闪屏与全平台高刷优化
+
+- **「有本 · 大福帳」风格对齐**：将后台面板内多指标统计组收拢为连续墨线信息带（消除卡套卡）；`Badge` 改为 `var(--r-seal)` 方寸批注签，`Notice`、只读横幅与全局告警对齐前端左侧 1px 墨色短线；管理员登录／初始化页采用 2px 浓墨天头边、双线“题签”抬头、密码显隐切换与细墨线权限说明；顶栏外观切换按题记格分组；右侧详情抽屉补齐 2px 浓墨天头边与子母标题线；只读预览横幅抽离样式；图表 0 轴采用 `--border-strong` 浓墨基座线与 `--font-numeric` 等宽数字；清理内联样式与硬编码色。
+- **日志管理汉化与时间控件**：日志工作台接入 `log-presentation.ts` 中文事件词典，补齐系统日志组件／消息、登录日志认证事件／原因码与操作日志兜底对象名的中文映射（详情抽屉保留原始代码）；后台时间范围筛选的起始／结束时分替换为共用 `DateTimeInput`（`type="time"`）。
+- **消除后台刷新闪屏**：`AdminApp` 新增独立 `booting` 启动态，避免会话恢复前闪现登录页和红色告警条；`AdminClient.restore` 复用刚完成的健康检查，减少一次启动期 `/api/health` 往返。
+- **全平台 120Hz 高刷性能优化**：`useRecordGestures` 改用 `requestAnimationFrame` + 直接 DOM `translate3d` 与被动 `scroll` 监听，实现横滑零 React 重渲染；iOS `Info.ios.plist` 新增 `CADisableMinimumFrameDurationOnPhone` 解锁 120Hz ProMotion；流水日卡与后台用户卡片增加 `content-visibility: auto`，移除金额输入 `box-shadow` 过渡。
+- **文档同步**：更新 `apps/web/DESIGN.md`，修正 `.impeccable/surfaces/src-admin-adminapp-tsx.md` 并删除旧孤立 brief，同步 `.impeccable/design.json`。
+- **验证**：`npm test -w @zichan/web`、定向日志／设计／手势／时间测试、`npm run typecheck` 及 `impeccable detect --json src/admin`（0 告警）全部通过。
+
+## 2026-12-01 — 统一全平台应用名称与「有本」图标
+
+- 将全平台原生配置应用名统一为「有本」（`tauri.conf.json`、`Cargo.toml`、`installed-files.json`、`portable.rs`、`native_backup_export.rs` 及 Windows/Linux 发布校验脚本）；Linux 发布包保留 ASCII 名 `Zichan`，`portable.rs` 清单校验同时兼容新版 `"有本"` 与旧版 `"资产生命周期"`。
+- 基于 `apps/web/src/assets/brand-mark.svg` 生成暖纸底（`#ebe7dc`）+ 朱红账本线框（`#b63226`）的高分辨率图标，并通过 `tauri icon` 同步替换 Windows（`.ico`/SquareLogo）、macOS（`.icns`）、Linux、Android（`mipmap-*` + `ic_launcher_background.xml`）、iOS（`AppIcon-*`）以及 PWA（`apps/web/public/icons/*.png`）全部旧占位图标。
+- 验证：`npm run release:check` 与 `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib portable`（13/13）全部通过。
+
+## 2026-12-01 — 修复移动端指纹 / 人脸解锁重复验证与本地模式快捷解锁
+
+- 新增 `markAppRecentlyUnlocked()`，在本地密码解锁（`store.tsx`）、服务器账号解锁（`AccountProtectionGate.tsx`）和离线密码解锁（`OfflineAccountGate.tsx`）成功后记录最近解锁时间，避免进入主界面时 `AppSecurityGate` 再次弹窗要求指纹/人脸。
+- 为本地账本模式补齐冷启动生物识别快捷解锁：`offline-access.ts` 增加本地模式 7 天加密快捷凭据存取（非导出 AES-256-GCM 密钥 + AAD 绑定），`DeviceSecurityPanel` 开启/关闭开关时同步保存/清理，`DeviceStorageGate` 冷启动支持直接刷指纹/人脸进入并保留密码回退。
+- 将 `DeviceSecurityPanel`（指纹 / 人脸解锁开关）从设置页「本机备份」折叠面板移至「解锁与安全」分区直接展示。
+- 验证：`npm run typecheck` 全工作区通过；`npm test -w @zichan/web`（135 个文件、1021 个测试，含新增生物识别解锁用例）全部通过。
+
+## 2026-12-01 — 图表抗锯齿，周报与 PDF 加图表
+
+- 网页环形图由 `conic-gradient` + `border-radius` 改为 SVG 扇形路径，消除外缘与扇区交界处的毛刺。
+- 新增 `apps/sync-server/src/chart-png.ts`：无依赖的 4×4 超采样 PNG 光栅器，画环形图与分组柱状图；`smtp-client.ts` 把邮件 HTML 中的 `data:image/png` 改写成 `cid:` 内嵌附件。日报、周报、月报邮件新增支出分类占比环和上期对比柱（隐私模式不画对比柱）。
+- PDF 导出（日常收支）首页新增支出构成环与图例，浏览器本地用画布绘制。
+- 验证：`chart-png.test.ts`（解码 PNG 断言抗锯齿过渡、分隔缝、柱高、cid 拆分）、`report-pdf.test.ts` 及类型检查。
+
 ## 2026-12-01 — 修复发布 CI 测试竞态
 
 - Windows 测试夹具对保留端口的 `EACCES` 增加重试，避免监听失败后等待测试超时；PDF 多页识别测试等待 OCR 完成后再断言候选与脱敏结果。

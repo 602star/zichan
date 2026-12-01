@@ -318,31 +318,28 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
 }
 
 export function Badge({ children, tone }: { children: ReactNode; tone?: 'ok' | 'warn' | 'bad' | 'muted' }) {
-  const background = tone === 'ok' ? 'var(--ok-surface)' : tone === 'warn' ? 'var(--warn-surface)'
-    : tone === 'bad' ? 'var(--danger-surface)' : 'var(--surface-muted)';
-  return <span style={{ background, borderRadius: 'var(--r-pill)', padding: '2px 8px', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>{children}</span>;
+  return <span className={`zc-admin-badge is-${tone ?? 'muted'}`}>{children}</span>;
 }
 
 export function Notice({ children, tone }: { children: ReactNode; tone?: 'bad' | 'warn' | 'info' }) {
-  const background = tone === 'bad' ? 'var(--danger-surface)' : tone === 'warn' ? 'var(--warn-surface)' : 'var(--surface-muted)';
-  return <p style={{ background, borderRadius: 'var(--r-sm)', padding: '8px 10px', margin: '8px 0 0' }}>{children}</p>;
+  return <p className={`zc-admin-notice is-${tone ?? 'info'}`}>{children}</p>;
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="zc-admin-field" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, gap: 4, fontSize: 'var(--fs-sm)' }}>
-      <span style={muted}>{label}</span>
+    <label className="zc-admin-field">
+      <span className="zc-admin-field-label">{label}</span>
       {children}
     </label>
   );
 }
 
 export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} style={{ minWidth: 0, maxWidth: '100%', padding: '0 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', background: 'var(--surface)', ...props.style }} />;
+  return <input {...props} className={['zc-admin-input', props.className].filter(Boolean).join(' ')} />;
 }
 
 export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} style={{ minWidth: 0, maxWidth: '100%', padding: '0 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', background: 'var(--surface)', ...props.style }} />;
+  return <select {...props} className={['zc-admin-select', props.className].filter(Boolean).join(' ')} />;
 }
 
 /**
@@ -597,11 +594,11 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick, activeK
   return (
     <div>
       <div className="zc-admin-table" style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table>
         <thead>
           <tr>
             {selection ? (
-              <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)', width: 1, ...muted }}>
+              <th className="zc-admin-selection-head">
                 <input
                   type="checkbox"
                   aria-label={selection.label ?? '选择本页可操作的账号'}
@@ -614,7 +611,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick, activeK
               </th>
             ) : null}
             {visible.map((column) => (
-              <th key={column.key} className={column.secondary ? 'zc-admin-secondary' : undefined} aria-sort={column.ariaSort} style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)', ...muted }}>{column.headerNode ?? column.header}</th>
+              <th key={column.key} className={column.secondary ? 'zc-admin-secondary' : undefined} aria-sort={column.ariaSort}>{column.headerNode ?? column.header}</th>
             ))}
           </tr>
         </thead>
@@ -628,10 +625,10 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick, activeK
                 <tr
                   data-active={activeKey === key ? 'true' : undefined}
                   onClick={onRowClick ? () => onRowClick(item) : undefined}
-                  style={{ cursor: onRowClick ? 'pointer' : undefined, background: activeKey === key ? 'var(--surface-muted)' : undefined }}
+                  className={onRowClick ? 'is-clickable' : undefined}
                 >
                   {selection ? (
-                    <td className="zc-admin-selection-cell" style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)', verticalAlign: 'top' }}>
+                    <td className="zc-admin-selection-cell">
                       <input
                         type="checkbox"
                         aria-label={`选择 ${key}`}
@@ -643,12 +640,12 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick, activeK
                     </td>
                   ) : null}
                   {visible.map((column) => (
-                    <td key={column.key} data-label={column.header} data-column={column.key} className={column.secondary ? 'zc-admin-secondary' : undefined} style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)', verticalAlign: 'top' }}>{column.render(item)}</td>
+                    <td key={column.key} data-label={column.header} data-column={column.key} className={column.secondary ? 'zc-admin-secondary' : undefined}>{column.render(item)}</td>
                   ))}
                 </tr>
                 {renderExpanded && activeKey === key ? (
-                  <tr>
-                    <td colSpan={visible.length + (selection ? 1 : 0)} style={{ padding: '10px 8px', borderBottom: '1px solid var(--border)', background: 'var(--surface-muted)' }}>
+                  <tr className="zc-admin-expanded-row">
+                    <td colSpan={visible.length + (selection ? 1 : 0)}>
                       {renderExpanded(item)}
                     </td>
                   </tr>
@@ -665,7 +662,7 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick, activeK
 
 export function Pager({ hasNext, hasPrevious, onNext, onPrevious, page }: { hasNext: boolean; hasPrevious: boolean; onNext: () => void; onPrevious: () => void; page?: number }) {
   return (
-    <div style={{ ...row, marginTop: 10, justifyContent: 'flex-end' }}>
+    <div className="zc-admin-pager">
       {page ? <span style={muted}>第 {page} 页</span> : null}
       <Button disabled={!hasPrevious} onClick={onPrevious}>上一页</Button>
       <Button disabled={!hasNext} onClick={onNext}>下一页</Button>

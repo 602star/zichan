@@ -1,8 +1,8 @@
 ---
 version: 1
-slug: "apps-web-src-admin-adminapp-tsx"
-primary_target: "apps/web/src/admin/AdminApp.tsx"
-related_targets: ["apps/web/src/admin/OperationsPage.tsx","apps/web/src/admin/LogWorkspacePage.tsx","apps/web/src/admin/admin.css"]
+slug: "src-admin-adminapp-tsx"
+primary_target: "src/admin/AdminApp.tsx"
+related_targets: ["src/admin/OperationsPage.tsx","src/admin/LogWorkspacePage.tsx","src/admin/MonitorPage.tsx","src/admin/TrafficPanel.tsx","src/admin/admin.css"]
 ---
 
 # 管理后台与可观测性
@@ -17,7 +17,7 @@ Mode: Operate
 
 THESIS: 用明确来源和时间的运维工作区组织排障，页面访问、API 请求和登录审计各自独立；每类信息只有一个主入口，六种日志共用字段目录和工作区外壳。
 
-OWN-WORLD: 沿用有本 DESIGN.md 的文献纸、墨色、朱色、藍色状态及全量文楷；后台共用前端三种纸张与浅深色偏好。深墨侧栏、朱色当前位置、单层纸面、连续指标带和墨线记录。
+OWN-WORLD: 沿用有本 DESIGN.md 的文献纸、墨色、朱色、藍色状态及全量文楷；后台共用前端六套装帧与浅深色偏好。深墨侧栏、朱色当前位置、单层纸面、连续墨线指标带、方寸批注签、左侧短墨线告警与墨线记录。
 
 STORY: 先看告警与数据是否新鲜，再看同窗口指标，进入路由或请求 ID 明细，沿原有维护入口处理。缺失来源明确显示未采集。
 

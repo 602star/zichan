@@ -70,15 +70,15 @@ export function MetricLineChart({ series, label, formatValue, bucketMs, maxValue
   return <figure className="zc-admin-line-chart">
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       {[0, 0.5, 1].map((fraction) => <g key={fraction}>
-        <line x1={left} x2={width - right} y1={y(ceiling * fraction)} y2={y(ceiling * fraction)} stroke="var(--border)" strokeDasharray={fraction === 0 ? undefined : '3 4'} />
-        <text x={left - 8} y={y(ceiling * fraction) + 4} textAnchor="end" fill="var(--text-secondary)" fontSize="11">{formatValue(ceiling * fraction)}</text>
+        <line x1={left} x2={width - right} y1={y(ceiling * fraction)} y2={y(ceiling * fraction)} stroke={fraction === 0 ? 'var(--border-strong)' : 'var(--border)'} strokeWidth={fraction === 0 ? 1.25 : 1} strokeDasharray={fraction === 0 ? undefined : '3 4'} />
+        <text x={left - 8} y={y(ceiling * fraction) + 4} textAnchor="end" fill="var(--text-secondary)" fontSize="11" fontFamily="var(--font-numeric)">{formatValue(ceiling * fraction)}</text>
       </g>)}
       {lines.map((entry) => <g key={entry.label}>
         {entry.paths.map((path, index) => <path key={index} d={path} fill="none" stroke={entry.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />)}
         {entry.points.filter((point) => point.value !== null && Number.isFinite(point.value)).map((point) => <circle key={point.at} cx={x(point.at)} cy={y(point.value!)} r="3" fill={entry.color}><title>{time(Date.parse(point.at))} · {entry.label} {formatValue(point.value!)}</title></circle>)}
       </g>)}
-      <text x={left} y={height - 5} fill="var(--text-secondary)" fontSize="11">{time(first)}</text>
-      {first !== last ? <text x={width - right} y={height - 5} textAnchor="end" fill="var(--text-secondary)" fontSize="11">{time(last)}</text> : null}
+      <text x={left} y={height - 5} fill="var(--text-secondary)" fontSize="11" fontFamily="var(--font-numeric)">{time(first)}</text>
+      {first !== last ? <text x={width - right} y={height - 5} textAnchor="end" fill="var(--text-secondary)" fontSize="11" fontFamily="var(--font-numeric)">{time(last)}</text> : null}
       {!values.length ? <text x={width / 2} y={height / 2} textAnchor="middle" fill="var(--text-secondary)" fontSize="13">暂无采样</text> : null}
     </svg>
     <figcaption className="zc-admin-line-legend">{series.map((entry) => {
@@ -137,7 +137,8 @@ export function TrendChart({ points, label, formatValue, tone, granularityNote, 
               x2={BAR_VIEW_WIDTH - BAR_PAD.right}
               y1={yFor(fraction)}
               y2={yFor(fraction)}
-              stroke="var(--border, #dadce0)"
+              stroke={fraction === 0 ? 'var(--border-strong)' : 'var(--border)'}
+              strokeWidth={fraction === 0 ? 1.25 : 1}
               strokeDasharray={fraction === 0 ? undefined : '3 4'}
             />
             <text
@@ -146,6 +147,7 @@ export function TrendChart({ points, label, formatValue, tone, granularityNote, 
               textAnchor="end"
               fill="var(--text-secondary)"
               fontSize="11"
+              fontFamily="var(--font-numeric)"
             >
               {Number.isInteger(axisMax * fraction) ? String(axisMax * fraction) : (axisMax * fraction).toFixed(1)}
             </text>
@@ -171,6 +173,7 @@ export function TrendChart({ points, label, formatValue, tone, granularityNote, 
                 textAnchor="middle"
                 fill="var(--text-secondary)"
                 fontSize="11"
+                fontFamily="var(--font-numeric)"
               >
                 {bar.value}
               </text>
@@ -188,6 +191,7 @@ export function TrendChart({ points, label, formatValue, tone, granularityNote, 
               textAnchor="middle"
               fill="var(--text-secondary)"
               fontSize="11"
+              fontFamily="var(--font-numeric)"
             >
               {formatAxisDate(bar.at)}
             </text>

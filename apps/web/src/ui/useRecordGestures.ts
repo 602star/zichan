@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 
 const HOLD_MS = 500;
 const MOVE_TOLERANCE = 10;
@@ -9,26 +9,44 @@ const INTERACTIVE = 'button, input, select, textarea, a, label, summary, [role="
 interface Gesture {
   id: string;
   pointerId: number;
+  element: HTMLTableRowElement;
   x: number;
   y: number;
   dx: number;
   horizontal: boolean;
 }
 
+function clearPreviewStyle(element: HTMLTableRowElement) {
+  element.style.transform = '';
+  element.style.transition = '';
+  element.style.willChange = '';
+  delete element.dataset.gestureDirection;
+  delete element.dataset.gestureReady;
+}
+
 /** Touch-only shortcuts. Vertical scrolling, zooming and system edge-back keep ownership. */
 export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean) {
   const gesture = useRef<Gesture | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const rafId = useRef<number | null>(null);
   const suppressed = useRef<{ id: string; until: number } | null>(null);
   const consumeReleaseClick = useRef(false);
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
-  const [preview, setPreview] = useState<{ id: string; direction: 'left' | 'right'; offset: number; ready: boolean } | null>(null);
 
   const cancel = useCallback(() => {
-    clearTimeout(timer.current);
-    gesture.current = null;
-    setPreview(null);
+    if (timer.current !== undefined) {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    }
+    if (rafId.current !== null) {
+      cancelAnimationFrame(rafId.current);
+      rafId.current = null;
+    }
+    if (gesture.current) {
+      clearPreviewStyle(gesture.current.element);
+      gesture.current = null;
+    }
   }, []);
 
   function open(id: string) {
@@ -40,9 +58,9 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
   }
 
   useEffect(() => {
-    const stop = () => cancel();
+    const stop = () => { if (gesture.current) cancel(); };
     const anotherFinger = (event: PointerEvent) => {
-      if (!event.isPrimary) cancel();
+      if (!event.isPrimary) { if (gesture.current) cancel(); }
       else {
         consumeReleaseClick.current = false;
         suppressed.current = null;
@@ -57,14 +75,13 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
       event.preventDefault();
       event.stopPropagation();
     };
-    window.addEventListener('scroll', stop, true);
+    window.addEventListener('scroll', stop, { capture: true, passive: true });
     window.addEventListener('blur', stop);
     window.addEventListener('pointerdown', anotherFinger, true);
     window.addEventListener('click', releaseClick, true);
     return () => {
-      clearTimeout(timer.current);
-      gesture.current = null;
-      window.removeEventListener('scroll', stop, true);
+      cancel();
+      window.removeEventListener('scroll', stop, { capture: true });
       window.removeEventListener('blur', stop);
       window.removeEventListener('pointerdown', anotherFinger, true);
       window.removeEventListener('click', releaseClick, true);
@@ -78,7 +95,6 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
   }
 
   return {
-    preview,
     bind(id: string) {
       return {
         onPointerDown(event: ReactPointerEvent<HTMLTableRowElement>) {
@@ -87,8 +103,9 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
           if (!enabled || event.pointerType === 'mouse' || isInteractive(event.target)) return;
           cancel();
           if (event.clientX < EDGE_GUARD || event.clientX > window.innerWidth - EDGE_GUARD) return;
-          gesture.current = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, horizontal: false };
-          event.currentTarget.setPointerCapture(event.pointerId);
+          const element = event.currentTarget;
+          gesture.current = { id, pointerId: event.pointerId, element, x: event.clientX, y: event.clientY, dx: 0, horizontal: false };
+          element.setPointerCapture(event.pointerId);
           timer.current = setTimeout(() => { if (gesture.current?.id === id) open(id); }, HOLD_MS);
         },
         onPointerMove(event: ReactPointerEvent<HTMLTableRowElement>) {
@@ -98,13 +115,24 @@ export function useRecordGestures(onOpen: (id: string) => void, enabled: boolean
           const dy = event.clientY - active.y;
           if (Math.abs(dy) > MOVE_TOLERANCE && (!active.horizontal || Math.abs(dy) > Math.abs(dx))) { cancel(); return; }
           if (Math.abs(dx) > MOVE_TOLERANCE) {
-            clearTimeout(timer.current);
+            if (timer.current !== undefined) { clearTimeout(timer.current); timer.current = undefined; }
             if (Math.abs(dx) > Math.abs(dy) * 1.5) active.horizontal = true;
           }
           active.dx = dx;
-          if (active.horizontal) {
-            const offset = Math.round(Math.max(-64, Math.min(64, dx * 0.65)));
-            setPreview({ id, direction: dx < 0 ? 'left' : 'right', offset, ready: Math.abs(dx) >= SWIPE_DISTANCE });
+          if (active.horizontal && rafId.current === null) {
+            rafId.current = requestAnimationFrame(() => {
+              rafId.current = null;
+              const current = gesture.current;
+              if (!current || !current.horizontal) return;
+              const offset = Math.round(Math.max(-64, Math.min(64, current.dx * 0.65)));
+              const ready = Math.abs(current.dx) >= SWIPE_DISTANCE;
+              current.element.dataset.gestureDirection = current.dx < 0 ? 'left' : 'right';
+              if (ready) current.element.dataset.gestureReady = 'true';
+              else delete current.element.dataset.gestureReady;
+              current.element.style.willChange = 'transform';
+              current.element.style.transition = 'none';
+              current.element.style.transform = `translate3d(${offset}px, 0, 0)`;
+            });
           }
         },
         onPointerUp(event: ReactPointerEvent<HTMLTableRowElement>) {

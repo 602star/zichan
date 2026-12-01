@@ -70,7 +70,7 @@ export function OverviewPage({ client, navigate, role }: {
 
       <div className="zc-admin-dashboard">
       <Panel title="服务状态">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+        <div className="zc-admin-ops-band">
           <Stat label="状态" value={status} tone={status === '运行正常' ? undefined : 'warn'}
             hint={unknown ? '等待新鲜的服务数据，暂时无法判断运行情况' : maintenance?.active ? '客户端写入已暂停，读取正常' : blocking.length ? `${blocking.length} 条告警处于活动状态` : alerts.length ? `${alerts.length} 项正在持续观察${silenced.length ? '，部分通知已暂停' : ''}` : '请核对下方待办及备份保障'} />
           <Stat label="最后采样" value={snapshot ? new Date(snapshot.sampledAt).toLocaleTimeString('zh-CN', { hour12: false }) : '暂无数据'}
@@ -186,7 +186,7 @@ export function OverviewPage({ client, navigate, role }: {
       </Panel>
       <Panel title="资源摘要" action={<Button onClick={() => navigate('/monitor')}>查看运行监控</Button>}
         note="这一节的数字只是同步服务器进程本身；数据库页缓存之外的部分不在此列。">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+        <div className="zc-admin-ops-band">
           <Stat label="常驻内存" tone={memoryRatio !== null && memoryRatio >= 0.85 ? 'warn' : undefined}
             value={snapshot?.process ? bytes(snapshot.process.rssBytes) : '暂无数据'}
             hint={memoryLimit ? `上限 ${bytes(memoryLimit)}，已用 ${((memoryRatio ?? 0) * 100).toFixed(1)}%` : '未设置容器上限或内存阈值'} />
@@ -203,7 +203,7 @@ export function OverviewPage({ client, navigate, role }: {
       </Panel>
 
       <Panel title="数据保障">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+        <div className="zc-admin-ops-band">
           <Stat label="磁盘余量" tone={diskLow ? 'bad' : undefined}
             value={diskFree === null ? '暂无数据' : bytes(diskFree)}
             hint={diskFree === null || !diskTotal ? '无法读取磁盘信息' : `共 ${bytes(diskTotal)}，剩余 ${((diskFree / diskTotal) * 100).toFixed(1)}%`} />
