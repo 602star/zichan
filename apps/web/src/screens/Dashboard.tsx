@@ -9,7 +9,7 @@ import { buildDashboardAgenda } from '../selectors/dashboard-agenda.js';
 import { money, signedMoney, pct, num } from '../format.js';
 import { amountColor } from '../ui/styles.js';
 import { Card, CardAlert, CardEmpty, CardGroup, CardMetric } from '../ui/Card.js';
-import { DateRangeBar, DATE_PRESETS, dateRangeValue, type DateRangeValue } from '../ui/DateRangeBar.js';
+import { DateRangeBar, DateRangeBoundaries, DATE_PRESETS, dateRangeValue, type DateRangeValue } from '../ui/DateRangeBar.js';
 import { TimeRangeSelect } from '../ui/TimeRangeSelect.js';
 import { AddConversionModal } from './AddConversionModal.js';
 import { listSavedBackups, type SavedBackup } from '../db/backups.js';
@@ -152,8 +152,8 @@ export function Dashboard() {
 
   return (
     <div className="zc-desktop-workbench" style={compactView ? { display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' } : undefined}>
-      {(!compactView || dateRange.preset === 'custom') && (
-        <DateRangeBar value={dateRange} onChange={setDateRange} collapseDatesOnMobile />
+      {!compactView && (
+        <DateRangeBar value={dateRange} onChange={setDateRange} anchor={today} />
       )}
       {snap && <LedgerCutoffNotice snap={snap} />}
       {vm.missingRateAssetCodes.length > 0 && (
@@ -177,6 +177,14 @@ export function Dashboard() {
           <button type="button" className="zc-btn zc-btn--sm" onClick={() => navigateTo({ screen: 'reports' })}>查看报表</button>
         )}
       >
+        {compactView && dateRange.preset === 'custom' && (
+          <DateRangeBoundaries
+            className="zc-dashboard-custom-range"
+            value={dateRange}
+            onChange={setDateRange}
+            anchor={today}
+          />
+        )}
         <div className="zc-dashboard-overview-band">
           <CardMetric className="zc-dashboard-primary" label={spendingFirst ? '所选期间支出' : partial('netWorth') ? '已估值净资产' : '净资产总值'}
             value={<span className="zc-hero-amount">{(() => { const primary = D(spendingFirst ? vm.txExpense : vm.netWorth); return primary.isNegative() ? `−${money(primary, undefined, reportDecimals)}` : money(primary, undefined, reportDecimals); })()}</span>}

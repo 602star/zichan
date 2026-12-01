@@ -76,8 +76,8 @@ export function CalendarEntryEditor({ initial, replaceOccurrence, onClose, onSav
     header={<div className="zc-modal-header"><h2 id={id} className="zc-modal-title">{initial.createdAt ? '编辑日历事项' : '新增日历事项'}</h2><button type="button" className="zc-dialog-close" aria-label="关闭" title="关闭 (Esc)" onClick={close} disabled={busy}><X size={20} aria-hidden="true" /></button></div>}
     footer={<>
       {error && <div className="zc-modal-footer-error" role="alert">{error}</div>}
-      <div className="zc-calendar-editor-actions">
-        <span>保存到当前账本，联网后按现有规则同步</span>
+      <div className="zc-modal-footer zc-calendar-editor-actions">
+        <span className="zc-modal-footer-status">保存到当前账本，联网后按现有规则同步</span>
         <div className="zc-modal-footer-actions">
           <button type="button" className="zc-btn" onClick={close} disabled={busy}>取消</button>
           <button className="zc-btn zc-btn--primary" type="submit" form={`${id}-form`} title="保存事项 (Ctrl+Enter)" disabled={busy}>{busy ? '保存中…' : '保存事项'}</button>

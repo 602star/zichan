@@ -42,10 +42,13 @@ export function AccountSetupPanel({ store, assets, accounts = [], setting, initi
         <h2 id={title}>{initial ? '编辑账户' : '添加银行卡或钱包'}</h2>
       </>}
       footer={<>
-        <div className="zc-modal-footer" style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 20 }}>
-        {error && <p role="alert" style={{ color: 'var(--negative)' }}>{error}</p>}
-        <div className="zc-mobile-shortcuts"><button type="submit" form={`${title}-form`} className="zc-btn zc-btn--primary" disabled={busy}>{busy ? '正在保存…' : initial ? '保存' : '保存并开始使用'}</button><button type="button" className="zc-btn" disabled={busy} onClick={requestClose}>取消</button></div>
-      </div>
+        {error && <div role="alert" className="zc-modal-footer-error">{error}</div>}
+        <div className="zc-modal-footer zc-modal-footer--end">
+          <div className="zc-modal-footer-actions">
+            <button type="button" className="zc-btn" disabled={busy} onClick={requestClose}>取消</button>
+            <button type="submit" form={`${title}-form`} className="zc-btn zc-btn--primary" disabled={busy}>{busy ? '正在保存…' : initial ? '保存' : '保存并开始使用'}</button>
+          </div>
+        </div>
       </>}
     >
     <p className="zc-meta">{initial ? '编辑账户资料和默认用途。余额起点通过单独的核对流程调整。' : '以前的收支会完整保留。从填写的余额起点开始分账户记账，旧记录可以稍后整理。'}</p>

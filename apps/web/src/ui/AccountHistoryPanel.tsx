@@ -30,12 +30,8 @@ export function AccountHistoryPanel({ store, accounts, assets, categories, timeZ
   async function run(action: () => Promise<void>) { setBusy(true); setError(''); try { await action(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } }
   return <DialogShell labelledBy={title} onDismiss={onClose} dismissDisabled={busy} panelStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', width: 'min(760px, calc(100vw - 24px))', maxHeight: '90dvh', overflow: 'auto', padding: 24 }}
     header={<> <h2 id={title}>整理以前的记录</h2> </>}
-    footer={<> <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
-      {!preview ? <button className="zc-btn zc-btn--primary" disabled={busy || !input.length || !target} onClick={() => void run(async () => setPreview(await previewAccountAssignment(store, target, input)))}>预览 {input.length} 笔调整</button> : <button className="zc-btn zc-btn--primary" disabled={busy} onClick={() => void run(async () => {
-        const result = await assignTransactionAccounts(store, target, input, preview.targetVersion);
-        const saved = result.changes.map((c, index) => ({ before: c.before, version: result.saved[index]!.transaction.version }));
-        setUndo(saved); setPreview(null); setSelected({}); setNotice(`已整理 ${saved.length} 笔记录`); await reload(); onChanged();
-      })}>确认整理</button>}
+    footer={<div className="zc-modal-footer zc-modal-footer--end"><div className="zc-modal-footer-actions">
+      <button className="zc-btn" disabled={busy} onClick={onClose}>完成</button>
       {undo && <button className="zc-btn" disabled={busy} onClick={() => void run(async () => {
         await store.runInAuditBatch('撤销账户归属整理', async (tx) => { for (const item of undo) {
           const current = await tx.transactions.get(item.before.id);
@@ -45,8 +41,12 @@ export function AccountHistoryPanel({ store, accounts, assets, categories, timeZ
         } });
         setUndo(null); setNotice('已撤销整理'); await reload(); onChanged();
       })}>撤销刚才的整理</button>}
-      <button className="zc-btn" disabled={busy} onClick={onClose}>完成</button>
-    </div> </>}
+      {!preview ? <button className="zc-btn zc-btn--primary" disabled={busy || !input.length || !target} onClick={() => void run(async () => setPreview(await previewAccountAssignment(store, target, input)))}>预览 {input.length} 笔调整</button> : <button className="zc-btn zc-btn--primary" disabled={busy} onClick={() => void run(async () => {
+        const result = await assignTransactionAccounts(store, target, input, preview.targetVersion);
+        const saved = result.changes.map((c, index) => ({ before: c.before, version: result.saved[index]!.transaction.version }));
+        setUndo(saved); setPreview(null); setSelected({}); setNotice(`已整理 ${saved.length} 笔记录`); await reload(); onChanged();
+      })}>确认整理</button>}
+    </div></div>}
   >
     <p className="zc-meta">选择确定来自这个账户的记录。余额起点之前只补归属，之后正常计算余额；收支总额不会重复增加。</p>
     <label>归入账户<select className="zc-select" value={target} onChange={(e) => { setTarget(e.target.value); setTiming({}); setPreview(null); }}>{funds.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>

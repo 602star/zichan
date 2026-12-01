@@ -17,15 +17,15 @@ export function EarlierBalancePanel({ store, account, setting, onSaved, onClose 
   }
   return <DialogShell labelledBy={title} onDismiss={onClose} dismissDisabled={busy} panelStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', width: 'min(540px, calc(100vw - 24px))', maxHeight: '90dvh', overflow: 'auto', padding: 24 }}
     header={<> <h2 id={title}>从更早日期核算</h2> </>}
-    footer={<> <div style={{ display: 'flex', gap: 12, marginTop: 20 }}>
+    footer={<div className="zc-modal-footer zc-modal-footer--end"><div className="zc-modal-footer-actions">
+      <button className="zc-btn" disabled={busy} onClick={onClose}>关闭</button>
       <button className="zc-btn" disabled={busy || !at || amount.trim() === ''} onClick={() => void run(async () => {
         const occurrence = normalizeOccurrence({ date: at.slice(0, 10), time: at.slice(11), timezone: setting?.timezone });
         const next = { accountId: account.id, openingBalance: amount, balanceStartAt: occurrence.occurredAtUtc!, balanceStartDate: occurrence.date };
         setInput(next); setPreview(await previewEarlierBalance(store, next));
       })}>预览核对差额</button>
       {preview && input && <button className="zc-btn zc-btn--primary" disabled={busy || !D(preview.difference).isZero()} onClick={() => void run(async () => { await applyEarlierBalance(store, input, preview.signature); onSaved(); })}>确认前移余额起点</button>}
-      <button className="zc-btn" disabled={busy} onClick={onClose}>关闭</button>
-    </div> </>}
+    </div></div>}
   >
 
     <p>{account.name} · 现有余额起点 {account.balanceStartDate}，余额 {account.openingBalance}。</p>

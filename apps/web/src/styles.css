@@ -1914,6 +1914,14 @@ button.zc-header-colophon-value.is-stale {
   border-radius: var(--r-round);
 }
 
+.zc-donut-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  shape-rendering: geometricPrecision;
+}
+
 .zc-donut-hole {
   position: absolute;
   inset: 26%;
@@ -3951,7 +3959,7 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   }
 
   .zc-date-view-tabs,
-  .zc-date-preset {
+  .zc-date-preset-row {
     grid-column: 1 / -1;
   }
 
@@ -3967,12 +3975,25 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
     min-height: 44px !important;
   }
 
-  .zc-date-preset {
-    width: 100% !important;
+  .zc-date-preset-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
   }
 
-  .zc-date-range-compact:not(.is-custom) > .zc-date-boundary,
-  .zc-date-range-compact:not(.is-custom) > button:last-child {
+  .zc-date-preset-row .zc-date-preset {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto !important;
+  }
+
+  .zc-date-reset {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+
+  .zc-date-range-compact:not(.is-custom) > .zc-date-boundary {
     display: none !important;
   }
 
@@ -3987,10 +4008,6 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .zc-date-boundary .zc-calendar-trigger {
     width: 100% !important;
     min-width: 0;
-  }
-
-  .zc-date-range-bar > button:last-child {
-    grid-column: 1 / -1;
   }
 
   .zc-timeline-year-grid {
@@ -5128,7 +5145,8 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 }
 
 @media (max-width: 359px) {
-  .zc-date-range-bar { grid-template-columns: minmax(0, 1fr); }
+  .zc-date-range-bar,
+  .zc-date-boundaries { grid-template-columns: minmax(0, 1fr); }
   .zc-date-boundary { grid-column: 1 / -1; }
 }
 
@@ -5250,6 +5268,10 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 }
 
 /* Workbench sheets share one frame; internal rows use ink rules only. */
+.zc-date-preset-row { display: inline-flex; align-items: center; gap: 8px; }
+.zc-date-reset { flex: 0 0 auto; white-space: nowrap; min-height: 36px; padding: 0 12px; font-size: var(--fs-caption); color: var(--text-secondary); }
+.zc-date-boundaries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.zc-dashboard-custom-range { margin-bottom: var(--sp-3); }
 .zc-dashboard-overview { border-top: 2px solid var(--fg); }
 .zc-dashboard-overview-band { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); border-top: 2px solid var(--border-strong); box-shadow: inset 0 2px 0 var(--surface), inset 0 3px 0 var(--border); }
 .zc-dashboard-overview-band > .zc-card-metric { padding: var(--sp-4); }
@@ -5408,7 +5430,12 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .zc-dashboard-overview-band > .zc-card-metric:not(.zc-dashboard-primary) .zc-card-metric-value { font-size: var(--fs-body); }
   .zc-dashboard-overview-band .zc-dashboard-primary .zc-card-metric-value { font-size: var(--fs-display); }
   .zc-dashboard-period-select { min-width: 92px; max-width: 116px; }
+  .zc-date-preset-row { display: flex; width: 100%; }
+  .zc-date-reset { min-height: 44px; padding: 0 14px; }
   .zc-dashboard-agenda-filters .zc-btn.is-active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: var(--fw-bold); }
+}
+@media (max-width: 359px) {
+  .zc-date-boundaries { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 1440px) { .zc-report-workspace-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 768px) and (pointer: fine) {
@@ -6056,9 +6083,11 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 .zc-modal-footer-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
   min-width: 0;
+  margin-left: auto;
 }
 .zc-modal-footer-status {
   color: var(--text-secondary);

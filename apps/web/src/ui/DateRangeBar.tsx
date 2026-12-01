@@ -53,6 +53,34 @@ export function localDateOfInstant(value: string): string {
   return dayOfInstant(value);
 }
 
+export function DateRangeBoundaries(props: {
+  value: DateRangeValue;
+  onChange: (value: DateRangeValue) => void;
+  anchor?: string;
+  className?: string;
+}) {
+  const { value, onChange, anchor = localToday(), className } = props;
+  const changeFrom = (from: string) => {
+    onChange({ preset: 'custom', from: from || undefined, to: from && value.to && from > value.to ? from : value.to });
+  };
+  const changeTo = (to: string) => {
+    onChange({ preset: 'custom', from: to && value.from && to < value.from ? to : value.from, to: to || undefined });
+  };
+
+  return (
+    <div className={className ? `zc-date-boundaries ${className}` : 'zc-date-boundaries'}>
+      <label className="zc-date-boundary" style={dateLabel}>
+        <span>从</span>
+        <CalendarDatePicker label="开始日期" value={value.from ?? ''} onChange={changeFrom} today={anchor} />
+      </label>
+      <label className="zc-date-boundary" style={dateLabel}>
+        <span>至</span>
+        <CalendarDatePicker label="结束日期" value={value.to ?? ''} onChange={changeTo} today={anchor} />
+      </label>
+    </div>
+  );
+}
+
 export function DateRangeBar(props: {
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
@@ -73,6 +101,7 @@ export function DateRangeBar(props: {
   const changeTo = (to: string) => {
     onChange({ preset: 'custom', from: to && value.from && to < value.from ? to : value.from, to: to || undefined });
   };
+  const showReset = value.preset === 'custom' && Boolean(value.from || value.to);
 
   return (
     <div className={`zc-date-range-bar${collapseDatesOnMobile ? ' zc-date-range-compact' : ''}${value.preset === 'custom' ? ' is-custom' : ''}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -92,7 +121,14 @@ export function DateRangeBar(props: {
           ))}
         </div>
       )}
-      <TimeRangeSelect className="zc-date-preset" value={value.preset} onChange={(preset) => changePreset(preset as DateRangePreset)} options={DATE_PRESETS} />
+      <div className="zc-date-preset-row">
+        <TimeRangeSelect className="zc-date-preset" value={value.preset} onChange={(preset) => changePreset(preset as DateRangePreset)} options={DATE_PRESETS} />
+        {showReset && (
+          <button type="button" className="zc-btn zc-date-reset" onClick={() => onChange(dateRangeValue('all', anchor))}>
+            重置
+          </button>
+        )}
+      </div>
       <label className="zc-date-boundary" style={dateLabel}>
         <span>从</span>
         <CalendarDatePicker label="开始日期" value={value.from ?? ''} onChange={changeFrom} today={anchor} />
@@ -101,22 +137,11 @@ export function DateRangeBar(props: {
         <span>至</span>
         <CalendarDatePicker label="结束日期" value={value.to ?? ''} onChange={changeTo} today={anchor} />
       </label>
-      {(value.from || value.to) && <button type="button" onClick={() => onChange(dateRangeValue('all', anchor))} style={clearButton}>清除</button>}
     </div>
   );
 }
 
 const dateLabel: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' };
-const clearButton: CSSProperties = {
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  cursor: 'pointer',
-  fontSize: 'var(--fs-caption)',
-  fontWeight: 'var(--fw-medium)',
-  padding: '4px 6px',
-  borderRadius: 'var(--r-sm)',
-};
 
 function viewButton(active: boolean): CSSProperties {
   return {
