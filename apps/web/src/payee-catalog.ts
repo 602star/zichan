@@ -3,12 +3,12 @@ import type { Category, Payee } from '@zichan/core';
 /** Browsing metadata only: these groups never change ledger categories or accounts. */
 export const PAYEE_SCENES = [
   { id: 'food', name: '外卖与餐饮', categories: ['takeaway', 'food', 'coffee_drinks', 'dining_out', 'other_food', 'breakfast', 'lunch_work_meal', 'dinner', 'late_night_snack', 'bakery_dessert', 'group_buy_food', 'company_dinner', 'buffet'] },
-  { id: 'fresh', name: '商超与生鲜', categories: ['groceries', 'snacks_fruit', 'shopping', 'fresh_delivery', 'seasoning_grain_oil', 'prepared_food'] },
-  { id: 'shopping', name: '电商购物', categories: ['clothing', 'beauty', 'digital_goods', 'shopping', 'mother_baby', 'furniture_appliance', 'books', 'stationery', 'pet_food', 'pet_supplies', 'underwear_socks', 'accessories', 'luggage_bags', 'sports_equipment', 'outdoor_equipment', 'camera_equipment', 'computer_accessories', 'phone_accessories', 'office_supplies', 'home_goods', 'storage_supplies', 'bedding', 'second_hand_purchase'] },
+  { id: 'fresh', name: '商超与生鲜', categories: ['supermarket_shopping', 'groceries', 'snacks_fruit', 'shopping', 'fresh_delivery', 'seasoning_grain_oil', 'prepared_food'] },
+  { id: 'shopping', name: '电商购物', categories: ['online_bundle_shopping', 'personal_care', 'clothing', 'beauty', 'digital_goods', 'shopping', 'mother_baby', 'furniture_appliance', 'books', 'stationery', 'pet_food', 'pet_supplies', 'underwear_socks', 'accessories', 'luggage_bags', 'sports_equipment', 'outdoor_equipment', 'camera_equipment', 'computer_accessories', 'phone_accessories', 'office_supplies', 'home_goods', 'storage_supplies', 'bedding', 'second_hand_purchase'] },
   { id: 'ride', name: '打车与用车', categories: ['taxi_ride', 'taxi', 'bike_ebike', 'shared_ebike', 'designated_driver', 'car_rental'] },
   { id: 'travel', name: '旅行与住宿', categories: ['train_flight', 'flight', 'travel', 'hotel', 'tickets', 'car_rental', 'amusement_park'] },
   { id: 'tickets', name: '电影与演出', categories: ['movies', 'concert', 'music_festival', 'exhibition', 'museum'] },
-  { id: 'digital', name: '会员与数字服务', categories: ['subscriptions', 'games', 'software_tools', 'knowledge_pay', 'music_membership', 'reading_membership', 'ai_tools', 'cloud_service', 'productivity_software', 'member_software'] },
+  { id: 'digital', name: '会员与数字服务', categories: ['platform_membership', 'subscriptions', 'games', 'software_tools', 'knowledge_pay', 'music_membership', 'reading_membership', 'ai_tools', 'cloud_service', 'productivity_software', 'member_software'] },
   { id: 'telecom', name: '通信缴费', categories: ['internet_tv', 'communication'] },
   { id: 'delivery', name: '快递物流', categories: ['express_postage'] },
 ] as const;

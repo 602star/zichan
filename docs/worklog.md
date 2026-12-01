@@ -2,6 +2,12 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-01 — 补充高频跨品类聚合支出分类
+
+- 在 `packages/core/src/category-catalog.ts` 新增 5 个默认启用二级分类：`商超采购`（`supermarket_shopping`）、`电商合单`（`online_bundle_shopping`）、`平台会员`（`platform_membership`）、`理发个护`（`personal_care`）以及 `报销垫付`（`reimbursable_expense`）；老账本启动维护时会自动补齐。
+- 在 `apps/web/src/ui/EntityIcon.tsx` 补齐对应图标映射（`store` / `package` / `membership` / `haircut` / `receipt`），并在 `apps/web/src/payee-catalog.ts` 将新分类关联到「商超与生鲜」「电商购物」「会员与数字服务」场景。
+- **验证**：`npm run build -w @zichan/core`、`npm test -w @zichan/core`（25 个文件、202 个测试）及 `apps/web` 分类图标/标签/商户/账本初始化测试全部通过。
+
 ## 2026-12-01 — 附件页可读关联、源头自动命名与无效附件清理
 
 - **关联可读化与直达**：新增 `apps/web/src/attachment-presentation.ts`，按附件引用的 `entityType + entityId` 按需批量解析流水、物品、物品事件、耗材、使用记录、资产转换、游戏记录等关联摘要与状态（`active` / `voided` / `missing`），点击关联摘要可直接跳转至对应流水或物品；搜索同步覆盖文件名、备注、用途标签、商户、物品名、日期与 SHA-256。

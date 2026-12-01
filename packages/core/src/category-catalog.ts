@@ -160,6 +160,11 @@ export const SYSTEM_CATEGORY_CATALOG: BuiltInCategory[] = [
   childCategory('overseas_shopping', '海淘', 'expense', 'expense_shopping', '#8b5cf6', 105, true),
   childCategory('second_hand_purchase', '二手购买', 'expense', 'expense_shopping', '#8b5cf6', 106, true),
   childCategory('repair_parts', '维修配件', 'expense', 'expense_shopping', '#8b5cf6', 107, true),
+  // 高频跨品类聚合消费：一笔结账常包含多种商品或跨场景生活服务，默认可用。
+  childCategory('supermarket_shopping', '商超采购', 'expense', 'expense_shopping', '#16a34a', 108),
+  childCategory('online_bundle_shopping', '电商合单', 'expense', 'expense_shopping', '#8b5cf6', 109),
+  childCategory('platform_membership', '平台会员', 'expense', 'expense_shopping', '#f59e0b', 110),
+  childCategory('personal_care', '理发个护', 'expense', 'expense_shopping', '#ec4899', 111),
 
   parentCategory('expense_home', '居家生活', 'expense', '#0f766e', 120),
   childCategory('housing', '房租', 'expense', 'expense_home', '#0f766e', 121),
@@ -380,6 +385,8 @@ export const SYSTEM_CATEGORY_CATALOG: BuiltInCategory[] = [
   // 这一项覆盖与之无关的场景：乱扔垃圾、违规养犬、平台处罚、法院罚金……
   // 它是跨场景的通用支出，不属于任何场景扩展包，所以默认可用。
   childCategory('fine', '罚款', 'expense', 'expense_misc', '#dc2626', 446),
+  // 差旅或工作垫付支出，便于与收入中的「报销」对应核销，不混入个人日常消费。
+  childCategory('reimbursable_expense', '报销垫付', 'expense', 'expense_misc', '#0ea5e9', 447),
 
   parentCategory('income_work', '工作收入', 'income', '#16a34a', 500),
   childCategory('salary', '工资', 'income', 'income_work', '#16a34a', 501),
