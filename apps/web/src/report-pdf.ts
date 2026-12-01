@@ -32,11 +32,30 @@ const PDF_WARNING = '#76531c';
 const FONT_TEXT = '"LXGW WenKai Screen", "PingFang SC", "Microsoft YaHei", sans-serif';
 const FONT_NUM = '"DIN Alternate", "Bahnschrift", "Segoe UI", "Helvetica Neue", sans-serif';
 
+/** 首页上的支出构成环：占比 `weight` 已由调用方用 decimal.js 算好，这里只换成角度。 */
+export interface PdfComposition {
+  title: string;
+  /** 环心文字，已按报表币种格式化。 */
+  totalText: string;
+  slices: { label: string; amountText: string; weight: number; isOther?: boolean }[];
+}
+
 export interface ReportPdfInput {
   title: string;
   range: string;
   table: Table;
+  composition?: PdfComposition;
   generatedAt?: Date;
+}
+
+/** 纸本配色的分类色，与网页环同序；画布不能解析 CSS 变量，所以这里写死十六进制。 */
+const PDF_CATEGORY_COLORS = ['#2b6079', '#697851', '#a0793d', '#7e6173', '#696877', '#617b78'];
+const PDF_CATEGORY_OTHER = '#969188';
+const COMPOSITION_BLOCK_HEIGHT = 280;
+const COMPOSITION_MAX_ROWS = 7;
+
+export function compositionBlockHeight(composition: PdfComposition | undefined): number {
+  return composition && composition.slices.some((slice) => slice.weight > 0) ? COMPOSITION_BLOCK_HEIGHT : 0;
 }
 
 export function paginateReportRows<T>(
@@ -200,6 +219,73 @@ function drawTable(
   context.textAlign = 'left';
 }
 
+function drawComposition(context: CanvasRenderingContext2D, composition: PdfComposition, top: number): void {
+  const slices = composition.slices.filter((slice) => Number.isFinite(slice.weight) && slice.weight > 0).slice(0, COMPOSITION_MAX_ROWS);
+  const total = slices.reduce((sum, slice) => sum + slice.weight, 0);
+  if (total <= 0) return;
+  const tableWidth = PAGE_WIDTH - MARGIN * 2;
+
+  context.textBaseline = 'alphabetic';
+  context.textAlign = 'left';
+  context.fillStyle = PDF_INK;
+  context.font = `700 22px ${FONT_TEXT}`;
+  context.fillText(composition.title, MARGIN, top + 22);
+
+  // 环：画布弧线自带抗锯齿，扇区间用纸色细描边做分隔缝，不再有硬边毛刺。
+  const radius = 108;
+  const inner = radius * 0.58;
+  const cx = MARGIN + radius + 8;
+  const cy = top + 40 + radius;
+  let start = -Math.PI / 2;
+  slices.forEach((slice, index) => {
+    const end = start + (slice.weight / total) * Math.PI * 2;
+    context.beginPath();
+    context.arc(cx, cy, radius, start, end);
+    context.arc(cx, cy, inner, end, start, true);
+    context.closePath();
+    context.fillStyle = slice.isOther ? PDF_CATEGORY_OTHER : PDF_CATEGORY_COLORS[index % PDF_CATEGORY_COLORS.length]!;
+    context.fill();
+    if (slices.length > 1) {
+      context.lineWidth = 2;
+      context.strokeStyle = PDF_PAPER;
+      context.lineJoin = 'round';
+      context.stroke();
+    }
+    start = end;
+  });
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = PDF_INK_TERTIARY;
+  context.font = `16px ${FONT_TEXT}`;
+  context.fillText('合计', cx, cy - 14);
+  context.fillStyle = PDF_INK;
+  context.font = `700 20px ${FONT_NUM}`;
+  context.fillText(fitText(context, composition.totalText, inner * 1.7), cx, cy + 12);
+
+  // 图例：色块、名称、金额、占比。颜色之外还有文字，黑白打印也能读。
+  const legendLeft = cx + radius + 56;
+  const legendRight = MARGIN + tableWidth;
+  const rowHeight = 34;
+  slices.forEach((slice, index) => {
+    const y = top + 52 + index * rowHeight;
+    context.fillStyle = slice.isOther ? PDF_CATEGORY_OTHER : PDF_CATEGORY_COLORS[index % PDF_CATEGORY_COLORS.length]!;
+    context.fillRect(legendLeft, y - 7, 14, 14);
+    context.textBaseline = 'middle';
+    context.textAlign = 'left';
+    context.fillStyle = PDF_INK;
+    context.font = `17px ${FONT_TEXT}`;
+    context.fillText(fitText(context, slice.label, 250), legendLeft + 26, y);
+    context.textAlign = 'right';
+    context.font = `17px ${FONT_NUM}`;
+    context.fillText(slice.amountText, legendRight - 90, y);
+    context.fillStyle = PDF_INK_TERTIARY;
+    const percent = (slice.weight / total) * 100;
+    context.fillText(`${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`, legendRight, y);
+  });
+  context.textAlign = 'left';
+  context.textBaseline = 'alphabetic';
+}
+
 export interface PdfPageImage {
   data: Uint8Array;
   width: number;
@@ -243,7 +329,8 @@ async function encodeCanvasPage(
 
 async function renderPages(input: ReportPdfInput): Promise<PdfPageImage[]> {
   const generatedAt = input.generatedAt ?? new Date();
-  const firstCapacity = Math.max(1, Math.floor((PAGE_HEIGHT - FIRST_TABLE_TOP - HEADER_HEIGHT - 100) / ROW_HEIGHT));
+  const firstTableTop = FIRST_TABLE_TOP + compositionBlockHeight(input.composition);
+  const firstCapacity = Math.max(1, Math.floor((PAGE_HEIGHT - firstTableTop - HEADER_HEIGHT - 100) / ROW_HEIGHT));
   const nextCapacity = Math.max(1, Math.floor((PAGE_HEIGHT - NEXT_TABLE_TOP - HEADER_HEIGHT - 100) / ROW_HEIGHT));
   const pages = paginateReportRows(input.table.rows, firstCapacity, nextCapacity);
   const widths = columnWidths(input.table);
@@ -285,6 +372,7 @@ async function renderPages(input: ReportPdfInput): Promise<PdfPageImage[]> {
           context.fillText(`估值提示：缺少 ${(input.table.missingRateAssetCodes ?? []).join('、')} 的汇率标记`, MARGIN, 198);
         }
         drawFolioSeal(context, rightEdge, 68);
+        if (input.composition && compositionBlockHeight(input.composition) > 0) drawComposition(context, input.composition, FIRST_TABLE_TOP - 4);
       } else {
         context.textBaseline = 'alphabetic';
         context.textAlign = 'left';
@@ -298,7 +386,7 @@ async function renderPages(input: ReportPdfInput): Promise<PdfPageImage[]> {
         context.textAlign = 'left';
       }
 
-      drawTable(context, input.table, rows, pageIndex === 0 ? FIRST_TABLE_TOP : NEXT_TABLE_TOP, widths);
+      drawTable(context, input.table, rows, pageIndex === 0 ? firstTableTop : NEXT_TABLE_TOP, widths);
 
       // Ledger footer rule & colophon pagination.
       const footerRuleY = PAGE_HEIGHT - 74;

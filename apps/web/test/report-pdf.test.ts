@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPdfDocument, paginateReportRows, PDF_PIXEL_HEIGHT, PDF_PIXEL_WIDTH } from '../src/report-pdf.js';
+import { buildPdfDocument, compositionBlockHeight, paginateReportRows, PDF_PIXEL_HEIGHT, PDF_PIXEL_WIDTH } from '../src/report-pdf.js';
 
 describe('PDF report pagination', () => {
   it('keeps every row in order and uses a smaller first page', () => {
@@ -30,5 +30,12 @@ describe('PDF report pagination', () => {
       { data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: PDF_PIXEL_WIDTH, height: PDF_PIXEL_HEIGHT, filter: 'DCTDecode' },
     ]));
     expect(fallback).toContain('/Filter /DCTDecode');
+  });
+
+  it('reserves first-page room for the composition ring only when it has data', () => {
+    expect(compositionBlockHeight(undefined)).toBe(0);
+    expect(compositionBlockHeight({ title: '支出构成', totalText: '¥0.00', slices: [] })).toBe(0);
+    expect(compositionBlockHeight({ title: '支出构成', totalText: '¥0.00', slices: [{ label: '餐饮', amountText: '¥0.00', weight: 0 }] })).toBe(0);
+    expect(compositionBlockHeight({ title: '支出构成', totalText: '¥10.00', slices: [{ label: '餐饮', amountText: '¥10.00', weight: 1 }] })).toBeGreaterThan(0);
   });
 });

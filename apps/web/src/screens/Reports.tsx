@@ -4,7 +4,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { componentCostOwnerAt, fixedAssetAttributedCost, isDateInRange, gameRecordReportingPostings, traceChain, D, localToday, parseFixedOperatingCost, type DateRange, type QueryCursor } from '@zichan/core';
 import { useSnapshot, type Snapshot } from '../db/snapshot.js';
 import { useStore } from '../db/store.js';
-import type { TransactionReportAggregateRow, TransactionReportPage } from '@zichan/db';
+import type {
+  TransactionDimensionAggregateRow,
+  TransactionReportAggregateRow,
+  TransactionReportDimension,
+  TransactionReportPage,
+  TransactionSubsidyAggregateRow,
+} from '@zichan/db';
+import {
+  buildDimensionBreakdown,
+  buildDimensionDrillPreset,
+  buildSubsidySummary,
+  DIMENSION_LABELS,
+  type DimensionBreakdownItem,
+} from '../selectors/report-dimensions.js';
+import { ReportDimensionPanel } from '../ui/ReportDimensionPanel.js';
 import {
   buildReport,
   expenseCompositionFromTable,
@@ -72,6 +86,11 @@ export function Reports() {
   }));
   const [selectedParent, setSelectedParent] = useState('');
   const [selectedChild, setSelectedChild] = useState('');
+  const [dimension, setDimension] = useState<'category' | TransactionReportDimension>('category');
+  const [dimensionRows, setDimensionRows] = useState<TransactionDimensionAggregateRow[] | null>(null);
+  const [dimensionBusy, setDimensionBusy] = useState(false);
+  const [dimensionError, setDimensionError] = useState('');
+  const [subsidyRows, setSubsidyRows] = useState<TransactionSubsidyAggregateRow[]>([]);
   const [granularity, setGranularity] = useState<'day' | 'month' | 'year'>('month');
   const [pdfBusy, setPdfBusy] = useState(false);
   const [detailExportBusy, setDetailExportBusy] = useState(false);
@@ -148,11 +167,57 @@ export function Reports() {
     }).finally(() => {
       if (!cancelled) setTransactionAggregateBusy(false);
     });
+    void store.transactionSubsidyAggregate({
+      from: effectiveTransactionRange.from,
+      to: effectiveTransactionRange.to,
+    }).then((rows) => {
+      if (!cancelled) setSubsidyRows(rows);
+    }).catch(() => {
+      if (!cancelled) setSubsidyRows([]);
+    });
     return () => {
       cancelled = true;
     };
   }, [
     aggregateQueryRange,
+    effectiveTransactionRange.from,
+    effectiveTransactionRange.to,
+    store,
+    tab,
+    transactionRevision,
+  ]);
+  useEffect(() => {
+    if (tab !== 'transactions' || dimension === 'category') {
+      setDimensionRows(null);
+      setDimensionError('');
+      setDimensionBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setDimensionRows(null);
+    setDimensionError('');
+    setDimensionBusy(true);
+    void store.transactionDimensionAggregate({
+      dimension,
+      from: effectiveTransactionRange.from,
+      to: effectiveTransactionRange.to,
+    }).then((rows) => {
+      if (!cancelled) setDimensionRows(rows);
+    }).catch((error) => {
+      if (!cancelled) {
+        setDimensionRows([]);
+        setDimensionError(error instanceof Error ? error.message : String(error));
+      }
+    }).finally(() => {
+      if (!cancelled) setDimensionBusy(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    dimension,
+    effectiveTransactionRange.from,
+    effectiveTransactionRange.to,
     store,
     tab,
     transactionRevision,
@@ -289,16 +354,57 @@ export function Reports() {
     else drillTransactions(parent, child, range);
   }
 
+  const subsidySummary = useMemo(
+    () => (tab === 'transactions' ? buildSubsidySummary(subsidyRows, reportCurrency) : null),
+    [tab, subsidyRows, reportCurrency],
+  );
+  const dimensionBreakdown = useMemo(
+    () => (tab === 'transactions' && dimension !== 'category' && dimensionRows
+      ? buildDimensionBreakdown(dimension, dimensionRows, reportCurrency, comparison?.expense.current)
+      : null),
+    [tab, dimension, dimensionRows, reportCurrency, comparison?.expense.current],
+  );
+  const activeExportTable = tab === 'transactions' && dimension !== 'category' && dimensionBreakdown
+    ? dimensionBreakdown.table
+    : reportTable;
+
+  function openDimensionInTransactions(item: DimensionBreakdownItem) {
+    if (dimension === 'category') return;
+    accountSessionStorage.setItem(
+      'zichan.transactions.filterPreset',
+      JSON.stringify(buildDimensionDrillPreset(dimension, item, effectiveRange)),
+    );
+    window.dispatchEvent(new CustomEvent('zichan:navigate', { detail: { screen: 'transactions' } }));
+  }
+
   function exportReportCsv() {
-    downloadText(`zichan-${tab}-${rangeFilePart(effectiveRange)}.csv`, tableToCsv(reportTable), 'text/csv;charset=utf-8');
+    const dimPart = tab === 'transactions' && dimension !== 'category' ? `-${dimension}` : '';
+    downloadText(`zichan-${tab}${dimPart}-${rangeFilePart(effectiveRange)}.csv`, tableToCsv(activeExportTable), 'text/csv;charset=utf-8');
   }
 
   function exportReportMarkdown() {
-    downloadText(`zichan-${tab}-${rangeFilePart(effectiveRange)}.md`, tableToMarkdown(reportTable), 'text/markdown;charset=utf-8');
+    const dimPart = tab === 'transactions' && dimension !== 'category' ? `-${dimension}` : '';
+    downloadText(`zichan-${tab}${dimPart}-${rangeFilePart(effectiveRange)}.md`, tableToMarkdown(activeExportTable), 'text/markdown;charset=utf-8');
   }
 
   function exportReportMermaid() {
-    downloadText(`zichan-${tab}-${rangeFilePart(effectiveRange)}.mmd`, tableToMermaid(reportTable, tabLabel), 'text/plain;charset=utf-8');
+    const dimPart = tab === 'transactions' && dimension !== 'category' ? `-${dimension}` : '';
+    downloadText(`zichan-${tab}${dimPart}-${rangeFilePart(effectiveRange)}.mmd`, tableToMermaid(activeExportTable, tabLabel), 'text/plain;charset=utf-8');
+  }
+
+  /* PDF 首页的支出构成环：与屏幕上的环同一个选择器，同一批行，所以合计对得上。 */
+  function pdfComposition() {
+    const data = expenseCompositionFromTable(reportTable, { categories: snap?.categories });
+    return {
+      title: '支出构成（按一级板块）',
+      totalText: reportCurrency.formatReport(D(data.total)),
+      slices: [
+        ...data.slices.map((slice) => ({ label: slice.label, amountText: reportCurrency.formatReport(D(slice.amount)), weight: slice.weight })),
+        ...(data.others.count > 0
+          ? [{ label: `其他 ${data.others.count} 类`, amountText: reportCurrency.formatReport(D(data.others.amount)), weight: data.others.weight, isOther: true }]
+          : []),
+      ],
+    };
   }
 
   async function exportPdf() {
@@ -309,6 +415,7 @@ export function Reports() {
         title: `有本 · ${tabLabel}`,
         range: rangeLabel(effectiveRange),
         table: reportTable,
+        ...(tab === 'transactions' ? { composition: pdfComposition() } : {}),
       });
     } finally {
       setPdfBusy(false);
@@ -524,6 +631,36 @@ export function Reports() {
           formatSignedAmount={(value) => reportCurrency.formatSignedReport(value)}
         />
       )}
+      {tab === 'transactions' && subsidySummary && subsidySummary.count > 0 && D(subsidySummary.totalSubsidy).gt(0) && (
+        <div className="zc-card is-tight" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 'var(--fs-caption)' }}>
+          <span>
+            <b style={{ color: 'var(--positive)' }}>本期累计支付补贴 {reportCurrency.formatReport(subsidySummary.totalSubsidy)}</b>
+            <span style={{ color: 'var(--text-tertiary)', marginLeft: 8 }}>
+              共 {subsidySummary.count} 笔 · 订单应付合计 {reportCurrency.formatReport(subsidySummary.totalGross)}
+            </span>
+          </span>
+        </div>
+      )}
+      {tab === 'transactions' && (
+        <div role="tablist" aria-label="统计维度" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {(['category', 'tag', 'payee', 'location', 'account'] as const).map((key) => {
+            const active = dimension === key;
+            const label = key === 'category' ? '按分类' : `按${DIMENSION_LABELS[key]}`;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setDimension(key)}
+                style={pillBtn(active)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {!!table.missingRateAssetCodes?.length && (
         <div className="zc-alert" role="status">
           缺少 {table.missingRateAssetCodes.join('、')} → {table.reportCurrencyCode} 的价格标记；相关记录显示为“未折算”，且不参与可比汇总。请在“数据管理 → 价格标记”补录。
@@ -534,6 +671,17 @@ export function Reports() {
           对比与汇总读取失败：{transactionAggregateError}。请刷新页面重试。
         </div>
       )}
+      {tab === 'transactions' && dimension !== 'category' ? (
+        <ReportDimensionPanel
+          dimension={dimension}
+          breakdown={dimensionBreakdown}
+          busy={dimensionBusy}
+          error={dimensionError}
+          formatAmount={(value) => reportCurrency.formatReport(value)}
+          formatSignedAmount={(value) => reportCurrency.formatSignedReport(value)}
+          onDrillItem={openDimensionInTransactions}
+        />
+      ) : (<>
       <div className="zc-report-workspace-charts"><MobileDisclosure title="期间走势"><TimeTrendChart
         snap={snap}
         tab={tab}
@@ -594,6 +742,7 @@ export function Reports() {
         </div>
       </div>
       {compactView && tab === 'transactions' && table.rows.length > 5 && <button type="button" className="zc-btn zc-btn--outline" aria-expanded={showAllRows} onClick={() => setShowAllRows((open) => !open)}>{showAllRows ? '收起分类' : `查看全部 ${table.rows.length} 个分类`}</button>}
+      </>)}
       {tab === 'transactions' && (
         <TransactionDetailTable
           rows={details}

@@ -30,9 +30,12 @@ import type {
   FixedAssetConsumable,
   FixedAssetUsageLog,
   FixedAssetUsageMetric,
+  Payee,
   RefundAllocation,
   Transaction,
+  TransactionLocation,
   TransactionSplit,
+  TransactionTag,
 } from './types.js';
 
 export type ReportDigestKind = 'daily' | 'weekly' | 'monthly';
@@ -204,6 +207,16 @@ export interface ReportTopExpense {
   categoryName: string;
   title: string;
   amount: string;
+  subsidyAmount?: string;
+}
+
+export interface ReportDimensionRank {
+  key: string;
+  label: string;
+  groupName?: string;
+  amount: string;
+  count: number;
+  sharePercent: string;
 }
 
 export interface ReportCurrencySummary {
@@ -221,7 +234,14 @@ export interface ReportCurrencySummary {
   previousExpense: string;
   expenseDelta: string;
   expenseDeltaPercent: string | null;
+  subsidyTotal: string;
+  subsidyGrossTotal: string;
+  subsidyCount: number;
   topCategories: ReportCategoryRank[];
+  topPayees: ReportDimensionRank[];
+  topTags: ReportDimensionRank[];
+  topLocations: ReportDimensionRank[];
+  topAccounts: ReportDimensionRank[];
   topExpenses: ReportTopExpense[];
 }
 
@@ -230,6 +250,7 @@ export interface LedgerReportDigest {
   period: ReportPeriod;
   previousPeriod: ReportPeriod;
   privacyMode: boolean;
+  privacyMaskDetails: boolean;
   isEmpty: boolean;
   totalTransactionCount: number;
   primaryCurrency: ReportCurrencySummary;
@@ -440,21 +461,37 @@ export function isMonthlyReportDueDay(
   return today === paydayAnchorForMonth(year, month, paydayDay);
 }
 
+interface DimensionBucket {
+  key: string;
+  label: string;
+  groupName?: string;
+  amounts: string[];
+  count: number;
+}
+
 interface CurrencyAccumulator {
   assetId: string;
   income: string[];
   expense: string[];
   prevIncome: string[];
   prevExpense: string[];
+  subsidy: string[];
+  subsidyGross: string[];
+  subsidyCount: number;
   count: number;
   days: Set<string>;
   categoryTotals: Map<string, string[]>;
+  payees: Map<string, DimensionBucket>;
+  tags: Map<string, DimensionBucket>;
+  locations: Map<string, DimensionBucket>;
+  accounts: Map<string, DimensionBucket>;
   expenses: Array<{
     transactionId: string;
     date: string;
     categoryName: string;
     title: string;
     amount: string;
+    subsidyAmount?: string;
   }>;
 }
 
@@ -465,11 +502,60 @@ function createAccumulator(assetId: string): CurrencyAccumulator {
     expense: [],
     prevIncome: [],
     prevExpense: [],
+    subsidy: [],
+    subsidyGross: [],
+    subsidyCount: 0,
     count: 0,
     days: new Set<string>(),
     categoryTotals: new Map<string, string[]>(),
+    payees: new Map<string, DimensionBucket>(),
+    tags: new Map<string, DimensionBucket>(),
+    locations: new Map<string, DimensionBucket>(),
+    accounts: new Map<string, DimensionBucket>(),
     expenses: [],
   };
+}
+
+function addDimensionAmount(
+  map: Map<string, DimensionBucket>,
+  key: string,
+  label: string,
+  amount: string,
+  groupName?: string,
+): void {
+  let bucket = map.get(key);
+  if (!bucket) {
+    bucket = { key, label, groupName, amounts: [], count: 0 };
+    map.set(key, bucket);
+  }
+  bucket.amounts.push(amount);
+  bucket.count += 1;
+}
+
+function finalizeDimensionRanks(
+  map: Map<string, DimensionBucket>,
+  expenseD: ReturnType<typeof D>,
+  decimals: number,
+  limit: number,
+): ReportDimensionRank[] {
+  return [...map.values()]
+    .map((bucket) => ({
+      ...bucket,
+      total: sum(bucket.amounts),
+    }))
+    .filter((row) => row.total.gt(0))
+    .sort((a, b) => b.total.comparedTo(a.total) || b.count - a.count || a.label.localeCompare(b.label, 'zh-CN'))
+    .slice(0, limit)
+    .map((row) => ({
+      key: row.key,
+      label: row.label,
+      groupName: row.groupName,
+      amount: roundD(row.total, decimals).toFixed(decimals),
+      count: row.count,
+      sharePercent: expenseD.gt(0)
+        ? roundD(safeDiv(row.total.mul(100), expenseD), 1).toFixed(1)
+        : '0.0',
+    }));
 }
 
 function buildCategoryMap(categories: Category[]): Map<string, string> {
@@ -530,7 +616,11 @@ function finalizeCurrencySummary(
     .map((row) => ({
       ...row,
       amount: roundD(D(row.amount), decimals).toFixed(decimals),
+      subsidyAmount: row.subsidyAmount ? roundD(D(row.subsidyAmount), decimals).toFixed(decimals) : undefined,
     }));
+
+  const subsidyTotalD = sum(acc.subsidy);
+  const subsidyGrossD = sum(acc.subsidyGross);
 
   return {
     assetId: acc.assetId,
@@ -547,7 +637,14 @@ function finalizeCurrencySummary(
     previousExpense: roundD(prevExpenseD, decimals).toFixed(decimals),
     expenseDelta: roundD(expenseDeltaD, decimals).toFixed(decimals),
     expenseDeltaPercent,
+    subsidyTotal: roundD(subsidyTotalD, decimals).toFixed(decimals),
+    subsidyGrossTotal: roundD(subsidyGrossD, decimals).toFixed(decimals),
+    subsidyCount: acc.subsidyCount,
     topCategories,
+    topPayees: finalizeDimensionRanks(acc.payees, expenseD, decimals, 5),
+    topTags: finalizeDimensionRanks(acc.tags, expenseD, decimals, 5),
+    topLocations: finalizeDimensionRanks(acc.locations, expenseD, decimals, 3),
+    topAccounts: finalizeDimensionRanks(acc.accounts, expenseD, decimals, 3),
     topExpenses,
   };
 }
@@ -561,8 +658,13 @@ export interface BuildReportDigestInput {
   refundAllocations?: RefundAllocation[];
   categories?: Category[];
   assets?: Asset[];
+  tags?: TransactionTag[];
+  payees?: Payee[];
+  locations?: TransactionLocation[];
+  accounts?: Account[];
   baseCurrencyAssetId?: string;
   privacyMode?: boolean;
+  privacyMaskDetails?: boolean;
 }
 
 export function buildLedgerReportDigest(input: BuildReportDigestInput): LedgerReportDigest {
@@ -575,12 +677,22 @@ export function buildLedgerReportDigest(input: BuildReportDigestInput): LedgerRe
     refundAllocations = [],
     categories = [],
     assets = [],
+    tags = [],
+    payees = [],
+    locations = [],
+    accounts = [],
     baseCurrencyAssetId,
     privacyMode = false,
+    privacyMaskDetails = false,
   } = input;
 
   const assetById = new Map<string, Asset>(assets.filter((row) => !row.isDeleted).map((row) => [row.id, row]));
   const categoryNames = buildCategoryMap(categories);
+  const tagById = new Map<string, TransactionTag>(tags.map((row) => [row.id, row]));
+  const payeeById = new Map<string, Payee>(payees.map((row) => [row.id, row]));
+  const locationById = new Map<string, TransactionLocation>(locations.map((row) => [row.id, row]));
+  const accountById = new Map<string, Account>(accounts.map((row) => [row.id, row]));
+  const txById = new Map<string, Transaction>(transactions.map((row) => [row.id, row]));
   const byCurrency = new Map<string, CurrencyAccumulator>();
   const ensure = (assetId: string): CurrencyAccumulator => {
     let acc = byCurrency.get(assetId);
@@ -621,19 +733,79 @@ export function buildLedgerReportDigest(input: BuildReportDigestInput): LedgerRe
           acc.categoryTotals.set(row.categoryId, list);
         }
         const categoryName = categoryNames.get(tx.category) ?? tx.category;
-        const title = tx.note?.trim() || categoryName;
+        const title = tx.description?.trim() || tx.merchant?.trim() || tx.note?.trim() || categoryName;
+        const netExpenseStr = D(tx.amount).abs().toString();
+        const hasSubsidy = Boolean(tx.subsidyAmount && D(tx.subsidyAmount).gt(0));
+        if (hasSubsidy) {
+          acc.subsidy.push(tx.subsidyAmount!);
+          acc.subsidyGross.push(tx.grossAmount || D(tx.amount).abs().plus(D(tx.subsidyAmount!)).toString());
+          acc.subsidyCount += 1;
+        }
         acc.expenses.push({
           transactionId: tx.id,
           date: effect.reportDate,
           categoryName,
           title,
-          amount: D(tx.amount).abs().toString(),
+          amount: netExpenseStr,
+          subsidyAmount: hasSubsidy ? tx.subsidyAmount : undefined,
         });
+
+        const payeeKey = tx.payeeId?.trim() || tx.merchant?.trim();
+        if (payeeKey) {
+          const payeeLabel = tx.payeeId?.trim()
+            ? (payeeById.get(tx.payeeId.trim())?.name || tx.merchant?.trim() || tx.payeeId.trim())
+            : tx.merchant!.trim();
+          addDimensionAmount(acc.payees, tx.payeeId?.trim() ? `id:${tx.payeeId.trim()}` : `text:${payeeLabel}`, payeeLabel, netExpenseStr);
+        }
+        const locKey = tx.locationId?.trim() || tx.locationName?.trim();
+        if (locKey) {
+          const locLabel = tx.locationId?.trim()
+            ? (locationById.get(tx.locationId.trim())?.name || tx.locationName?.trim() || tx.locationId.trim())
+            : tx.locationName!.trim();
+          addDimensionAmount(acc.locations, tx.locationId?.trim() ? `id:${tx.locationId.trim()}` : `text:${locLabel}`, locLabel, netExpenseStr);
+        }
+        if (tx.accountId?.trim()) {
+          const accId = tx.accountId.trim();
+          const accLabel = accountById.get(accId)?.name || accId;
+          addDimensionAmount(acc.accounts, accId, accLabel, netExpenseStr);
+        }
+        for (const tagId of new Set((tx.tagIds ?? []).filter((id) => id.trim() !== ''))) {
+          const tag = tagById.get(tagId);
+          addDimensionAmount(acc.tags, tagId, tag?.name || tagId, netExpenseStr, tag?.groupName || undefined);
+        }
       } else if (tx.type === 'refund') {
         for (const row of effect.categoryRows) {
           const list = acc.categoryTotals.get(row.categoryId) ?? [];
           list.push(D(row.amount).abs().negated().toString());
           acc.categoryTotals.set(row.categoryId, list);
+        }
+        const src = tx.refundForId ? txById.get(tx.refundForId) : undefined;
+        const negAmount = D(tx.refundAppliedAmount || tx.amount).abs().negated().toString();
+        const effPayeeId = src?.payeeId?.trim() || tx.payeeId?.trim();
+        const effMerchant = src?.merchant?.trim() || tx.merchant?.trim();
+        if (effPayeeId || effMerchant) {
+          const payeeLabel = effPayeeId
+            ? (payeeById.get(effPayeeId)?.name || effMerchant || effPayeeId)
+            : effMerchant!;
+          addDimensionAmount(acc.payees, effPayeeId ? `id:${effPayeeId}` : `text:${payeeLabel}`, payeeLabel, negAmount);
+        }
+        const effLocId = src?.locationId?.trim() || tx.locationId?.trim();
+        const effLocName = src?.locationName?.trim() || tx.locationName?.trim();
+        if (effLocId || effLocName) {
+          const locLabel = effLocId
+            ? (locationById.get(effLocId)?.name || effLocName || effLocId)
+            : effLocName!;
+          addDimensionAmount(acc.locations, effLocId ? `id:${effLocId}` : `text:${locLabel}`, locLabel, negAmount);
+        }
+        if (tx.accountId?.trim()) {
+          const accId = tx.accountId.trim();
+          const accLabel = accountById.get(accId)?.name || accId;
+          addDimensionAmount(acc.accounts, accId, accLabel, negAmount);
+        }
+        const effTags = (src?.tagIds?.length ? src.tagIds : tx.tagIds) ?? [];
+        for (const tagId of new Set(effTags.filter((id) => id.trim() !== ''))) {
+          const tag = tagById.get(tagId);
+          addDimensionAmount(acc.tags, tagId, tag?.name || tagId, negAmount, tag?.groupName || undefined);
         }
       }
     } else if (inPrevious) {
@@ -659,6 +831,7 @@ export function buildLedgerReportDigest(input: BuildReportDigestInput): LedgerRe
     period,
     previousPeriod,
     privacyMode,
+    privacyMaskDetails: privacyMode && privacyMaskDetails,
     isEmpty: totalTransactionCount === 0,
     totalTransactionCount,
     primaryCurrency,

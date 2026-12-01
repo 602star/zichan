@@ -67,23 +67,28 @@ export function CompositionDonut(props: {
   const total = slices.reduce((sum, slice) => sum + Math.max(0, slice.weight), 0);
 
   const visibleSlices = slices.filter((slice) => total > 0 && Math.max(0, slice.weight) > 0);
-  const arcs: string[] = [];
+  /*
+   * SVG 扇形：边缘由矢量抗锯齿绘制。此前用 conic-gradient 的硬色标加 border-radius 裁切，
+   * 在外圈和相邻扇区交界处会出现锯齿毛刺。
+   */
+  const CENTER = 50;
+  const OUTER = 50;
+  const INNER = OUTER * (1 - HOLE_INSET * 2) - 1; // 略伸入中心圆下方，避免内缘露缝
+  const point = (radius: number, deg: number) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return `${(CENTER + radius * Math.cos(rad)).toFixed(3)} ${(CENTER + radius * Math.sin(rad)).toFixed(3)}`;
+  };
+  const arcPaths: { key: string; d: string; color: string }[] = [];
   let cursor = 0;
   for (const slice of visibleSlices) {
-    const span = Math.max(0, slice.weight) / total;
     const from = cursor * 360;
-    cursor += span;
-    const to = cursor * 360;
-    const spanDeg = to - from;
-    if (visibleSlices.length > 1 && spanDeg > 4) {
-      const gap = 0.7;
-      arcs.push(`var(--surface) ${from.toFixed(3)}deg ${(from + gap).toFixed(3)}deg`);
-      arcs.push(`${slice.color} ${(from + gap).toFixed(3)}deg ${(to - gap).toFixed(3)}deg`);
-      arcs.push(`var(--surface) ${(to - gap).toFixed(3)}deg ${to.toFixed(3)}deg`);
-    } else {
-      arcs.push(`${slice.color} ${from.toFixed(3)}deg ${to.toFixed(3)}deg`);
-    }
+    cursor += Math.max(0, slice.weight) / total;
+    const to = Math.min(cursor * 360, from + 359.999);
+    const large = to - from > 180 ? 1 : 0;
+    const d = `M ${point(OUTER, from)} A ${OUTER} ${OUTER} 0 ${large} 1 ${point(OUTER, to)} L ${point(INNER, to)} A ${INNER} ${INNER} 0 ${large} 0 ${point(INNER, from)} Z`;
+    arcPaths.push({ key: slice.key, d, color: slice.color });
   }
+  const singleColor = arcPaths.length === 1 ? arcPaths[0]?.color : undefined;
 
   const normalised = (weight: number) => (total > 0 ? Math.max(0, weight) / total : 0);
   const summary = `${ariaLabel}，合计 ${totalText}：${slices.map((slice) => `${slice.label} ${slice.amountText} ${shareText(normalised(slice.weight))}`).join('、')}`;
@@ -123,8 +128,17 @@ export function CompositionDonut(props: {
           role="img"
           aria-label={summary}
           onClick={selectSliceAt}
-          style={{ background: arcs.length > 0 ? `conic-gradient(${arcs.join(', ')})` : 'var(--surface-2)' }}
         >
+          <svg className="zc-donut-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            {arcPaths.length === 0 && <circle cx={CENTER} cy={CENTER} r={(OUTER + INNER) / 2} fill="none" stroke="var(--surface-2)" strokeWidth={OUTER - INNER} />}
+            {singleColor ? (
+              <circle cx={CENTER} cy={CENTER} r={(OUTER + INNER) / 2} fill="none" stroke={singleColor} strokeWidth={OUTER - INNER} />
+            ) : (
+              arcPaths.map((arc) => (
+                <path key={arc.key} d={arc.d} fill={arc.color} stroke="var(--surface)" strokeWidth="0.8" strokeLinejoin="round" />
+              ))
+            )}
+          </svg>
           <div className="zc-donut-hole">
             <span title={totalCaption} style={{ width: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{totalCaption}</span>
           </div>

@@ -1130,6 +1130,26 @@ export interface TransactionReportAggregateRow {
   count: number;
 }
 
+export type TransactionReportDimension = 'tag' | 'payee' | 'location' | 'account';
+
+export interface TransactionDimensionAggregateRow {
+  dimensionKey: string;
+  keyKind: 'id' | 'text' | 'empty';
+  label: string;
+  groupName?: string;
+  reportAssetId: string;
+  direction: 'income' | 'expense';
+  amounts: string[];
+  count: number;
+}
+
+export interface TransactionSubsidyAggregateRow {
+  assetId: string;
+  subsidyAmounts: string[];
+  grossAmounts: string[];
+  count: number;
+}
+
 export type TransactionBrowseField =
   | 'date' | 'time' | 'type' | 'category' | 'parentCategory' | 'amount'
   | 'assetId' | 'accountId' | 'payeeId' | 'merchant' | 'description' | 'note'
@@ -3023,6 +3043,258 @@ export class SqlLedgerStore implements LedgerStore {
       direction: row['direction'] === 'income' ? 'income' : 'expense',
       category: String(row['category']),
       amounts: JSON.parse(String(row['amounts_json'])) as string[],
+      count: Number(row['count'] ?? 0),
+    }));
+  }
+
+  async transactionDimensionAggregate(input: {
+    dimension: TransactionReportDimension;
+    from?: string;
+    to?: string;
+  }): Promise<TransactionDimensionAggregateRow[]> {
+    const dateExpression = "CASE WHEN b.type = 'refund' THEN COALESCE(b.refund_effect_date, b.date) ELSE b.date END";
+    const assetExpression = "CASE WHEN b.type = 'refund' THEN COALESCE(b.refund_applied_asset_id, b.asset_id) ELSE b.asset_id END";
+    const clauses = [
+      'b.is_deleted = 0',
+      "COALESCE(b.record_state, 'active') = 'active'",
+      "b.type IN ('income', 'expense', 'refund')",
+      "COALESCE(b.reporting_treatment, 'ordinary') <> 'balance_only'",
+    ];
+    const params: SqlParam[] = [];
+    if (input.from) {
+      clauses.push(`${dateExpression} >= ?`);
+      params.push(input.from);
+    }
+    if (input.to) {
+      clauses.push(`${dateExpression} <= ?`);
+      params.push(input.to);
+    }
+    const baseCte = `WITH base AS (
+      SELECT b.id, b.type, b.account_id, b.payee_id, b.merchant, b.location_id, b.location_name, b.tag_ids, b.refund_for_id,
+             ${assetExpression} AS report_asset_id,
+             CASE WHEN b.type = 'refund' THEN 'expense' ELSE b.type END AS direction,
+             CASE
+               WHEN b.type = 'refund' THEN
+                 CASE WHEN substr(COALESCE(b.refund_applied_amount, b.amount), 1, 1) = '-'
+                   THEN COALESCE(b.refund_applied_amount, b.amount)
+                   ELSE '-' || COALESCE(b.refund_applied_amount, b.amount)
+                 END
+               ELSE b.amount
+             END AS signed_amount
+      FROM transactions b
+      WHERE ${clauses.join(' AND ')}
+    )`;
+
+    if (input.dimension === 'tag') {
+      const [rows, tags] = await Promise.all([
+        this.driver.all<Record<string, unknown>>(
+          `${baseCte}
+           SELECT CASE WHEN base.type = 'refund' THEN COALESCE(src.tag_ids, base.tag_ids) ELSE base.tag_ids END AS eff_tag_ids,
+                  base.report_asset_id, base.direction, base.signed_amount
+           FROM base
+           LEFT JOIN transactions src ON src.id = base.refund_for_id`,
+          params,
+        ),
+        this.transactionTags.list({ includeDeleted: true }),
+      ]);
+      const tagById = new Map(tags.map((row) => [row.id, row]));
+      const buckets = new Map<string, TransactionDimensionAggregateRow>();
+      const push = (
+        dimensionKey: string,
+        keyKind: 'id' | 'empty',
+        label: string,
+        groupName: string | undefined,
+        reportAssetId: string,
+        direction: 'income' | 'expense',
+        amount: string,
+      ) => {
+        const key = `${dimensionKey}\0${reportAssetId}\0${direction}`;
+        let bucket = buckets.get(key);
+        if (!bucket) {
+          bucket = { dimensionKey, keyKind, label, groupName, reportAssetId, direction, amounts: [], count: 0 };
+          buckets.set(key, bucket);
+        }
+        bucket.amounts.push(amount);
+        bucket.count += 1;
+      };
+      for (const row of rows) {
+        const reportAssetId = String(row['report_asset_id']);
+        const direction: 'income' | 'expense' = row['direction'] === 'income' ? 'income' : 'expense';
+        const amount = String(row['signed_amount']);
+        let ids: string[] = [];
+        const raw = row['eff_tag_ids'];
+        if (typeof raw === 'string' && raw.trim()) {
+          try {
+            const parsed = JSON.parse(raw) as unknown;
+            if (Array.isArray(parsed)) {
+              ids = [...new Set(parsed.filter((item): item is string => typeof item === 'string' && item.trim() !== ''))];
+            }
+          } catch {
+            ids = [];
+          }
+        }
+        if (ids.length === 0) {
+          push('__empty__', 'empty', '未打标签', undefined, reportAssetId, direction, amount);
+          continue;
+        }
+        for (const tagId of ids) {
+          const tag = tagById.get(tagId);
+          push(tagId, 'id', tag?.name || tagId, tag?.groupName || undefined, reportAssetId, direction, amount);
+        }
+      }
+      return [...buckets.values()];
+    }
+
+    if (input.dimension === 'payee') {
+      const rows = await this.driver.all<Record<string, unknown>>(
+        `${baseCte},
+         resolved AS (
+           SELECT CASE
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.payee_id, base.payee_id) ELSE base.payee_id END), ''), '') <> ''
+                      THEN CASE WHEN base.type = 'refund' THEN COALESCE(src.payee_id, base.payee_id) ELSE base.payee_id END
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.merchant), ''), NULLIF(TRIM(base.merchant), '')) ELSE NULLIF(TRIM(base.merchant), '') END), ''), '') <> ''
+                      THEN TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.merchant), ''), NULLIF(TRIM(base.merchant), '')) ELSE NULLIF(TRIM(base.merchant), '') END)
+                    ELSE '__empty__'
+                  END AS dimension_key,
+                  CASE
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.payee_id, base.payee_id) ELSE base.payee_id END), ''), '') <> '' THEN 'id'
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.merchant), ''), NULLIF(TRIM(base.merchant), '')) ELSE NULLIF(TRIM(base.merchant), '') END), ''), '') <> '' THEN 'text'
+                    ELSE 'empty'
+                  END AS key_kind,
+                  CASE
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.payee_id, base.payee_id) ELSE base.payee_id END), ''), '') <> ''
+                      THEN COALESCE(NULLIF(TRIM(p.name), ''), NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.merchant, base.merchant) ELSE base.merchant END), ''), CASE WHEN base.type = 'refund' THEN COALESCE(src.payee_id, base.payee_id) ELSE base.payee_id END)
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.merchant), ''), NULLIF(TRIM(base.merchant), '')) ELSE NULLIF(TRIM(base.merchant), '') END), ''), '') <> ''
+                      THEN TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.merchant), ''), NULLIF(TRIM(base.merchant), '')) ELSE NULLIF(TRIM(base.merchant), '') END)
+                    ELSE '未填商户'
+                  END AS label,
+                  base.report_asset_id, base.direction, base.signed_amount
+           FROM base
+           LEFT JOIN transactions src ON src.id = base.refund_for_id
+           LEFT JOIN payees p ON p.id = CASE WHEN base.type = 'refund' THEN COALESCE(src.payee_id, base.payee_id) ELSE base.payee_id END
+         )
+         SELECT dimension_key, key_kind, label, report_asset_id, direction,
+                json_group_array(signed_amount) AS amounts_json, COUNT(*) AS count
+         FROM resolved
+         GROUP BY dimension_key, key_kind, label, report_asset_id, direction`,
+        params,
+      );
+      return rows.map((row) => ({
+        dimensionKey: String(row['dimension_key']),
+        keyKind: row['key_kind'] === 'id' ? 'id' : row['key_kind'] === 'text' ? 'text' : 'empty',
+        label: String(row['label']),
+        reportAssetId: String(row['report_asset_id']),
+        direction: row['direction'] === 'income' ? 'income' : 'expense',
+        amounts: JSON.parse(String(row['amounts_json'])) as string[],
+        count: Number(row['count'] ?? 0),
+      }));
+    }
+
+    if (input.dimension === 'location') {
+      const rows = await this.driver.all<Record<string, unknown>>(
+        `${baseCte},
+         resolved AS (
+           SELECT CASE
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.location_id, base.location_id) ELSE base.location_id END), ''), '') <> ''
+                      THEN CASE WHEN base.type = 'refund' THEN COALESCE(src.location_id, base.location_id) ELSE base.location_id END
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.location_name), ''), NULLIF(TRIM(base.location_name), '')) ELSE NULLIF(TRIM(base.location_name), '') END), ''), '') <> ''
+                      THEN TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.location_name), ''), NULLIF(TRIM(base.location_name), '')) ELSE NULLIF(TRIM(base.location_name), '') END)
+                    ELSE '__empty__'
+                  END AS dimension_key,
+                  CASE
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.location_id, base.location_id) ELSE base.location_id END), ''), '') <> '' THEN 'id'
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.location_name), ''), NULLIF(TRIM(base.location_name), '')) ELSE NULLIF(TRIM(base.location_name), '') END), ''), '') <> '' THEN 'text'
+                    ELSE 'empty'
+                  END AS key_kind,
+                  CASE
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.location_id, base.location_id) ELSE base.location_id END), ''), '') <> ''
+                      THEN COALESCE(NULLIF(TRIM(l.name), ''), NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(src.location_name, base.location_name) ELSE base.location_name END), ''), CASE WHEN base.type = 'refund' THEN COALESCE(src.location_id, base.location_id) ELSE base.location_id END)
+                    WHEN COALESCE(NULLIF(TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.location_name), ''), NULLIF(TRIM(base.location_name), '')) ELSE NULLIF(TRIM(base.location_name), '') END), ''), '') <> ''
+                      THEN TRIM(CASE WHEN base.type = 'refund' THEN COALESCE(NULLIF(TRIM(src.location_name), ''), NULLIF(TRIM(base.location_name), '')) ELSE NULLIF(TRIM(base.location_name), '') END)
+                    ELSE '未填地点'
+                  END AS label,
+                  base.report_asset_id, base.direction, base.signed_amount
+           FROM base
+           LEFT JOIN transactions src ON src.id = base.refund_for_id
+           LEFT JOIN transaction_locations l ON l.id = CASE WHEN base.type = 'refund' THEN COALESCE(src.location_id, base.location_id) ELSE base.location_id END
+         )
+         SELECT dimension_key, key_kind, label, report_asset_id, direction,
+                json_group_array(signed_amount) AS amounts_json, COUNT(*) AS count
+         FROM resolved
+         GROUP BY dimension_key, key_kind, label, report_asset_id, direction`,
+        params,
+      );
+      return rows.map((row) => ({
+        dimensionKey: String(row['dimension_key']),
+        keyKind: row['key_kind'] === 'id' ? 'id' : row['key_kind'] === 'text' ? 'text' : 'empty',
+        label: String(row['label']),
+        reportAssetId: String(row['report_asset_id']),
+        direction: row['direction'] === 'income' ? 'income' : 'expense',
+        amounts: JSON.parse(String(row['amounts_json'])) as string[],
+        count: Number(row['count'] ?? 0),
+      }));
+    }
+
+    // dimension === 'account'
+    const rows = await this.driver.all<Record<string, unknown>>(
+      `${baseCte},
+       resolved AS (
+         SELECT COALESCE(NULLIF(TRIM(base.account_id), ''), '__empty__') AS dimension_key,
+                CASE WHEN COALESCE(NULLIF(TRIM(base.account_id), ''), '') <> '' THEN 'id' ELSE 'empty' END AS key_kind,
+                CASE
+                  WHEN COALESCE(NULLIF(TRIM(base.account_id), ''), '') <> ''
+                    THEN COALESCE(NULLIF(TRIM(a.name), ''), base.account_id)
+                  ELSE '未指定账户'
+                END AS label,
+                base.report_asset_id, base.direction, base.signed_amount
+         FROM base
+         LEFT JOIN accounts a ON a.id = base.account_id
+       )
+       SELECT dimension_key, key_kind, label, report_asset_id, direction,
+              json_group_array(signed_amount) AS amounts_json, COUNT(*) AS count
+       FROM resolved
+       GROUP BY dimension_key, key_kind, label, report_asset_id, direction`,
+      params,
+    );
+    return rows.map((row) => ({
+      dimensionKey: String(row['dimension_key']),
+      keyKind: row['key_kind'] === 'id' ? 'id' : 'empty',
+      label: String(row['label']),
+      reportAssetId: String(row['report_asset_id']),
+      direction: row['direction'] === 'income' ? 'income' : 'expense',
+      amounts: JSON.parse(String(row['amounts_json'])) as string[],
+      count: Number(row['count'] ?? 0),
+    }));
+  }
+
+  async transactionSubsidyAggregate(input: {
+    from?: string;
+    to?: string;
+  } = {}): Promise<TransactionSubsidyAggregateRow[]> {
+    const clauses = [
+      'is_deleted = 0',
+      "COALESCE(record_state, 'active') = 'active'",
+      "type = 'expense'",
+      "COALESCE(reporting_treatment, 'ordinary') <> 'balance_only'",
+      "subsidy_amount IS NOT NULL AND TRIM(subsidy_amount) <> ''",
+    ];
+    const params: SqlParam[] = [];
+    if (input.from) { clauses.push('date >= ?'); params.push(input.from); }
+    if (input.to) { clauses.push('date <= ?'); params.push(input.to); }
+    const rows = await this.driver.all<Record<string, unknown>>(
+      `SELECT asset_id,
+              json_group_array(subsidy_amount) AS subsidy_json,
+              json_group_array(COALESCE(gross_amount, '')) AS gross_json,
+              COUNT(*) AS count
+       FROM transactions
+       WHERE ${clauses.join(' AND ')}
+       GROUP BY asset_id`,
+      params,
+    );
+    return rows.map((row) => ({
+      assetId: String(row['asset_id']),
+      subsidyAmounts: JSON.parse(String(row['subsidy_json'])) as string[],
+      grossAmounts: JSON.parse(String(row['gross_json'])) as string[],
       count: Number(row['count'] ?? 0),
     }));
   }

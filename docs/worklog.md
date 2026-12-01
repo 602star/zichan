@@ -2,6 +2,20 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-01 — 邮件报告接入补贴汇总、周/月多维度排行与隐私明细隐藏开关
+
+- **核心报告摘要**（`packages/core/src/report-digest.ts`）：`buildLedgerReportDigest` 接入 `tags`、`payees`、`locations`、`accounts`，在 `ReportCurrencySummary` 中新增本期支付补贴（`subsidyTotal` / `subsidyGrossTotal` / `subsidyCount`）及支出排行（`topPayees` Top 5、`topTags` Top 5 含 `groupName`、`topLocations` Top 3、`topAccounts` Top 3），退款按原支出自动冲减对应维度。
+- **邮件排版与分层策略**（`apps/sync-server/src/user-reports.ts`）：日报仅补充本期支付补贴条保持极简；周报与月报在有数据时以轻量 HTML 细墨线排行清单展示常用商户、标签消费（`分组 / 标签名`）、常去地点与支出账户，大额支出 Top 3 同步标注 `含补贴`，纯文本版同步补齐。
+- **隐私脱敏细粒度开关**（`user-reports.ts`、`apps/web/src/ui/AccountNotificationsPanel.tsx`）：在「隐私脱敏模式」下新增可选项 `privacyMaskDetails`（“同时隐藏商户、标签、地点、账户与明细标题”），用户可按需选择只隐藏金额还是连同明细名称一并隐藏。
+- **验证**：`npm run build`、`npm run typecheck`、新增 `apps/sync-server/test/user-report-dimensions.test.ts` 与 `packages/core/test/report-digest.test.ts` 全部通过。
+
+## 2026-12-01 — 报表多维度统计（标签/商户/地点/账户）、钻取与补贴汇总
+
+- **数据库多维度与补贴聚合**：在 `packages/db/src/repository.ts` 新增 `transactionDimensionAggregate`（支持 `tag` / `payee` / `location` / `account`，退款按原消费归属冲减对应标签、商户、地点，全程使用 `json_group_array` 交由前端 `decimal.js` 精确折算）与 `transactionSubsidyAggregate`。
+- **报表界面与流水钻取**：新增 `apps/web/src/selectors/report-dimensions.ts` 与 `apps/web/src/ui/ReportDimensionPanel.tsx`，在 `Reports.tsx`「日常收支」增加 `按分类 / 按标签 / 按商户 / 按地点 / 按账户` 切换、排行条、汇总表（标签按 `分组 / 标签名` 展示并标注重叠说明）及点击直达流水页筛选；总览下方新增本期累计支付补贴条；同步支持 CSV / Markdown 导出当前维度表。
+- **文档同步**：在 `docs/guides/web.md` 补充标签分组（`groupName`）用法说明以及报表多维度统计与补贴汇总说明。
+- **验证**：`npm run build`、`npm run typecheck`、新增 `transaction-dimension-report.test.ts`、`report-dimensions.test.ts` 与 `design-scale.test.ts` 全部通过。
+
 ## 2026-12-01 — 记账金额支持 +- 算式与应付/补贴明细
 
 - **核心解析与数据模型**：在 `packages/core/src/amount-expression.ts` 新增基于 `decimal.js` 的 `parseAmountExpression`，仅支持 `+` / `-`（含全角符号）精确计算；在 `Transaction` 及 SQLite `transactions` 表（schema v133，`migrations.ts` 支持从 v127–v132 无损升级）新增 `amountExpression`、`grossAmount`（应付）、`subsidyAmount`（补贴）三个可空字段，账务核心 `amount` 仍严格存最终实付，不影响账户余额、对账、报表、预算、拆分和退款上限。

@@ -80,6 +80,25 @@ function formatAddress(address: string, displayName?: string): string {
 }
 
 /**
+ * 把 HTML 里的 `src="data:image/png;base64,…"` 换成 `cid:` 引用并返回图片本体。
+ * 相同内容只附一次；渲染层因此保持“字符串进、字符串出”，网页预览也能直接显示图。
+ */
+export function extractInlineImages(html: string): { html: string; images: { cid: string; base64: string }[] } {
+  const images: { cid: string; base64: string }[] = [];
+  const byContent = new Map<string, string>();
+  const rewritten = html.replace(/src="data:image\/png;base64,([A-Za-z0-9+/=]+)"/g, (_match, base64: string) => {
+    let cid = byContent.get(base64);
+    if (!cid) {
+      cid = `chart-${images.length + 1}-${randomBytes(6).toString('hex')}@zichan`;
+      byContent.set(base64, cid);
+      images.push({ cid, base64 });
+    }
+    return `src="cid:${cid}"`;
+  });
+  return { html: rewritten, images };
+}
+
+/**
  * Builds the DATA payload.
  *
  * Headers are assembled here rather than by string concatenation at the call site so the one thing
@@ -114,10 +133,8 @@ export function buildMessage(input: {
   if (input.html) {
     const boundary = `zichan-${randomBytes(12).toString('hex')}`;
     const wrapBase64 = (value: string): string => Buffer.from(value, 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$/, '');
-    return [
-      ...commonHeaders,
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      '',
+    const { html, images } = extractInlineImages(input.html);
+    const alternative = [
       `--${boundary}`,
       'Content-Type: text/plain; charset=utf-8',
       'Content-Transfer-Encoding: base64',
@@ -127,8 +144,33 @@ export function buildMessage(input: {
       'Content-Type: text/html; charset=utf-8',
       'Content-Transfer-Encoding: base64',
       '',
-      wrapBase64(input.html),
+      wrapBase64(html),
       `--${boundary}--`,
+    ];
+    if (images.length === 0) {
+      return [...commonHeaders, `Content-Type: multipart/alternative; boundary="${boundary}"`, '', ...alternative].join('\r\n');
+    }
+    // 图表是内嵌 PNG：data: 地址在 Gmail / Outlook 里会被拦截，所以改成 cid 引用的 multipart/related 附件。
+    const relatedBoundary = `zichan-rel-${randomBytes(12).toString('hex')}`;
+    const imageParts = images.flatMap((image) => [
+      `--${relatedBoundary}`,
+      'Content-Type: image/png',
+      'Content-Transfer-Encoding: base64',
+      `Content-ID: <${image.cid}>`,
+      'Content-Disposition: inline',
+      '',
+      image.base64.replace(/.{1,76}/g, '$&\r\n').replace(/\r\n$/, ''),
+    ]);
+    return [
+      ...commonHeaders,
+      `Content-Type: multipart/related; boundary="${relatedBoundary}"`,
+      '',
+      `--${relatedBoundary}`,
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      '',
+      ...alternative,
+      ...imageParts,
+      `--${relatedBoundary}--`,
     ].join('\r\n');
   }
   const body = input.body.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');

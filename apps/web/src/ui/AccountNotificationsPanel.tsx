@@ -21,6 +21,7 @@ interface PushChannelDraft {
 interface NotificationPreferences {
   timezone: string;
   privacyMode: boolean;
+  privacyMaskDetails: boolean;
   emailEnabled: boolean;
   daily: { enabled: boolean; hour: number; skipIfEmpty: boolean; channels?: string[] };
   weekly: { enabled: boolean; dayOfWeek: number; hour: number; channels?: string[] };
@@ -472,7 +473,17 @@ export function AccountNotificationsPanel() {
                 checked={prefs.privacyMode}
                 disabled={busy}
                 onChange={(checked) => setPrefs({ ...prefs, privacyMode: checked })}
-              />
+              >
+                <label className="zc-notif-field">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs.privacyMaskDetails)}
+                    disabled={busy}
+                    onChange={(e) => setPrefs({ ...prefs, privacyMaskDetails: e.target.checked })}
+                  />
+                  <span>同时隐藏商户、标签、地点、账户与明细标题</span>
+                </label>
+              </ToggleRow>
             </div>
           </div>
 

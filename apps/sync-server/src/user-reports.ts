@@ -3,6 +3,7 @@
  * inactivity reminders (N days without recording), HTML email rendering, and multi-channel
  * push delivery (Email + Bark / Feishu / DingTalk / WeCom / Discord / Slack / Webhook).
  */
+import { pngDataUri, renderBarGroupsPng, renderDonutPng } from './chart-png.js';
 import { EMAIL_THEME, renderLedgerEmailShell } from './email-theme.js';
 import {
   addDays,
@@ -76,6 +77,7 @@ export const USER_NOTIFICATION_KINDS: readonly UserNotificationKind[] = [
 export interface UserNotificationPreferences {
   timezone: string;
   privacyMode: boolean;
+  privacyMaskDetails: boolean;
   emailEnabled: boolean;
   daily: {
     enabled: boolean;
@@ -154,6 +156,7 @@ export function defaultUserNotificationPreferences(): UserNotificationPreference
   return {
     timezone: 'Asia/Shanghai',
     privacyMode: false,
+    privacyMaskDetails: false,
     emailEnabled: true,
     daily: { enabled: false, hour: 21, skipIfEmpty: true },
     weekly: { enabled: false, dayOfWeek: 1, hour: 9 },
@@ -287,6 +290,7 @@ export function parseUserNotificationPreferences(raw: unknown): UserNotification
   return {
     timezone: assertValidTimezone(typeof obj['timezone'] === 'string' ? obj['timezone'] : defaults.timezone),
     privacyMode: obj['privacyMode'] === true,
+    privacyMaskDetails: obj['privacyMaskDetails'] === true,
     emailEnabled: obj['emailEnabled'] === undefined ? defaults.emailEnabled : obj['emailEnabled'] === true,
     daily: {
       enabled: daily['enabled'] === true,
@@ -424,17 +428,53 @@ export function renderReportPlainText(digest: LedgerReportDigest): { subject: st
       `总收入：${formatMoney(c.income, c, digest.privacyMode)}`,
       `净结余：${formatMoney(c.net, c, digest.privacyMode)}${c.savingsRatePercent !== null ? `（储蓄率 ${c.savingsRatePercent}%）` : ''}`,
     );
+    if ((c.subsidyCount ?? 0) > 0) {
+      lines.push(
+        `本期支付补贴：${formatMoney(c.subsidyTotal, c, digest.privacyMode)}（${c.subsidyCount} 笔 · 订单应付 ${formatMoney(c.subsidyGrossTotal, c, digest.privacyMode)}）`,
+      );
+    }
     if (c.topCategories.length > 0) {
       lines.push('', '支出分类 Top 5：');
       for (const row of c.topCategories) {
         lines.push(`- ${row.categoryName}：${formatMoney(row.amount, c, digest.privacyMode)}（${row.sharePercent}%）`);
       }
     }
+    const showDimensions = digest.kind !== 'daily' && !digest.privacyMaskDetails;
+    if (showDimensions && (c.topPayees?.length ?? 0) > 0) {
+      lines.push('', '常用商户 Top 5：');
+      for (const row of c.topPayees) {
+        lines.push(`- ${row.label}：${formatMoney(row.amount, c, digest.privacyMode)}（${row.count} 笔 · ${row.sharePercent}%）`);
+      }
+    }
+    if (showDimensions && (c.topTags?.length ?? 0) > 0) {
+      lines.push('', '标签消费 Top 5（多标签可能重叠）：');
+      for (const row of c.topTags) {
+        const label = row.groupName ? `${row.groupName} / ${row.label}` : row.label;
+        lines.push(`- ${label}：${formatMoney(row.amount, c, digest.privacyMode)}（${row.count} 笔 · ${row.sharePercent}%）`);
+      }
+    }
+    if (showDimensions && (c.topLocations?.length ?? 0) > 0) {
+      lines.push('', '常去地点 Top 3：');
+      for (const row of c.topLocations) {
+        lines.push(`- ${row.label}：${formatMoney(row.amount, c, digest.privacyMode)}（${row.count} 笔 · ${row.sharePercent}%）`);
+      }
+    }
+    if (showDimensions && (c.topAccounts?.length ?? 0) > 0) {
+      lines.push('', '支出账户 Top 3：');
+      for (const row of c.topAccounts) {
+        lines.push(`- ${row.label}：${formatMoney(row.amount, c, digest.privacyMode)}（${row.count} 笔 · ${row.sharePercent}%）`);
+      }
+    }
     if (c.topExpenses.length > 0) {
       lines.push('', '大额支出 Top 3：');
       for (const row of c.topExpenses) {
-        lines.push(`- ${row.date} ${row.title}（${row.categoryName}）：${formatMoney(row.amount, c, digest.privacyMode)}`);
+        const label = digest.privacyMaskDetails ? row.categoryName : `${row.title}（${row.categoryName}）`;
+        const subNote = row.subsidyAmount ? ` · 含补贴 ${formatMoney(row.subsidyAmount, c, digest.privacyMode)}` : '';
+        lines.push(`- ${row.date} ${label}：${formatMoney(row.amount, c, digest.privacyMode)}${subNote}`);
       }
+    }
+    if (digest.privacyMaskDetails) {
+      lines.push('', '注：已开启隐私明细隐藏，商户、标签、地点、账户及交易标题未在报告中展示。');
     }
     if (digest.otherCurrencies.length > 0) {
       lines.push('', '其他币种汇总：');
@@ -444,6 +484,67 @@ export function renderReportPlainText(digest: LedgerReportDigest): { subject: st
     }
   }
   return { subject, text: lines.join('\n') };
+}
+
+/** 与网页环形图同一组分类色：顺序固定，「其他」是唯一的低饱和灰。 */
+const CATEGORY_CHART_COLORS = ['#2b6079', '#697851', '#a0793d', '#7e6173', '#696877', '#617b78'] as const;
+const CATEGORY_CHART_OTHER = '#969188';
+
+/** 分类占比：左边是服务端 PNG 环形图，右边是 HTML 图例（名称、金额、占比都是文字）。 */
+function renderCategoryDonutHtml(c: ReportCurrencySummary, privacyMode: boolean): string {
+  if (c.topCategories.length === 0) {
+    return `<p style="margin:0;color:${EMAIL_THEME.fgSubtle};font-size:13px;">本周期暂无分类支出。</p>`;
+  }
+  const rows = c.topCategories.map((row, index) => ({
+    name: row.categoryName,
+    amount: formatMoney(row.amount, c, privacyMode),
+    percent: Math.max(0, Math.min(100, Number(row.sharePercent) || 0)),
+    percentText: row.sharePercent,
+    color: CATEGORY_CHART_COLORS[index % CATEGORY_CHART_COLORS.length]!,
+  }));
+  const rest = 100 - rows.reduce((sum, row) => sum + row.percent, 0);
+  const slices: { weight: number; color: string }[] = rows.map((row) => ({ weight: row.percent, color: row.color }));
+  // 排名之外的分类合并成一段灰，保证环是完整的 100%；差值小于 0.5% 视为舍入误差。
+  if (rest >= 0.5) slices.push({ weight: rest, color: CATEGORY_CHART_OTHER });
+  const png = pngDataUri(renderDonutPng(slices));
+  const legend = rows.map((row) => `<tr>
+          <td style="padding:5px 8px 5px 0;width:10px;"><div style="width:10px;height:10px;background:${row.color};border-radius:2px;"></div></td>
+          <td style="padding:5px 8px 5px 0;font-size:13px;color:${EMAIL_THEME.fg};font-weight:600;">${escapeHtml(row.name)}</td>
+          <td style="padding:5px 0;font-family:${EMAIL_THEME.fontNumeric};font-size:12px;color:${EMAIL_THEME.fgMuted};text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">${escapeHtml(row.amount)} · ${escapeHtml(row.percentText)}%</td>
+        </tr>`).join('');
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">
+      <tr>
+        <td style="width:168px;padding:0 16px 0 0;vertical-align:middle;">
+          <img src="${png}" width="168" height="168" alt="支出分类占比环形图" style="display:block;width:168px;height:168px;border:0;" />
+        </td>
+        <td style="vertical-align:middle;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">${legend}</table>
+        </td>
+      </tr>
+    </table>`;
+}
+
+/** 上期 / 本期的收入与支出柱。隐私模式下柱高会泄露金额比例，所以整段不画。 */
+function renderPeriodComparisonHtml(c: ReportCurrencySummary, digest: LedgerReportDigest): string {
+  if (digest.privacyMode) return '';
+  const values = [c.previousIncome, c.previousExpense, c.income, c.expense].map((value) => Number(value) || 0);
+  if (values.every((value) => value <= 0)) return '';
+  const png = pngDataUri(renderBarGroupsPng([
+    { bars: [{ value: values[0]!, color: EMAIL_THEME.positive }, { value: values[1]!, color: EMAIL_THEME.negative }] },
+    { bars: [{ value: values[2]!, color: EMAIL_THEME.positive }, { value: values[3]!, color: EMAIL_THEME.negative }] },
+  ]));
+  const cell = (label: string, income: string, expense: string) => `<td width="50%" style="width:50%;padding:8px 4px 0;text-align:center;vertical-align:top;">
+          <div style="font-size:12px;font-weight:700;color:${EMAIL_THEME.fg};">${escapeHtml(label)}</div>
+          <div style="font-family:${EMAIL_THEME.fontNumeric};font-size:12px;color:${EMAIL_THEME.positive};margin-top:3px;">收入 ${escapeHtml(formatMoney(income, c, false))}</div>
+          <div style="font-family:${EMAIL_THEME.fontNumeric};font-size:12px;color:${EMAIL_THEME.negative};margin-top:2px;">支出 ${escapeHtml(formatMoney(expense, c, false))}</div>
+        </td>`;
+  return `<div style="margin-top:24px;padding-top:16px;border-top:2px solid ${EMAIL_THEME.borderStrong};">
+        <h3 style="margin:0 0 12px;font-size:14px;color:${EMAIL_THEME.fg};font-weight:700;">与上一周期对比</h3>
+        <img src="${png}" width="520" height="132" alt="上一周期与本周期的收入、支出对比柱状图" style="display:block;width:100%;max-width:520px;height:auto;border:0;" />
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;table-layout:fixed;max-width:520px;">
+          <tr>${cell(digest.previousPeriod.label, c.previousIncome, c.previousExpense)}${cell(digest.period.label, c.income, c.expense)}</tr>
+        </table>
+      </div>`;
 }
 
 export function renderReportHtml(digest: LedgerReportDigest): string {
@@ -458,20 +559,62 @@ export function renderReportHtml(digest: LedgerReportDigest): string {
           ? '周报'
           : '日报';
 
-  const categoriesHtml = c.topCategories.length === 0
-    ? `<p style="margin:0;color:${EMAIL_THEME.fgSubtle};font-size:13px;">本周期暂无分类支出。</p>`
-    : c.topCategories.map((row) => {
-      const pct = Math.max(0, Math.min(100, Number(row.sharePercent) || 0));
-      return `<div style="margin-bottom:12px;">
-        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px;font-variant-numeric:tabular-nums;">
-          <span style="color:${EMAIL_THEME.fg};font-weight:600;">${escapeHtml(row.categoryName)}</span>
-          <span style="font-family:${EMAIL_THEME.fontNumeric};color:${EMAIL_THEME.fgMuted};">${escapeHtml(formatMoney(row.amount, c, digest.privacyMode))} · ${escapeHtml(row.sharePercent)}%</span>
-        </div>
-        <div style="height:6px;background:${EMAIL_THEME.surface2};border-radius:2px;border-bottom:1px solid ${EMAIL_THEME.border};overflow:hidden;">
-          <div style="height:6px;width:${pct}%;background:${EMAIL_THEME.accent};border-radius:2px 2px 0 0;"></div>
-        </div>
-      </div>`;
-    }).join('');
+function renderDimensionRankHtml(
+  title: string,
+  rows: ReportCurrencySummary['topPayees'] | undefined,
+  c: ReportCurrencySummary,
+  privacyMode: boolean,
+  footnote?: string,
+): string {
+  if (!rows || rows.length === 0) return '';
+  const maxShare = Math.max(1, ...rows.map((row) => Math.min(100, Math.max(0, Number(row.sharePercent) || 0))));
+  return `<div style="margin-top:22px;padding-top:14px;border-top:1px solid ${EMAIL_THEME.border};">
+    <h3 style="margin:0 0 10px;font-size:14px;color:${EMAIL_THEME.fg};font-weight:700;">${escapeHtml(title)}</h3>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;">
+      ${rows.map((row) => {
+        const displayLabel = row.groupName ? `${row.groupName} / ${row.label}` : row.label;
+        const pct = Math.min(100, Math.max(0, Number(row.sharePercent) || 0));
+        const barWidth = Math.max(4, Math.round((pct / maxShare) * 100));
+        return `<tr>
+          <td style="padding:7px 8px 7px 0;border-bottom:1px solid ${EMAIL_THEME.borderRow};color:${EMAIL_THEME.fg};">
+            <div>${escapeHtml(displayLabel)} <span style="font-size:11px;color:${EMAIL_THEME.fgSubtle};">· ${row.count} 笔</span></div>
+            <div style="margin-top:4px;height:4px;background:${EMAIL_THEME.borderRow};border-radius:2px;overflow:hidden;">
+              <div style="height:4px;width:${barWidth}%;background:${EMAIL_THEME.accent};border-radius:2px;"></div>
+            </div>
+          </td>
+          <td style="padding:7px 0;border-bottom:1px solid ${EMAIL_THEME.borderRow};font-family:${EMAIL_THEME.fontNumeric};color:${EMAIL_THEME.fg};font-weight:700;text-align:right;white-space:nowrap;vertical-align:top;">
+            ${escapeHtml(formatMoney(row.amount, c, privacyMode))}
+            <div style="font-size:11px;font-weight:400;color:${EMAIL_THEME.fgSubtle};margin-top:2px;">${escapeHtml(row.sharePercent)}%</div>
+          </td>
+        </tr>`;
+      }).join('')}
+    </table>
+    ${footnote ? `<div style="margin-top:6px;font-size:11px;color:${EMAIL_THEME.fgSubtle};">${escapeHtml(footnote)}</div>` : ''}
+  </div>`;
+}
+
+  const categoriesHtml = renderCategoryDonutHtml(c, digest.privacyMode);
+  const comparisonHtml = renderPeriodComparisonHtml(c, digest);
+  const subsidyHtml = (c.subsidyCount ?? 0) > 0
+    ? `<div style="margin-top:14px;padding:9px 12px;background:${EMAIL_THEME.surface2};border-left:2px solid ${EMAIL_THEME.positive};font-size:12px;color:${EMAIL_THEME.fgMuted};font-variant-numeric:tabular-nums;">
+        <strong style="color:${EMAIL_THEME.positive};">本期累计支付补贴 ${escapeHtml(formatMoney(c.subsidyTotal, c, digest.privacyMode))}</strong>
+        <span style="color:${EMAIL_THEME.fgSubtle};margin-left:6px;">共 ${c.subsidyCount} 笔 · 订单应付 ${escapeHtml(formatMoney(c.subsidyGrossTotal, c, digest.privacyMode))}</span>
+      </div>`
+    : '';
+
+  const showDimensions = digest.kind !== 'daily' && !digest.privacyMaskDetails;
+  const dimensionsHtml = showDimensions
+    ? [
+      renderDimensionRankHtml('常用商户 Top 5', c.topPayees, c, digest.privacyMode),
+      renderDimensionRankHtml('标签消费 Top 5', c.topTags, c, digest.privacyMode, '单笔流水可含多个标签，各项金额可能重叠，占比以本期总支出为分母。'),
+      renderDimensionRankHtml('常去地点 Top 3', c.topLocations, c, digest.privacyMode),
+      renderDimensionRankHtml('支出账户 Top 3', c.topAccounts, c, digest.privacyMode),
+    ].join('')
+    : '';
+
+  const privacyDetailsNoticeHtml = digest.privacyMaskDetails
+    ? `<div style="margin-top:16px;font-size:11px;color:${EMAIL_THEME.fgSubtle};">隐私明细隐藏已开启：商户、标签、地点、账户与明细标题未在本报告中展示。</div>`
+    : '';
 
   const topExpensesHtml = c.topExpenses.length === 0
     ? ''
@@ -480,7 +623,7 @@ export function renderReportHtml(digest: LedgerReportDigest): string {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;">
           ${c.topExpenses.map((row) => `<tr>
             <td style="padding:8px 0;border-bottom:1px solid ${EMAIL_THEME.borderRow};font-family:${EMAIL_THEME.fontNumeric};color:${EMAIL_THEME.fgSubtle};width:88px;">${escapeHtml(row.date)}</td>
-            <td style="padding:8px 8px;border-bottom:1px solid ${EMAIL_THEME.borderRow};color:${EMAIL_THEME.fg};">${escapeHtml(row.title)} <span style="color:${EMAIL_THEME.fgSubtle};">· ${escapeHtml(row.categoryName)}</span></td>
+            <td style="padding:8px 8px;border-bottom:1px solid ${EMAIL_THEME.borderRow};color:${EMAIL_THEME.fg};">${digest.privacyMaskDetails ? escapeHtml(row.categoryName) : `${escapeHtml(row.title)} <span style="color:${EMAIL_THEME.fgSubtle};">· ${escapeHtml(row.categoryName)}</span>`}${row.subsidyAmount ? ` <span style="font-size:11px;color:${EMAIL_THEME.positive};">· 含补贴 ${escapeHtml(formatMoney(row.subsidyAmount, c, digest.privacyMode))}</span>` : ''}</td>
             <td style="padding:8px 0;border-bottom:1px solid ${EMAIL_THEME.borderRow};font-family:${EMAIL_THEME.fontNumeric};color:${EMAIL_THEME.negative};font-weight:700;text-align:right;white-space:nowrap;">${escapeHtml(formatMoney(row.amount, c, digest.privacyMode))}</td>
           </tr>`).join('')}
         </table>
@@ -516,11 +659,15 @@ export function renderReportHtml(digest: LedgerReportDigest): string {
           </td>
         </tr>
       </table>
+      ${subsidyHtml}
       <div style="margin-top:22px;">
         <h3 style="margin:0 0 12px;font-size:14px;color:${EMAIL_THEME.fg};font-weight:700;">支出分类 Top 5</h3>
         ${categoriesHtml}
       </div>
+      ${comparisonHtml}
+      ${dimensionsHtml}
       ${topExpensesHtml}
+      ${privacyDetailsNoticeHtml}
       ${otherCurrenciesHtml}`;
 
   return renderLedgerEmailShell({
@@ -900,8 +1047,13 @@ function extractDigestFromBackup(
     refundAllocations: backup.refundAllocations ?? [],
     categories: backup.categories ?? [],
     assets: (backup.assets ?? []) as Asset[],
+    tags: (backup.transactionTags ?? []) as NonNullable<Parameters<typeof buildLedgerReportDigest>[0]['tags']>,
+    payees: (backup.payees ?? []) as NonNullable<Parameters<typeof buildLedgerReportDigest>[0]['payees']>,
+    locations: (backup.transactionLocations ?? []) as NonNullable<Parameters<typeof buildLedgerReportDigest>[0]['locations']>,
+    accounts: (backup.accounts ?? []) as NonNullable<Parameters<typeof buildLedgerReportDigest>[0]['accounts']>,
     baseCurrencyAssetId: activeBaseCurrencyAssetId(backup),
     privacyMode: prefs.privacyMode,
+    privacyMaskDetails: prefs.privacyMaskDetails,
   });
 }
 
