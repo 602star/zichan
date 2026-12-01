@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  outputDir: './test-results',
+  // Keep suites in sibling directories so concurrent runs cannot delete each other's artifacts.
+  outputDir: './test-results/main',
   fullyParallel: false,
   workers: 2,
   timeout: 360_000,

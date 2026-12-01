@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.mjs';
+import { openLedgerSection } from '../ledger-navigation.mjs';
 
 test('fiat conversion appears in account ledger without becoming daily income or expense', async ({ page }) => {
   test.setTimeout(480_000);
@@ -67,8 +68,10 @@ test('fiat conversion appears in account ledger without becoming daily income or
   await reconciliation.getByRole('button', { name: '完成对账', exact: true }).click();
   await expect(reconciliation).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
+  await openLedgerSection(page, 'assets', 'accounts');
+  await page.getByRole('region', { name: '资金账户', exact: true }).getByRole('button', { name: /外币账户/ }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await expect(rows).toHaveCount(2);
-  await page.getByRole('button', { name: '流水', exact: true }).click();
+  await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: '收支', exact: true }).click();
   await expect(page.getByText('换入美元', { exact: true })).toHaveCount(0);
 });

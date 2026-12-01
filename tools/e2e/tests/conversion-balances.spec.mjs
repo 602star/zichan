@@ -247,7 +247,7 @@ test('cost opening, encrypted draft, retained continuous conversion and whole-gr
   await form.getByLabel('来源数量', { exact: true }).fill('700');
   await form.getByLabel('目标数量', { exact: true }).fill('100');
   await form.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('dialog', { name: '保留未完成的转换？' }).getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('dialog', { name: '保留未完成的转换？' }).getByRole('button', { name: /保留草稿/ }).click();
   await expect(form).toBeHidden();
   await page.getByRole('button', { name: '+ 新增转换', exact: true }).click();
   await page.getByRole('dialog', { name: '发现未完成的转换草稿' }).getByRole('button', { name: '继续草稿', exact: true }).click();

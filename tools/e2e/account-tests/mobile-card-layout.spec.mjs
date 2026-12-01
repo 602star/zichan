@@ -10,6 +10,7 @@ test.use({ hasTouch: true, isMobile: true });
 
 test('populated mobile cards keep amounts and actions within the phone viewport', async ({ page }) => {
   test.setTimeout(480_000);
+  page.setDefaultTimeout(15_000);
   const ownerSetupToken = 'e2e-mobile-card-owner-setup-0000000';
   const server = createSyncServer({
     enableWeb: true,
@@ -43,7 +44,7 @@ test('populated mobile cards keep amounts and actions within the phone viewport'
     };
 
     await navigate('transactions');
-    await page.getByRole('button', { name: '+ 记账' }).click();
+    await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: '快速记账', exact: true }).click();
     const form = page.getByRole('dialog', { name: '新增 · 日常收支' });
     await expect(form).toBeVisible();
     await form.getByRole('textbox', { name: /^金额/ }).fill('1280246.79');
@@ -58,13 +59,16 @@ test('populated mobile cards keep amounts and actions within the phone viewport'
         await navigate(screen);
         await viewportFit(width, screen);
         if (width === 320 && ['dashboard', 'reports', 'history'].includes(screen)) {
-          if (screen === 'dashboard') await page.getByRole('combobox', { name: '快捷时间范围' }).first().selectOption('custom');
+          if (screen === 'dashboard') {
+            await page.getByRole('button', { name: '快捷时间范围' }).first().click();
+            await page.getByRole('dialog', { name: '快捷时间范围' }).getByRole('option', { name: '自定义' }).click();
+          }
           const [from, to] = await page.locator('.zc-date-range-bar').first().locator('.zc-date-boundary').evaluateAll((nodes) =>
             nodes.slice(0, 2).map((node) => Math.round(node.getBoundingClientRect().top)));
           expect(to, `320px ${screen} date inputs should be stacked`).toBeGreaterThan(from);
         }
         if (screen === 'transactions') {
-          await expect(page.locator('#transaction-records .zc-date-boundary').first(), `${width}px transaction preset dates stay tucked away`).toBeHidden();
+          await expect(page.locator('#transaction-records .zc-date-boundary').first(), `${width}px custom date range remains available`).toBeVisible();
         }
         if (screen === 'transactions') {
           const clipped = await page.locator('.zc-transaction-summary-metric > div:nth-child(2)').evaluateAll((nodes) =>
@@ -116,7 +120,8 @@ test('populated mobile cards keep amounts and actions within the phone viewport'
     await filterToggle.click();
     await expect(filterToggle).toContainText('筛选（1）');
     await expect(page.getByRole('textbox', { name: '流水搜索' })).toBeHidden();
-    await page.getByRole('combobox', { name: '快捷时间范围' }).first().selectOption('custom');
+    await page.getByRole('button', { name: '快捷时间范围' }).first().click();
+    await page.getByRole('dialog', { name: '快捷时间范围' }).getByRole('option', { name: '自定义' }).click();
     await expect(page.locator('#transaction-records .zc-date-boundary').first()).toBeVisible();
 
     await navigate('settings');

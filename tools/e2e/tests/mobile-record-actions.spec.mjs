@@ -3,9 +3,12 @@ import { openLedger } from './helpers.mjs';
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Shanghai' });
 test.setTimeout(120_000);
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-15T12:00:00+08:00'));
+});
 
 async function record(page, amount, description, yesterday = false) {
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  await page.getByRole('button', { name: '快速记账' }).click();
   const form = page.getByRole('dialog', { name: /^新增 · 日常(收支|支出)$/ });
   await form.getByLabel(/^金额/).fill(amount);
   await form.getByLabel('描述').fill(description);
@@ -46,8 +49,8 @@ test('tap reads, holding or swiping opens ledger actions, and refunds update the
   await record(page, '8', '昨日公交', true);
   const today = page.locator('.zc-transaction-day-summary').filter({ hasText: '今天' });
   const yesterday = page.locator('.zc-transaction-day-summary').filter({ hasText: '昨天' });
-  await expect(today).toContainText('支出合计 70.30 CNY');
-  await expect(yesterday).toContainText('支出合计 8.00 CNY');
+  await expect(today).toContainText(/支.*70\.30/);
+  await expect(yesterday).toContainText(/支.*8\.00/);
   expect(await today.evaluate((node) => getComputedStyle(node.closest('.zc-transaction-day')).borderTopWidth)).toBe('2px');
   expect(await today.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe('0px');
   const row = rowFor(page, '菜市场采购');
@@ -73,7 +76,7 @@ test('tap reads, holding or swiping opens ledger actions, and refunds update the
   const edit = page.getByRole('dialog', { name: '编辑 · 日常收支', exact: true });
   await expect(edit).toBeVisible();
   await expect(edit.getByLabel(/^金额/)).toHaveValue('50.1');
-  await edit.getByRole('button', { name: '取消', exact: true }).click();
+  await edit.getByRole('button', { name: /关闭|取消/ }).first().click();
 
   // Swiping either way makes a choice visible. It never edits or deletes on release.
   for (const dx of [-80, 80]) {
@@ -88,8 +91,8 @@ test('tap reads, holding or swiping opens ledger actions, and refunds update the
   await refund.getByLabel(/^金额/).fill('10');
   await refund.getByRole('button', { name: '保存', exact: true }).click();
   await expect(refund).toBeHidden();
-  await expect(today).toContainText('支出合计 60.30 CNY');
-  await expect(yesterday).toContainText('支出合计 8.00 CNY');
+  await expect(today).toContainText(/支.*60\.30/);
+  await expect(yesterday).toContainText(/支.*8\.00/);
   await expect(row.locator('.zc-refund-chip')).toContainText('部分退款');
   await row.getByRole('button', { name: '打开 菜市场采购 的流水操作', exact: true }).click();
   await expect(actions.getByRole('button', { name: '查看退款记录', exact: true })).toBeVisible();
@@ -108,10 +111,14 @@ test('vertical scroll, short swipes and checkboxes keep their own behavior', asy
   await touchRow(page, row, { dy: -100 });
   await page.waitForTimeout(600);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.locator('#transaction-records summary').filter({ hasText: '更多操作' }).click();
+  await page.getByRole('button', { name: '批量选择', exact: true }).click();
   await row.getByRole('checkbox').check();
   await expect(row.getByRole('checkbox')).toBeChecked();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await row.getByRole('checkbox').uncheck();
+  await page.locator('#transaction-records summary').filter({ hasText: '更多操作' }).click();
+  await page.getByRole('button', { name: '退出批量选择', exact: true }).click();
   await row.focus();
   await page.keyboard.press('Shift+F10');
   const actions = page.getByRole('dialog', { name: '流水操作', exact: true });

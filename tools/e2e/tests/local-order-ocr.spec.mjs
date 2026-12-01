@@ -4,6 +4,7 @@ test.setTimeout(180_000);
 test.use({ timezoneId: 'Asia/Shanghai', actionTimeout: 15_000 });
 
 test('extracts the current attachment locally, works offline and protects prior applications', async ({ page, context }) => {
+  await page.clock.setFixedTime(new Date('2026-11-25T12:34:56+08:00'));
   await page.setViewportSize({ width: 1280, height: 960 });
   const form = await entry(page), external = [], uploads = [];
   await form.getByLabel('描述', { exact: true }).fill('附件识别测试');

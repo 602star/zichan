@@ -63,7 +63,7 @@ test('auto-saves a form draft and restores it on the next open', async ({ page }
   await page.getByRole('textbox', { name: /^金额/ }).fill('23.50');
   await page.getByLabel('描述').fill('未提交草稿');
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭' }).click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
   await page.getByRole('button', { name: '+ 记账' }).click();
   await restoreEntryDraft(page, page.getByRole('dialog'));
   await expect(page.getByRole('textbox', { name: /^金额/ })).toHaveValue('23.50');
@@ -76,29 +76,29 @@ test('traps modal focus and preserves the parent lock across nested confirmation
   await trigger.click();
   const form = page.getByRole('dialog', { name: '新增 · 日常收支' });
   await expect(form).toBeVisible();
-  await expect(page.locator('body')).toHaveCSS('overflow', 'hidden');
+  await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
 
   await page.getByLabel('描述').fill('嵌套弹窗焦点验证');
   await page.keyboard.press('Escape');
   const confirmation = page.getByRole('dialog', { name: '关闭未保存表单' });
   await expect(confirmation).toBeVisible();
-  await expect(page.locator('body')).toHaveCSS('overflow', 'hidden');
+  await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
   await expect(page.getByRole('button', { name: '继续编辑' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: '放弃修改并关闭' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /放弃修改/ })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: '继续编辑' })).toBeFocused();
 
   await page.keyboard.press('Escape');
   await expect(confirmation).toBeHidden();
   await expect(form).toBeVisible();
-  await expect(page.locator('body')).toHaveCSS('overflow', 'hidden');
+  await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
   await expect(page.getByLabel('描述')).toBeFocused();
 
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭' }).click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
   await expect(form).toBeHidden();
-  await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
+  await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden');
   await expect(trigger).toBeFocused();
 });
 
@@ -118,7 +118,7 @@ test('customizes sidebar modules and keeps their order after reload', async ({ p
   const mobile = page.getByRole('navigation', { name: '移动端主导航' });
   await expect(mobile.getByRole('button')).toHaveText(['总览', '收支', '记一笔', '资产', '更多']);
   await mobile.getByRole('button', { name: '更多', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: '更多功能', exact: true });
+  const drawer = page.getByRole('dialog', { name: /^更多/ });
   await drawer.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '记账', exact: true }).click();
   await expect(page.getByLabel('在侧边栏显示资料管理', { exact: true })).toHaveCount(0);
@@ -127,8 +127,8 @@ test('customizes sidebar modules and keeps their order after reload', async ({ p
   await expect(page.getByLabel('在侧边栏显示资料管理', { exact: true })).not.toBeChecked();
   await page.setViewportSize({ width: 390, height: 844 });
   await mobile.getByRole('button', { name: '更多', exact: true }).click();
-  await expect(drawer.getByRole('button', { name: '资料管理', exact: true })).toBeVisible();
-  await drawer.getByRole('button', { name: '关闭更多菜单', exact: true }).click();
+  await expect(drawer.locator('.zc-mobile-more-tile').filter({ hasText: '资料管理' })).toBeVisible();
+  await drawer.getByRole('button', { name: /关闭更多/ }).click();
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(sidebar.getByRole('button', { name: '资料管理', exact: true })).toHaveCount(0);
 });

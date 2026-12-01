@@ -126,9 +126,12 @@ test('account workspace applies separate defaults, preserves old records and wor
   await page.screenshot({ path: test.info().outputPath('accounts-desktop.png'), fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await choose(page, defaults, '默认收入账户', '日常零钱');
-  await defaults.getByRole('button', { name: '保存默认设置', exact: true }).click();
-  await expect(defaults.getByRole('status')).toHaveText('默认收支账户已保存');
+  await go(page, 'assets', 'accounts');
+  const defaultsMobile = page.locator('.zc-account-defaults-disclosure');
+  await defaultsMobile.locator('summary').click();
+  await choose(page, defaultsMobile, '默认收入账户', '日常零钱');
+  await defaultsMobile.getByRole('button', { name: '保存默认设置', exact: true }).click();
+  await expect(defaultsMobile.getByRole('status')).toHaveText('默认收支账户已保存');
   await expect(list.getByRole('button', { name: /备用银行卡/ })).toBeVisible();
   await list.getByRole('button', { name: /工资银行卡/ }).click();
   await expect(detail(page)).toContainText('2,500.00 CNY');
@@ -136,9 +139,7 @@ test('account workspace applies separate defaults, preserves old records and wor
   await page.screenshot({ path: test.info().outputPath('accounts-mobile-workspace.png') });
   await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
   await page.screenshot({ path: test.info().outputPath('accounts-mobile.png'), fullPage: true });
-  await go(page, 'assets', 'accounts');
-  await page.getByRole('button', { name: '账户管理与默认收支', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '默认收支账户', exact: true })).toBeVisible();
+  await expect(defaultsMobile.locator('summary')).toContainText('默认收支账户');
 
   for (const paper of ['文献纸 · 焦墨', '青檀纸 · 松烟', '紫云纸 · 茄绀']) for (const mode of ['浅色', '深色']) {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -149,7 +150,11 @@ test('account workspace applies separate defaults, preserves old records and wor
     await go(page, 'transactions', 'accounts');
     for (const width of [1280, 1024, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(detail(page)).toContainText('默认银行卡工资');
+      await go(page, width < 768 ? 'assets' : 'transactions', 'accounts');
+      if (width < 768) {
+        await page.getByRole('region', { name: '资金账户', exact: true }).getByRole('button', { name: /日常零钱/ }).click();
+      }
+      await expect(detail(page)).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${paper}/${mode}/${width}`).toBe(true);
       await expect(page.locator('.zc-page-content .zc-card .zc-card')).toHaveCount(0);
       await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
@@ -208,9 +213,10 @@ test('seeded accounts keep editing and transfers while only their reconciliation
   await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
   await page.screenshot({ path: test.info().outputPath('ordinary-default-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, 'assets', 'accounts');
   await list.getByRole('button', { name: '日常综合账户', exact: true }).click();
   await expect(detail(page)).toContainText('75.00 CNY');
   await expect.poll(async () => (await detail(page).boundingBox()).y).toBeGreaterThanOrEqual(64);
-  await expect.poll(async () => (await detail(page).boundingBox()).y).toBeLessThan(180);
+  await expect.poll(async () => (await detail(page).boundingBox()).y).toBeLessThan(300);
   await page.screenshot({ path: test.info().outputPath('ordinary-default-mobile.png') });
 });

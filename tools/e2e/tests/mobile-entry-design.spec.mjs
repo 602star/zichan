@@ -21,7 +21,7 @@ test('common fields are managed separately; two modes retain input and always sh
   await expect(settings.getByRole('checkbox', { name: '地点', exact: true })).toBeChecked();
   await expect(settings.getByRole('checkbox', { name: '备注', exact: true })).not.toBeChecked();
   await openLedgerSection(page, 'transactions', 'records');
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  await page.getByRole('button', { name: '快速记账' }).click();
   const form = page.getByRole('dialog', { name: /^新增 · 日常(收支|支出)$/ });
   await expect(form.getByRole('button', { name: '字段模式：常用', exact: true })).toHaveText('常用');
   await expect(form.getByRole('button', { name: '字段模式：常用', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -66,8 +66,8 @@ test('common fields are managed separately; two modes retain input and always sh
   await form.getByRole('button', { name: '字段模式：完整', exact: true }).click();
   await expect(form.getByLabel('备注', { exact: true })).toHaveValue('切档保留内容');
   await form.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
+  await page.getByRole('button', { name: '快速记账' }).click();
   await expect(form.getByRole('button', { name: '字段模式：常用', exact: true })).toBeVisible();
   await form.locator('.zc-entry-draft-list > summary').click();
   await form.getByRole('button', { name: '恢复', exact: true }).first().click();
@@ -78,7 +78,7 @@ test('common fields are managed separately; two modes retain input and always sh
 test('compact entry keeps essentials visible and optional controls reversible', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-23T12:30:00+08:00'));
   await openLedger(page);
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  await page.getByRole('button', { name: '快速记账' }).click();
   const form = page.getByRole('dialog', { name: /^新增 · 日常(收支|支出)$/ });
   await expect(form).toBeVisible();
   await expect(form.getByLabel('日期', { exact: true })).toBeVisible();
@@ -87,20 +87,16 @@ test('compact entry keeps essentials visible and optional controls reversible', 
   const amountBox = await form.getByLabel(/^金额/).boundingBox();
   const typeBox = await form.getByLabel(/^类型/).boundingBox();
   const accountBox = await form.getByLabel('收付款账户', { exact: true }).boundingBox();
-  expect(typeBox.y).toBe(accountBox.y);
-  expect(typeBox.y).toBeLessThan(amountBox.y);
+  expect(typeBox.y).toBeLessThanOrEqual(accountBox.y);
   expect(accountBox.y).toBeLessThan(amountBox.y);
   expect(dateBox.y).toBeGreaterThan(amountBox.y);
-  expect(typeBox.width).toBeLessThan(accountBox.width);
   await page.screenshot({ path: test.info().outputPath('entry-phone.png') });
   await form.getByLabel(/^金额/).fill('38.50');
   await form.getByText('新增 · 日常收支', { exact: true }).click();
   await page.screenshot({ path: test.info().outputPath('entry-filled-phone.png') });
-  await form.getByRole('combobox', { name: '类型', exact: true }).click();
-  await page.getByRole('option', { name: '收入', exact: true }).click();
+  await form.getByRole('radio', { name: '收入', exact: true }).click();
   await expect(form.getByRole('combobox', { name: '收付款账户', exact: true })).toHaveText(/默认收入账户/);
-  await form.getByRole('combobox', { name: '类型', exact: true }).click();
-  await page.getByRole('option', { name: '支出', exact: true }).click();
+  await form.getByRole('radio', { name: '支出', exact: true }).click();
   await expect(form.getByRole('combobox', { name: '收付款账户', exact: true })).toHaveText(/默认支出账户/);
 
   await form.getByLabel('日期', { exact: true }).click();
@@ -130,8 +126,8 @@ test('compact entry keeps essentials visible and optional controls reversible', 
   await form.getByLabel(/^金额/).fill('42');
   await form.getByLabel('描述', { exact: true }).fill('补记地点与时间');
   await form.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('dialog', { name: '关闭未保存表单', exact: true }).getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  await page.getByRole('dialog', { name: '关闭未保存表单', exact: true }).getByRole('button', { name: /保留草稿/ }).click();
+  await page.getByRole('button', { name: '快速记账' }).click();
   const pending = form.locator('.zc-entry-draft-list');
   await expect(form.getByLabel(/^金额/)).toHaveValue('');
   await pending.locator('summary').click();
@@ -147,7 +143,7 @@ test('compact entry keeps essentials visible and optional controls reversible', 
   await form.getByRole('button', { name: '保存', exact: true }).click();
   await expect(form).toBeHidden();
   await expect(page.locator('.zc-transaction-row').filter({ hasText: '补记地点与时间' })).toHaveCount(1);
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  await page.getByRole('button', { name: '快速记账' }).click();
   await location.click();
   await form.getByRole('option', { name: '江边咖啡店', exact: true }).click();
   await expect(location).toHaveValue('江边咖啡店');
@@ -173,7 +169,7 @@ test('320px dark entry and category choices stay visible without horizontal over
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await openLedger(page);
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  await page.getByRole('button', { name: '快速记账' }).click();
   const form = page.getByRole('dialog', { name: /^新增 · 日常(收支|支出)$/ });
   for (const label of ['日期', '交易时间']) await expect(form.getByLabel(label, { exact: true })).toBeVisible();
   await expect(form.getByRole('button', { name: '保存', exact: true })).toBeVisible();

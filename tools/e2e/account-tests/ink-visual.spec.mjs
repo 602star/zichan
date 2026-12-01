@@ -61,7 +61,7 @@ test('ink and vermilion ledger renders at desktop and phone widths', async ({ pa
   await expect(page.locator('.zc-dashboard-overview-band')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('ink-dashboard-phone.png'), fullPage: true });
   await page.locator('.zc-mobile-bottom-nav').getByRole('button', { name: '更多' }).click();
-  await page.getByRole('dialog', { name: '更多功能' }).getByRole('button', { name: /设置/ }).click();
+  await page.getByRole('dialog', { name: /^更多/ }).getByRole('button', { name: /设置/ }).click();
   await page.getByRole('tab', { name: '外观', exact: true }).or(page.getByRole('button', { name: '外观', exact: true })).click();
   await page.getByRole('radio', { name: '深色', exact: true }).click();
   const touchHeights = await page.getByRole('radiogroup').locator('[role="radio"]').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));

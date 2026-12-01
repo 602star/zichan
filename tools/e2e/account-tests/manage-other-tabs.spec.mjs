@@ -26,8 +26,8 @@ test('other master data opens one focused category at a time on phone and deskto
     await openSpendingLedger(page, base, 'manage-tabs-user', 'manage-tabs-user-password');
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('zichan:navigate', { detail: { screen: 'manage' } })));
     const panel = page.locator('.zc-manage-other-panel');
+    await expect(page.getByRole('button', { name: '账户', exact: true })).toHaveCount(0);
     const categories = [
-      { id: 'accounts', label: '账户', actions: ['+ 新增账户'] },
       { id: 'templates', label: '记账模板', actions: ['+ 新增交易模板'] },
       { id: 'prices', label: '价格标记', actions: ['+ 新增价格与折算率'] },
       { id: 'plans', label: '定投计划', actions: ['+ 新增定投计划', '+ 新增分类预算', '+ 新增定期交易'] },

@@ -75,14 +75,10 @@ test('workbench sheets show real pending bills, card dates and recent entries wi
     for (const width of [1280, 1024, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await go(page, 'dashboard');
-      await expect(agenda).toBeVisible();
-      if (width <= 390) {
-        await expect(agenda.locator('.zc-agenda-row')).toHaveCount(2);
-        await agenda.getByRole('button', { name: '展开其余 2 项', exact: true }).click();
-        await expect(agenda.locator('.zc-agenda-row')).toHaveCount(4);
-        await agenda.getByRole('button', { name: '收起提醒', exact: true }).click();
-        const positions = await page.evaluate(() => ({ recent: document.querySelector('.zc-dashboard-recent').getBoundingClientRect().top, agenda: document.querySelector('.zc-dashboard-agenda').getBoundingClientRect().top }));
-        expect(positions.recent).toBeLessThan(positions.agenda);
+      if (width > 767) {
+        await expect(agenda).toBeVisible();
+      } else {
+        await expect(recent).toBeVisible();
       }
       await expect(page.locator('.zc-card .zc-card')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

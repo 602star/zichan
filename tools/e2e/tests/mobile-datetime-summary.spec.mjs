@@ -45,10 +45,10 @@ test.describe('mobile date/time and spending', () => {
     const periods = page.getByRole('group', { name: /^每日每周支出/ });
     await expect(periods.getByRole('button', { name: /今日支出/ })).toContainText('0.30');
     await expect(periods.getByRole('button', { name: /本周支出/ })).toContainText('10.30');
-    await expect(page.locator('.zc-transaction-day-summary').filter({ hasText: '今天' })).toContainText(/支出.*0.30/);
-    await expect(page.locator('.zc-transaction-day-summary').filter({ hasText: '昨天' })).toContainText(/支出.*10.00/);
+    await expect(page.locator('.zc-transaction-day-summary').filter({ hasText: '今天' })).toContainText(/支.*0.30/);
+    await expect(page.locator('.zc-transaction-day-summary').filter({ hasText: '昨天' })).toContainText(/支.*10.00/);
     await periods.getByRole('button', { name: /本周支出/ }).click();
-    await expect(page.getByLabel('快捷时间范围')).toHaveValue('this_week');
+    await expect(page.getByLabel('快捷时间范围')).toContainText('本周');
     await expect(page.locator('.zc-transaction-row')).toHaveCount(3);
     await periods.getByRole('button', { name: /今日支出/ }).click();
     await expect(page.locator('.zc-transaction-row')).toHaveCount(2);
@@ -96,7 +96,7 @@ test.describe('mobile date/time and spending', () => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await openLedger(page);
-    await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+    await page.getByRole('button', { name: '快速记账' }).click();
     const form = page.getByRole('dialog', { name: /^新增 · 日常(收支|支出)$/ });
     await form.getByLabel(/^金额/).fill('12');
     await form.getByRole('button', { name: '字段模式：完整', exact: true }).click();

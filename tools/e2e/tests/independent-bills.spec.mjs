@@ -59,8 +59,8 @@ test('bills and repayments work without account setup, and marking never duplica
   await expect(page.locator('.zc-transaction-row')).toHaveCount(1);
   await expect(page.locator('.zc-transaction-row')).toContainText('200.10');
   await page.setViewportSize({ width: 390, height: 844 });
-  await go(page, 'dashboard');
-  await page.getByRole('region', { name: '账单与还款', exact: true }).getByRole('button', { name: '新增账单', exact: true }).click();
+  await go(page, 'transactions', 'bills');
+  await page.getByRole('button', { name: '+ 新增账单', exact: true }).click();
   form = planForm(page);
   await form.getByLabel(/^名称/).fill('保险续费');
   await form.getByLabel(/^金额/).fill('500');

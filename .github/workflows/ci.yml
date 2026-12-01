@@ -8,7 +8,31 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded PR runs only; tag and workflow_call runs always finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  static-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/eslint/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix tools/eslint
+      - name: Verify release and schema metadata
+        run: npm run release:check
+      - run: npm run lint
+      - run: npm run typecheck
+
   quality:
     runs-on: windows-latest
     timeout-minutes: 180
@@ -18,9 +42,10 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/coverage/package-lock.json
       - run: npm ci
-      - name: Verify release and schema metadata
-        run: npm run release:check
       - name: Test release gates
         run: npm run test:release
       - name: Build server and Web before integration tests
@@ -31,16 +56,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test managed launchers and isolated server lifecycle
         run: npm run test:scripts
-      - name: Install isolated quality tools
+      - name: Install isolated coverage tools
         run: |
-          npm ci --prefix tools/eslint
           npm ci --prefix tools/coverage
-      - run: npm run lint
-      - run: npm run typecheck
-      - name: Verify Node SQLite schema/query contract
-        run: npm test --workspace @zichan/db -- test/schema-baseline.test.ts test/transaction.test.ts
-      - name: Verify sql.js and Tauri bridge contracts
-        run: npm test --workspace @zichan/web -- test/sqljs-driver.test.ts test/tauri-sql-driver.test.ts
+      # Coverage runs every workspace suite, including the SQLite schema/query and
+      # sql.js/Tauri bridge contract tests, so they are not repeated separately.
       - run: npm run test:coverage
       - name: Upload coverage report
         if: always()
@@ -90,8 +110,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo fmt --manifest-path apps/desktop/plugins/system-share/Cargo.toml -- --check 2>&1 | Tee-Object ci-artifacts/plugin-cargo-fmt.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml 2>&1 | Tee-Object ci-artifacts/cargo-check.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo check --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml 2>&1 | Tee-Object ci-artifacts/cargo-check-release.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml 2>&1 | Tee-Object ci-artifacts/cargo-test.log
@@ -117,7 +135,18 @@ jobs:
       - run: node --test tools/release/tests/update-launcher-integration.test.mjs
       - name: Verify documented Cloudflare client IP forwarding
         run: bash tools/deployment/test-cloudflare-realip.sh
-      - name: Build image and verify health endpoints
+      - uses: docker/setup-buildx-action@v4
+      - name: Build runtime image (cached)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/sync-server/Dockerfile
+          load: true
+          push: false
+          tags: zichan-sync-ci:${{ github.sha }}
+          cache-from: type=gha,scope=sync-server-ci
+          cache-to: type=gha,mode=max,scope=sync-server-ci
+      - name: Verify image and health endpoints
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -129,7 +158,6 @@ jobs:
             docker rm --force "$container" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          docker build --file apps/sync-server/Dockerfile --tag "zichan-sync-ci:${GITHUB_SHA}" . 2>&1 | tee ci-artifacts/docker-build.log
           # Only the two bundled server entries and built Web assets belong in /app.
           docker run --rm --entrypoint sh "zichan-sync-ci:${GITHUB_SHA}" -c '
             set -eu
@@ -234,14 +262,23 @@ jobs:
   browser-flows:
     runs-on: windows-latest
     timeout-minutes: 200
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/e2e/package-lock.json
       - run: npm ci
       - run: npm ci --prefix tools/e2e
+      - uses: actions/cache@v5
+        with:
+          path: .playwright-browsers
+          key: playwright-${{ runner.os }}-${{ hashFiles('tools/e2e/package-lock.json') }}
       - run: npm run install:chromium --prefix tools/e2e
       - run: npm run test:e2e
       - name: Upload Playwright diagnostics
@@ -257,12 +294,17 @@ jobs:
   browser-account-flows:
     runs-on: windows-latest
     timeout-minutes: 200
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/e2e/package-lock.json
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -271,6 +313,10 @@ jobs:
       - run: python -m pip install -r tools/e2e/requirements.txt
       - run: npm ci
       - run: npm ci --prefix tools/e2e
+      - uses: actions/cache@v5
+        with:
+          path: .playwright-browsers
+          key: playwright-${{ runner.os }}-${{ hashFiles('tools/e2e/package-lock.json') }}
       - run: npm run install:chromium --prefix tools/e2e
       - run: npm run test:e2e:account
       - name: Upload account Playwright diagnostics

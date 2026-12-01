@@ -12,7 +12,7 @@ for (const [width, scheme] of [[1280, 'light'], [390, 'dark']]) {
     await page.clock.setFixedTime(new Date('2026-11-24T12:00:00+08:00'));
     await openLedger(page);
     await openLedgerSection(page, 'transactions', 'records');
-    const entry = page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ });
+    const entry = width === 390 ? page.getByRole('button', { name: '快速记账' }) : page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ });
     await entry.click();
     const form = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
     const category = form.getByRole('button', { name: /^分类\*?$/ });
@@ -30,7 +30,7 @@ for (const [width, scheme] of [[1280, 'light'], [390, 'dark']]) {
     await form.getByLabel('描述', { exact: true }).fill('分类草稿验收');
     await page.screenshot({ path: test.info().outputPath(`category-default-${width}.png`) });
     await form.getByRole('button', { name: '关闭', exact: true }).click();
-    await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+    await page.getByRole('button', { name: /保留草稿/ }).click();
     await entry.click();
     await form.locator('.zc-entry-draft-list > summary').click();
   await form.getByRole('button', { name: '恢复', exact: true }).first().click();
@@ -61,7 +61,7 @@ test('normal saved transactions teach noon habits and an explicit time rule take
   await page.clock.setFixedTime(new Date('2026-11-24T12:00:00+08:00'));
   await openLedger(page);
   await openLedgerSection(page, 'transactions', 'records');
-  const entry = page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ });
+  const entry = page.getByRole('button', { name: '快速记账' });
   const form = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
   const category = form.getByRole('button', { name: /^分类\*?$/ });
   for (let index = 0; index < 5; index++) {

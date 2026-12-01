@@ -96,7 +96,7 @@ test('PDF capture flattens all pages and redacted output contains neither PDF me
   expect(external).toEqual([]);
   // An earlier reviewed PNG draft must remain savable after detection-rule upgrades.
   await form.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
   await page.evaluate(async () => {
     const name = (await indexedDB.databases()).find((row) => row.name.endsWith(':database'))?.name;
     if (!name) throw new Error('Account database missing');

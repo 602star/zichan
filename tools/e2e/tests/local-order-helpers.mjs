@@ -6,7 +6,12 @@ import { openLedgerSection } from '../ledger-navigation.mjs';
 export const ORDER = '00009876543210987654', TRACKING = 'SF00000123456789', PHONE = '13800138000';
 export async function entry(page) {
   await openLedger(page); await openLedgerSection(page, 'transactions', 'records');
-  await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
+  const desktopBtn = page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ });
+  if (await desktopBtn.isVisible()) {
+    await desktopBtn.click();
+  } else {
+    await page.getByRole('button', { name: '快速记账' }).click();
+  }
   const form = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
   await expect(form.getByRole('button', { name: '从截图识别金额与日期', exact: true })).toHaveCount(0);
   return form;

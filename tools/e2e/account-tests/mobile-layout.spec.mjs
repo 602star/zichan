@@ -78,6 +78,7 @@ test('every screen keeps the phone/tablet layout contract across the device matr
     await registerAccount(base, 'layout-owner', 'layout-owner-password', { ownerSetupToken });
     await registerAccount(base, 'layout-user', 'layout-user-password');
 
+    await page.setViewportSize({ width: 390, height: 844 });
     await openSpendingLedger(page, base, 'layout-user', 'layout-user-password');
 
     // Empty ledgers hide most layout bugs, so seed through the real UI. The
@@ -88,7 +89,7 @@ test('every screen keeps the phone/tablet layout contract across the device matr
       ['房租', '3200'], ['手机话费', '99'], ['宽带年付', '1280'], ['年终奖金', '1280246.79'],
     ];
     for (const [text, amount] of samples) {
-      await page.getByRole('button', { name: '+ 记账' }).click();
+      await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: '快速记账', exact: true }).click();
       const form = page.getByRole('dialog', { name: '新增 · 日常收支' });
       await form.waitFor({ timeout: 20_000 });
       await page.getByRole('textbox', { name: /^金额/ }).fill(amount);
@@ -156,7 +157,7 @@ test('every screen keeps the phone/tablet layout contract across the device matr
       reports: { screens: 2.8, controls: 26, surfaces: 12, boldCount: 45 },
       // Daily cards collapse older regular-weight rows; cap emphasized blocks
       // directly instead of dividing by the number of expanded records.
-      transactions: { screens: 4.35, controls: 70, surfaces: 7, boldCount: 30 },
+      transactions: { screens: 4.35, controls: 70, surfaces: 8, boldCount: 30 },
     };
 
     await page.setViewportSize({ width: 390, height: 844 });

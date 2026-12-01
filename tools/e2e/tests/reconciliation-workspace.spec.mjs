@@ -70,6 +70,8 @@ test('rapid account actions open one workspace and preserve dirty editing or rec
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, 'assets', 'accounts');
+  await page.getByRole('button', { name: '自建其他账户', exact: true }).click();
   await detail(page).getByRole('button', { name: '核对账单', exact: true }).click();
   await form(page).getByLabel('账单期末余额', { exact: true }).fill('321');
   await page.evaluate(() => history.back());
@@ -154,10 +156,14 @@ test('reconciliation shares readable paper controls across desktop and phone siz
     await page.getByRole('tab', { name: '外观', exact: true }).click();
     await page.getByRole('radio', { name: paper, exact: true }).click();
     await page.getByRole('radio', { name: mode, exact: true }).click();
-    await go(page, 'transactions', 'accounts');
-    await page.getByRole('region', { name: '资金账户', exact: true }).getByRole('button', { name: '自建对账钱包', exact: true }).click();
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
+      await go(page, width < 768 ? 'assets' : 'transactions', 'accounts');
+      if (width < 768) {
+        await page.getByRole('button', { name: '自建对账钱包', exact: true }).click();
+      } else {
+        await page.getByRole('region', { name: '资金账户', exact: true }).getByRole('button', { name: '自建对账钱包', exact: true }).click();
+      }
       await detail(page).getByRole('button', { name: '核对账单', exact: true }).click();
       await form(page).getByLabel('账单期末余额', { exact: true }).fill('-100');
       await form(page).getByRole('button', { name: '勾选当前列表', exact: true }).click();

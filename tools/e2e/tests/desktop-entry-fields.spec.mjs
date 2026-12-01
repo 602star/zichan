@@ -87,7 +87,7 @@ for (const [width, scheme] of [[1280, 'light'], [1440, 'dark']]) {
     await form.locator('.zc-dialog-body').evaluate((node) => { node.scrollTop = 0; });
     await page.screenshot({ path: test.info().outputPath(`full-${width}.png`) });
     await form.getByRole('button', { name: '关闭', exact: true }).click();
-    await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+    await page.getByRole('button', { name: /保留草稿/ }).click();
     await newEntry.click();
     await expect(common).toHaveAttribute('aria-pressed', 'true');
     await form.locator('.zc-entry-draft-list > summary').click();

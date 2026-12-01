@@ -55,16 +55,16 @@ test.describe('touch category selection', () => {
 
   test('can choose a new daily default currency from mobile settings', async ({ page }) => {
     await start(page);
-    await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: '取消', exact: true }).click();
+    await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: /^(取消|关闭)$/ }).first().click();
     await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: /更多$/ }).click();
-    await page.getByRole('dialog', { name: '更多功能' }).getByRole('button', { name: /设置$/ }).click();
+    await page.getByRole('dialog', { name: /^更多/ }).getByRole('button', { name: /设置$/ }).click();
     await page.getByRole('button', { name: '记账', exact: true }).click();
     const currency = page.getByLabel('日常记账默认币种');
     await expect(currency).toBeVisible();
     await currency.selectOption('__add_asset_preset__:USD');
     await expect(currency.locator('option:checked')).toHaveText('USD · 美元');
     await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: /流水|收支/ }).click();
-    await page.locator('#transaction-records').getByRole('button', { name: '+ 记账', exact: true }).click();
+    await page.getByRole('button', { name: '快速记账' }).click();
     await expect(page.getByRole('dialog', { name: '新增 · 日常收支' }).getByLabel('当前币种')).toHaveText('美元');
   });
 });
@@ -86,7 +86,8 @@ test('actual half-width forms, filters and advanced queries share the overlay', 
   await panel.getByRole('option', { name: '打车/网约车', exact: true }).click();
   await expect(narrow).toContainText('打车/网约车');
   await payee.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
+  await expect(payee).toBeHidden();
   await openLedgerSection(page, 'transactions');
   await page.locator('.zc-ledger-searchbar .zc-transaction-filter-toggle').click();
   await page.getByLabel('流水分类', { exact: true }).click();

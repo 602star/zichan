@@ -57,7 +57,7 @@ async function dismissDialog(page, dialog) {
   if (await cancel.isVisible().catch(() => false)) await cancel.click();
   else await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
-  const guard = page.getByRole('button', { name: '保留草稿并关闭' });
+  const guard = page.getByRole('button', { name: /保留草稿/ });
   if (await guard.isVisible().catch(() => false)) await guard.click();
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10_000 });
 }

@@ -174,7 +174,7 @@ test('mobile guide confirms a saved entry and marks a template only after saving
   await expect(guide).toContainText('按场景补充分类 · 已启用');
   await guide.getByRole('button', { name: '下一步', exact: true }).click();
   await guide.getByRole('button', { name: /试用.*模板/ }).click();
-  await form.getByRole('button', { name: '取消', exact: true }).click();
+  await form.getByRole('button', { name: /^(取消|关闭)$/ }).first().click();
   await expect(guide).not.toContainText('用模板快速记账 · 已体验');
   await guide.getByRole('button', { name: /试用.*模板/ }).click();
   await form.getByLabel(/^金额/).fill('20');

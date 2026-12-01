@@ -11,7 +11,7 @@ async function start(page) {
   await page.getByRole('button', { name: '注册并登录', exact: true }).click();
   await page.getByRole('button', { name: '开始记账', exact: true }).click();
   await page.getByRole('button', { name: '记第一笔', exact: true }).click();
-  await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: /^(取消|关闭)$/ }).first().click();
 }
 
 async function upload(page, form, color = '#0f766e') {
@@ -45,15 +45,19 @@ for (const width of [390, 1280]) test(`payee uploads survive reload and reset at
   await expect(form).toBeHidden();
   await page.reload();
   await openLedgerSection(page, 'transactions');
-  await page.getByRole('button', { name: '+ 记账', exact: true }).click();
+  if (width === 390) {
+    await page.getByRole('button', { name: '快速记账' }).click();
+  } else {
+    await page.getByRole('button', { name: '+ 记账', exact: true }).click();
+  }
   const entry = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
   if (width === 390) {
     await entry.getByRole('button', { name: '字段模式：完整', exact: true }).click();
   }
   await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).fill('我的图标商店');
   await expect(entry.getByRole('button', { name: '我的图标商店', exact: true }).locator('img')).toHaveAttribute('src', source);
-  await entry.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await entry.getByRole('button', { name: /^(取消|关闭)$/ }).first().click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
   await openLedgerSection(page, 'manage', 'labels');
   const row = width === 390
     ? page.getByRole('button', { name: '编辑交易对象 我的图标商店', exact: true })
@@ -63,7 +67,7 @@ for (const width of [390, 1280]) test(`payee uploads survive reload and reset at
   const edit = page.getByRole('dialog', { name: '编辑 · 交易对象', exact: true });
   await upload(page, edit, '#c2410c');
   await edit.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
   await expect(row.locator('img')).toHaveAttribute('src', source);
   await row.click();
   const discard = edit.getByRole('button', { name: '重新开始', exact: true });

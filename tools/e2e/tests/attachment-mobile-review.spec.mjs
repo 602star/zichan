@@ -11,8 +11,8 @@ test('fresh entry leaves old attachments available and setting opts into automat
   await form.getByLabel(/^金额/).fill('18.80');
   await form.getByLabel('附件 / 图片', { exact: true }).setInputFiles(image);
   await form.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
-  const newEntry = page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ });
+  await page.getByRole('button', { name: /保留草稿/ }).click();
+  const newEntry = page.getByRole('button', { name: '快速记账' });
   await newEntry.click();
   await expect(form.getByLabel(/^金额/)).toHaveValue('');
   await expect(form.locator('.zc-attachment-item')).toHaveCount(0);
@@ -24,7 +24,7 @@ test('fresh entry leaves old attachments available and setting opts into automat
   await expect(form.getByLabel(/^金额/)).toHaveValue('18.80');
   await expect(form.getByText(image.name, { exact: true })).toBeVisible();
   await form.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('button', { name: /保留草稿/ }).click();
   await openLedgerSection(page, 'settings', 'ledger');
   const preference = page.getByRole('checkbox', { name: '新建记账时自动恢复最近草稿', exact: true });
   await expect(preference).not.toBeChecked(); await preference.check();
@@ -34,7 +34,7 @@ test('fresh entry leaves old attachments available and setting opts into automat
   await expect(form.getByLabel(/^金额/)).toHaveValue('18.80');
   await expect(form.getByText(image.name, { exact: true })).toBeVisible();
   await form.locator('.zc-entry-draft-list > summary').click();
-  await expect(form.locator('.zc-entry-draft-list')).toContainText('附件 1 个');
+  await expect(form.locator('.zc-entry-draft-list')).toContainText(/1\s*附件/);
   await form.getByRole('button', { name: '恢复', exact: true }).click();
   await expect(form.getByText('new-receipt.png', { exact: true })).toBeVisible();
   await expect(form.getByLabel(/^金额/)).toHaveValue('');

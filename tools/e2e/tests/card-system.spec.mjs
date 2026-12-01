@@ -76,6 +76,10 @@ for (const width of [1280, 390]) {
           if (screen === 'dashboard') {
             await expect(page.getByRole('region', { name: '账本概况', exact: true })).toBeVisible();
             if (width === 390) await page.getByRole('button', { name: '查看完整指标', exact: true }).click();
+            const investmentDetails = page.locator('details.zc-dashboard-investment');
+            if (await investmentDetails.count() && !(await investmentDetails.getAttribute('open'))) {
+              await investmentDetails.locator('summary').click();
+            }
             await expect(page.locator('.zc-dashboard-kpi-grid')).toBeVisible();
             expect(await page.locator('.zc-dashboard-kpi-grid').evaluate((node) => getComputedStyle(node).gap)).toMatch(/^(normal|0px)$/);
             await expect(page.locator('.zc-dashboard-kpi-grid > .zc-card-metric')).toHaveCount(5);
@@ -108,10 +112,10 @@ for (const width of [1280, 390]) {
     await navigate(page, 'transactions');
     if (width === 1280) await page.locator('.zc-sidebar [data-destination="plans"] .zc-sidebar-nav-item').click();
     else await page.getByRole('button', { name: '预算', exact: true }).click();
-    await page.getByRole('button', { name: '年度', exact: true }).click();
+    await page.getByRole('tab', { name: '年度', exact: true }).click();
     await expect(page.locator('.zc-budget-row').first()).toBeVisible();
     await page.locator('.zc-budget-row').first().click();
-    await expect(page.getByRole('button', { name: '月份', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '月份', exact: true })).toBeVisible();
     await assertStructure(page);
     expect(errors).toEqual([]);
   });

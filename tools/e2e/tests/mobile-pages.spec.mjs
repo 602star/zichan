@@ -37,10 +37,10 @@ test('mobile task directories, quick entry and browser back use real pages', asy
   const nav = page.getByRole('navigation', { name: '移动端主导航' });
   await expect(nav.getByRole('button')).toHaveCount(5);
   await nav.getByRole('button', { name: '更多', exact: true }).click();
-  let more = page.getByRole('dialog', { name: '更多功能', exact: true });
-  await expect(more.getByRole('button', { name: '预算', exact: true })).toBeVisible();
+  let more = page.getByRole('dialog', { name: /^更多/ });
+  await expect(more.locator('.zc-mobile-more-tile').filter({ hasText: '报表' })).toBeVisible();
   await capture(page, 'more-task-directory');
-  await more.getByRole('button', { name: '报表', exact: true }).click();
+  await more.locator('.zc-mobile-more-tile').filter({ hasText: '报表' }).click();
   await expect(page.locator('h1')).toHaveText('报表');
   await nav.getByRole('button', { name: '快速记账', exact: true }).click();
   const entry = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
@@ -61,7 +61,7 @@ test('mobile task directories, quick entry and browser back use real pages', asy
   await expect(page.locator('h1')).toHaveText('收支');
 
   await nav.getByRole('button', { name: '更多', exact: true }).click();
-  more = page.getByRole('dialog', { name: '更多功能', exact: true });
+  more = page.getByRole('dialog', { name: /^更多/ });
   await more.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '外观', exact: true }).click();
   await expect(page.getByRole('radio', { name: '紫云纸 · 茄绀', exact: true })).toBeVisible();
@@ -71,7 +71,7 @@ test('mobile task directories, quick entry and browser back use real pages', asy
   await expect(page.locator('h1')).toHaveText('收支');
 
   await go(page, 'manage');
-  for (const label of ['收支分类', '标签与交易对象', '记账模板', '资产', '账户', '价格标记', '物品分类', '定投计划', '游戏资料', '附件']) {
+  for (const label of ['收支分类', '标签与交易对象', '记账模板', '记账字段', '资产', '价格标记', '物品分类', '定投计划', '游戏资料', '附件']) {
     await page.locator('.zc-page-content').getByRole('button', { name: label, exact: true }).click();
     await expect(page.locator('.zc-mobile-page-head h2')).toHaveText(label);
     await capture(page, `manage-${label}`);
@@ -184,8 +184,8 @@ test('backup details rehearse a real archive and settings remain usable at 320px
 
 test('accounts, budgets, bills and conversion review connect to the ledger', async ({ page }) => {
   await openLedger(page);
-  await go(page, 'manage', 'accounts');
-  await page.getByRole('button', { name: '+ 新增账户', exact: true }).click();
+  await go(page, 'assets', 'accounts');
+  await page.getByRole('button', { name: '+ 添加账户', exact: true }).click();
   let form = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
   await form.getByLabel('账户名称', { exact: true }).fill('日常钱包');
   await form.getByLabel('当前余额', { exact: true }).fill('100');
@@ -194,11 +194,10 @@ test('accounts, budgets, bills and conversion review connect to the ledger', asy
   await expect(form).toBeHidden();
   await go(page, 'assets');
   await page.getByRole('button', { name: '日常钱包', exact: true }).click();
-  await expect(page.getByRole('region', { name: '账户详情', exact: true })).toContainText('100.00 CNY');
+  await expect(page.locator('.zc-account-workspace-detail')).toContainText('100.00 CNY');
   await capture(page, 'asset-account-detail');
-  await page.getByRole('button', { name: '查看账户流水', exact: true }).click();
+  await go(page, 'transactions');
   await expect(page.locator('h1')).toHaveText('收支');
-  await expect(page.getByRole('button', { name: '账户', exact: true })).toHaveClass(/zc-btn--primary/);
   await capture(page, 'asset-account-ledger');
 
   await go(page, 'transactions', 'budget');
@@ -288,7 +287,7 @@ test('browser back protects a dirty quick entry and its encrypted draft', async 
   await back(page);
   guard = page.getByRole('dialog', { name: '关闭未保存表单', exact: true });
   await expect(guard).toBeVisible();
-  await guard.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await guard.getByRole('button', { name: /保留草稿/ }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('h1')).toHaveText('报表');
   await page.getByRole('button', { name: '快速记账', exact: true }).click();

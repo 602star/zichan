@@ -81,6 +81,6 @@ test('reports an IndexedDB draft failure and clears the warning after a successf
   await form.getByLabel('描述').fill('恢复草稿保存');
   await expect(form.getByRole('status').filter({ hasText: '草稿已自动保存' })).toBeVisible();
   await form.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('dialog', { name: '关闭未保存表单' }).getByRole('button', { name: '保留草稿并关闭' }).click();
+  await page.getByRole('dialog', { name: '关闭未保存表单' }).getByRole('button', { name: /保留草稿/ }).click();
   await expect(form).toBeHidden();
 });

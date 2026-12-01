@@ -58,7 +58,7 @@ for (const width of [320, 360, 390]) test(`mobile ${width}px supports login, ini
     await guide.getByRole('button', { name: '下一步' }).click();
     await guide.getByRole('button', { name: /试用.*模板/ }).click();
     await expect(page.getByRole('dialog', { name: '新增 · 日常收支' })).toBeVisible();
-    await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: '取消', exact: true }).click();
+    await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: '关闭', exact: true }).click();
     await reloadAfterDialogs(page);
     await expect(guide).toBeVisible({ timeout: 30_000 });
     await expect(guide).toContainText('新手指南 · 3/4');
@@ -91,7 +91,7 @@ for (const width of [320, 360, 390]) test(`mobile ${width}px supports login, ini
     const nav = page.getByRole('navigation', { name: '移动端主导航' });
     // Data protection remains reachable from the account page on small screens.
     await nav.getByRole('button', { name: /更多$/ }).click();
-    await page.getByRole('dialog', { name: '更多功能' }).getByRole('button', { name: /我的账号$/ }).click();
+    await page.getByRole('dialog', { name: /^更多/ }).getByRole('button', { name: /我的账号$/ }).click();
     await page.getByRole('button', { name: /^数据保护/ }).click();
     await expect(page.getByRole('region', { name: '服务器', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '返回设置', exact: true }).click();

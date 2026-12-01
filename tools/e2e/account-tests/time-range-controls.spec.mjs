@@ -30,7 +30,8 @@ test('touch range selection uses the same calendar without opening text input an
     const page = await context.newPage();
     await openLedger(page);
     await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: '收支', exact: true }).tap();
-    await page.getByRole('combobox', { name: '快捷时间范围', exact: true }).selectOption('custom');
+    await page.getByRole('button', { name: '快捷时间范围', exact: true }).tap();
+    await page.getByRole('dialog', { name: '快捷时间范围' }).getByRole('option', { name: '自定义' }).tap();
     const start = page.getByRole('button', { name: '开始日期', exact: true });
     const before = await start.innerText();
     await start.tap();
@@ -121,6 +122,7 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
     await page.screenshot({ path: test.info().outputPath(`admin-calendar-${width}.png`) });
     await page.keyboard.press('Escape');
   }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await preset.selectOption('all');
   await expect(range.getByLabel('起始时分')).toBeDisabled();
   await expect(range.getByLabel('结束时分')).toBeDisabled();
@@ -149,6 +151,7 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ animations: 'disabled', path: test.info().outputPath(`admin-inline-logs-${width}.png`) });
   }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('combobox', { name: '日志时间范围' }).selectOption('custom');
   await expect(page.getByRole('button', { name: '起始日期', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '快捷时间范围', exact: true })).toHaveCount(0);

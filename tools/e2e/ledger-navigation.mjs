@@ -7,6 +7,11 @@ export async function openLedgerSection(page, screen, tab) {
 }
 
 export async function selectValue(page, control, value, label) {
+  const role = await control.getAttribute('role');
+  if (role === 'radiogroup') {
+    await control.getByRole('radio', { name: label, exact: true }).click();
+    return;
+  }
   if (await control.evaluate((node) => node.tagName === 'SELECT')) await control.selectOption(value);
   else {
     await control.click();
@@ -19,13 +24,18 @@ export async function clickLedgerNavigation(page, label) {
   const sidebar = page.locator('.zc-sidebar');
   if (await sidebar.isVisible()) await sidebar.getByRole('button', { name: desktop, exact: true }).click();
   else {
+    if (desktop === '物品资产') {
+      await openLedgerSection(page, 'fixed');
+      await expect(page.getByRole('heading', { name: '物品资产', exact: true })).toBeVisible();
+      return;
+    }
     const bottom = page.getByRole('navigation', { name: '移动端主导航' });
     const mobile = ({ 工作台: '总览', 流水: '收支' })[desktop] ?? desktop;
     const direct = bottom.getByRole('button', { name: mobile, exact: true });
     if (await direct.count()) await direct.click();
     else {
       await bottom.getByRole('button', { name: /更多$/ }).click();
-      await page.getByRole('dialog', { name: '更多功能' }).getByRole('button', { name: desktop, exact: true }).click();
+      await page.getByRole('dialog', { name: /^更多/ }).getByRole('button', { name: new RegExp(desktop) }).click();
     }
   }
   await page.waitForTimeout(200);

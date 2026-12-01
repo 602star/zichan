@@ -88,13 +88,14 @@ test('fund onboarding can be deferred on a phone without losing the initialized 
   await register(page);
   await page.screenshot({ path: 'test-results/account-onboarding-mobile-choice.png', fullPage: true });
   await page.getByRole('button', { name: '添加常用账户', exact: true }).click();
-  await page.getByRole('button', { name: '添加银行卡 / 钱包', exact: true }).click();
+  await page.getByRole('button', { name: '添加账户', exact: true }).click();
   const setup = page.getByRole('dialog', { name: '添加银行卡或钱包' });
   await expect(setup).toBeVisible();
   await setup.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('button', { name: '预算', exact: true })).toBeVisible();
+  await openLedgerSection(page, 'assets', 'accounts');
   await expect(page.getByRole('region', { name: '资金账户', exact: true }).getByRole('button', { name: '默认支出账户', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: '资金账户', exact: true }).getByRole('button', { name: '默认收入账户', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '预算', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/account-onboarding-mobile-accounts.png', fullPage: true });
 });
 
@@ -213,10 +214,20 @@ test('clear other filters preserves dates while resetting drill and advanced con
   await expect(page.getByLabel('流水搜索', { exact: true })).toHaveValue('');
   await expect(page.getByLabel('开始日期', { exact: true })).toHaveText(dateBeforeClear[0]);
   await expect(page.getByLabel('结束日期', { exact: true })).toHaveText(dateBeforeClear[1]);
-  await page.getByLabel('快捷时间范围', { exact: true }).selectOption('all');
+  const timeRangeBtn = page.getByLabel('快捷时间范围', { exact: true });
+  if (await timeRangeBtn.evaluate((node) => node.tagName) === 'SELECT') {
+    await timeRangeBtn.selectOption('all');
+  } else {
+    await timeRangeBtn.click();
+    await page.getByRole('option', { name: '全部时间', exact: true }).click();
+  }
   await expect(page.getByLabel('开始日期', { exact: true })).toHaveText('选择日期');
   await expect(page.getByLabel('结束日期', { exact: true })).toHaveText('选择日期');
-  await expect(page.getByLabel('快捷时间范围')).toHaveValue('all');
+  if (await timeRangeBtn.evaluate((node) => node.tagName) === 'SELECT') {
+    await expect(timeRangeBtn).toHaveValue('all');
+  } else {
+    await expect(timeRangeBtn).toContainText('全部时间');
+  }
 });
 
 test('a newly defaulted account is used after a draft and its spending reaches balances and reconciliation', async ({ page }) => {
@@ -230,7 +241,7 @@ test('a newly defaulted account is used after a draft and its spending reaches b
   await entry.getByLabel(/^日期/).fill(yesterday);
   await entry.getByLabel('描述', { exact: true }).fill('起点前补记');
   await entry.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('button', { name: '保留草稿', exact: true }).click();
   await page.getByRole('button', { name: '账户', exact: true }).click();
   await page.getByRole('button', { name: '添加银行卡 / 钱包', exact: true }).click();
   const setup = page.getByRole('dialog', { name: '添加银行卡或钱包' });
@@ -285,12 +296,12 @@ test('a newly defaulted account is used after a draft and its spending reaches b
   await entry.getByLabel('收付款账户').selectOption({ label: '默认支出账户' });
   await entry.getByLabel(/^金额/).fill('2');
   await entry.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('button', { name: '保留草稿', exact: true }).click();
   await page.getByRole('button', { name: '+ 记账', exact: true }).click();
   await restoreEntryDraft(page, entry);
   await expect(entry.getByLabel('收付款账户').locator('option:checked')).toHaveText('默认支出账户');
   await entry.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('button', { name: '保留草稿并关闭', exact: true }).click();
+  await page.getByRole('button', { name: '保留草稿', exact: true }).click();
   await page.getByRole('button', { name: '+ 记账', exact: true }).click();
   await expect(entry.locator('.zc-entry-draft-list')).toBeVisible();
   await expect(entry.getByLabel('收付款账户').locator('option:checked')).toHaveText('默认测试银行卡');

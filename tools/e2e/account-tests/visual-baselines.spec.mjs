@@ -54,9 +54,9 @@ async function clickNav(page, label) {
     return 'sidebar';
   }, label);
   if (where === 'drawer') {
-    const drawer = page.getByRole('dialog', { name: '更多功能' });
+    const drawer = page.getByRole('dialog', { name: /^更多/ });
     await expect(drawer).toBeVisible();
-    await drawer.locator('.zc-mobile-drawer-grid button', { hasText: label }).first().click({ timeout: 15_000 });
+    await drawer.locator('.zc-mobile-more-tile, .zc-task-list button, button', { hasText: label }).first().click({ timeout: 15_000 });
   } else if (where !== 'bar' && where !== 'sidebar') {
     throw new Error(`navigation failed for ${label}: ${where}`);
   }
@@ -122,7 +122,7 @@ test('phone visual baselines', async ({ page, baseURL }) => {
   await page.waitForTimeout(200);
   await shot('dialog-entity-form-refusal.png');
   await entityForm.getByRole('button', { name: '取消', exact: true }).click();
-  const guard = page.getByRole('button', { name: '保留草稿并关闭' });
+  const guard = page.getByRole('button', { name: /保留草稿/ });
   if (await guard.isVisible().catch(() => false)) await guard.click();
   await expect(entityForm).toBeHidden();
 

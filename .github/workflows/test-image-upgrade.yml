@@ -1,6 +1,12 @@
 name: Test one-time image upgrade
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/test-image-upgrade.yml
+      - compose.upgrade-0.6.0-to-0.7.0.yml
+      - scripts/production/prepare-image-upgrade.mjs
+      - tools/release/tests/image-upgrade.test.mjs
   push:
     branches: [main]
     paths:

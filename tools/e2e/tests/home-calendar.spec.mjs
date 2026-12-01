@@ -41,13 +41,13 @@ test('home calendar persists lunar birthdays, recurrence exceptions, completion 
   await calendar.getByRole('button', { name: /^2027-02-06，/ }).click();
   await expect(calendar.locator('.zc-home-calendar-selected')).toContainText('家人的农历生日');
   await calendar.locator('.zc-home-calendar-selected .zc-home-calendar-item').filter({ hasText: '家人的农历生日' }).click();
-  let detail = page.getByRole('dialog', { name: '家人的农历生日', exact: true });
+  let detail = page.locator('.zc-calendar-detail');
   await expect(detail).toContainText('37 岁');
   await detail.getByRole('button', { name: '完成本次', exact: true }).click();
   await expect(detail).toBeHidden();
   await expect(calendar.locator('.zc-home-calendar-selected .zc-home-calendar-item.is-completed')).toContainText('家人的农历生日');
   await calendar.locator('.zc-home-calendar-selected .zc-home-calendar-item').filter({ hasText: '家人的农历生日' }).click();
-  detail = page.getByRole('dialog', { name: '家人的农历生日', exact: true });
+  detail = page.locator('.zc-calendar-detail');
   await detail.getByRole('button', { name: '仅编辑本次', exact: true }).click();
   form = await editor(page);
   await form.getByLabel('标题', { exact: true }).fill('这次生日改为家人聚餐');
@@ -105,7 +105,7 @@ test('home calendar works offline, renders all views and imports daily events wi
   }
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: test.info().outputPath('home-calendar-320-dark.png') });
-  await calendar.getByRole('button', { name: '新增事项', exact: true }).click();
+  await calendar.getByRole('button', { name: /^(新增事项|事项)$/ }).click();
   form = await editor(page);
   await expect(form).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('calendar-editor-320.png') });
@@ -151,7 +151,7 @@ test('home starts compact, expands in place and preserves the selected date and 
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await openLedger(page);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('zichan:navigate', { detail: { screen: 'dashboard' } })));
-  const calendar = page.getByRole('region', { name: '日历', exact: true });
+  const calendar = page.locator('.zc-home-calendar');
   await expect(calendar).toHaveClass(/is-condensed/);
   await expect(calendar.getByRole('textbox', { name: '搜索日历事项' })).toBeHidden();
   const compact = await calendar.boundingBox();
@@ -192,6 +192,7 @@ test('home starts compact, expands in place and preserves the selected date and 
   await page.screenshot({ path: test.info().outputPath('home-compact-year-1280.png') });
   await calendar.getByRole('button', { name: '月', exact: true }).click();
   await page.reload();
+  await page.clock.setFixedTime(new Date('2026-11-16T12:00:00+08:00'));
   await expect(page.locator('.zc-app-shell')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('zichan:navigate', { detail: { screen: 'dashboard' } })));
   await expect(calendar).toHaveClass(/is-condensed/);
@@ -199,22 +200,38 @@ test('home starts compact, expands in place and preserves the selected date and 
     await page.setViewportSize({ width, height: 1000 });
     await page.evaluate(() => window.scrollTo(0, 0));
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    const day = calendar.getByRole('button', { name: '2026-11-16', exact: true });
+    if (width < 768) {
+      const expandBtn = calendar.getByRole('button', { name: '月历', exact: true });
+      if (await expandBtn.isVisible()) await expandBtn.click();
+    }
+    const day = calendar.getByRole('button', { name: /^2026-11-16/ });
     const bounds = await day.boundingBox(); expect(bounds.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: test.info().outputPath(`home-compact-${width}.png`) });
   }
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.getByRole('button', { name: '开始日期', exact: true })).toBeHidden();
-  await page.getByRole('combobox', { name: '快捷时间范围', exact: true }).selectOption('custom');
+  const rangeSelect = page.getByRole('combobox', { name: '快捷时间范围', exact: true });
+  if (await rangeSelect.isVisible()) {
+    await rangeSelect.selectOption('custom');
+  } else {
+    await page.getByRole('button', { name: '快捷时间范围', exact: true }).click();
+    await page.getByRole('option', { name: '自定义', exact: true }).click();
+  }
   await expect(page.getByRole('button', { name: '开始日期', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '结束日期', exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: '快捷时间范围', exact: true }).selectOption('this_month');
+  if (await rangeSelect.isVisible()) {
+    await rangeSelect.selectOption('this_month');
+  } else {
+    await page.getByRole('button', { name: '快捷时间范围', exact: true }).first().click();
+    await page.getByRole('option', { name: '本月', exact: true }).click();
+  }
   await calendar.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('home-compact-320-dark.png') });
   await calendar.getByRole('button', { name: /^2026-11-17，/ }).click();
   await calendar.locator('.zc-home-calendar-selected').scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('home-compact-selected-320-dark.png') });
-  await calendar.getByRole('button', { name: '放大日历', exact: true }).click();
+  const expand = calendar.getByRole('button', { name: /^(放大日历|展开|月历)$/ });
+  if (await expand.isVisible()) await expand.click();
   await expect(calendar).toHaveClass(/is-expanded/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('home-expanded-320-dark.png') });

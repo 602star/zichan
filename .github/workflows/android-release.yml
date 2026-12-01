@@ -23,6 +23,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # The Gradle project is generated later, so key the cache on tracked Tauri inputs.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock', 'apps/desktop/src-tauri/tauri.conf.json') }}
+          restore-keys: gradle-${{ runner.os }}-
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
           targets: aarch64-linux-android

@@ -69,7 +69,8 @@ test('keeps application and system monitoring distinct from database maintenance
     await expect(page.getByRole('button', { name: '扫描表占用' })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole('combobox', { name: '历史趋势时间范围' }).selectOption('1h');
+    await page.getByRole('button', { name: '历史趋势时间范围' }).click();
+    await page.getByRole('dialog', { name: '历史趋势时间范围' }).getByRole('option', { name: '近 1 小时' }).click();
     await expect(page).toHaveURL(/range=1h/);
   } finally { await f.close(); }
 });

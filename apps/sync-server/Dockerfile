@@ -2,8 +2,16 @@
 # Build from the REPO ROOT:  docker build -f apps/sync-server/Dockerfile -t zichan-sync .
 FROM node:26-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS build
 WORKDIR /repo
+# Install dependencies before copying sources so source-only edits keep this layer cached.
+COPY package.json package-lock.json ./
+COPY packages/core/package.json packages/core/
+COPY packages/db/package.json packages/db/
+COPY packages/logger/package.json packages/logger/
+COPY apps/desktop/package.json apps/desktop/
+COPY apps/sync-server/package.json apps/sync-server/
+COPY apps/web/package.json apps/web/
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
-RUN npm ci
 RUN npm run build --workspace @zichan/web
 RUN npm run build --workspace @zichan/sync-server
 

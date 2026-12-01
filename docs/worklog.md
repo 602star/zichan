@@ -2,6 +2,46 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-01 — 0.7.9 发布准备与界面测试修复
+
+- 统一工作区、桌面壳、安装标记及部署示例版本为 0.7.9，补充发布说明。
+- 按新版手机入口、账户工作区、日期范围弹片和表单关闭方式修复浏览器测试；等待草稿弹窗关闭后再导航，消除时序竞争。主套件与账号套件的结果目录改为同级，账号操作设置 15 秒超时以便及时发现失效定位器。
+- 验证：`npm test` 全工作区通过（同步服务 1 项跳过），`npm run typecheck`、`npm run lint`、`npm run release:check`、`npm run build:server` 通过。发布测试 Windows 下 37 通过、8 跳过；Linux 专项验证见下方记录。
+- 浏览器测试修复后完整复跑：主套件 `npm run test --prefix tools/e2e` **145/145 通过**（11.0 分钟）；账号套件 `npm run test --prefix tools/e2e -- --config account.config.mjs` **108/108 通过**（8.7 分钟）。两组并行运行，结果分别保存在同级目录。
+
+## 2026-12-01 — CI 提速优化
+
+- **原因**：PR 连续推送时旧运行不会取消；Playwright 浏览器与 `tools/*` 依赖未缓存；Dockerfile 先复制全部文件导致 `npm ci` 层频繁失效；部分步骤重复运行。
+- **改动**：CI 增加仅取消 PR 旧运行的 concurrency、依赖及 Playwright Chromium 缓存，移除重复测试与冗余 cargo 检查；容器作业使用 Buildx GHA 缓存，Dockerfile 先复制各 package.json 再安装依赖。Android 发布缓存 Gradle，镜像升级测试增加 PR 触发。
+- **验证**：workflow YAML 解析通过；实际提速需在 GitHub 上观察。静态检查在 Linux 测试机通过。
+- **Linux E2E 局限**：主套件 145 例中 141 通过、3 个偶发、1 个请求超时；账号套件在高负载机器上多例超时且未跑完。因此暂时保留 Windows CI，待干净 runner 复测。
+
+## 2026-12-01 — 全量 CI 跑通、E2E 测试契约对齐与文档/配置校准
+
+- **保持 `db907e2` 与 `cc4ff8f` 完整设计，对齐 E2E 测试用例**：
+  - 保持 `apps/web` 中移动端与桌面端设计优化 100% 完整，绝不劣化或回滚任何产品端设计。
+  - **记账触发与导航适配**：移动端采用底栏高亮操作「快速记账」（记一笔），桌面端使用标题栏「+ 记账」；测试助手 `openNewTx` 及相关用例根据视口自适应调用，避免在视口切换与元素重绘时尝试点击已卸载的桌面按钮。
+  - **模态表单关闭与草稿生命周期**：移动端紧凑表单精简底部冗余「取消」按钮，统一使用头部无障碍关闭按钮（`aria-label="关闭"`）；未保存草稿确认弹窗对齐「保留草稿」与「放弃修改」操作契约；草稿列表附件计数统一对齐 `${count} 附件` 格式。
+  - **「更多」导航中心布局**：移动端「更多」页面（关闭按钮 `关闭更多页面`）采用 2×2 磁贴（报表、资产转换、资料管理、同步与备份）与下属任务列表布局；预算与账单计划直达流水二级页签，测试用例相应对齐进入路径与文案正则。
+  - **账户工作区归拢至资产**：移动端账户体系与核对工作区归入「资产」（`assets/accounts`），对账与编辑在 `.zc-account-workspace-detail` 详情容器下开展，测试自适应桌面（`transactions/accounts`）与移动端（`assets/accounts`）路径。
+  - **移动端总览与日历精简**：移动端总览展示概况、日程条（带「月历」展开按钮）与最近流水，账单提醒收归日历与收支账单页；时间范围选择在移动端采用底部弹片；修复 `page.reload()` 导致测试固定时钟丢失跨月的问题；事件详情通过 `.zc-calendar-detail` 定位断言农历周岁。
+  - **分类与类型分段条单选适配**：移动端交易类型采用顶部单选分段条（`role="radiogroup"`），测试 `selectValue` 增强对单选按钮组的自适应支持。
+  - **批量选择模式与手势**：移动端流水默认隐藏行复选框，必须先在「更多操作」进入「批量选择」模式再执行多选与批量修改。
+  - **视口滚动锁定断言**：将断言目标由 `body` 改为 `html`，匹配 `useBodyScrollLock` 锁定 `scrollingElement` 的新契约。
+  - **月初跨月时序注入**：在测试用例中注入固定测试时钟（`page.clock.setFixedTime`），防止月初跨月默认筛选导致测试失败。
+- **文档与部署编排校准**：
+  - [`README.md`](README.md)、[`compose.yml`](compose.yml) 与 [`docs/deployment/production-deployment.md`](docs/deployment/production-deployment.md)：修正长期残留的 `v0.6.0` 历史默认镜像与全新安装命令，统一校准为当前版本 `v0.7.8`。
+- **Linux 测试机（192.168.2.167）全量 CI 验收**：
+  - 更新启动器集成测试：`node tools/release/tests/update-launcher-integration.test.mjs` 通过（1/1）。
+  - 镜像跨版本平滑升级测试：`node tools/release/tests/image-upgrade.test.mjs` 通过（6 通过，1 跳过）。
+  - Cloudflare 真实 IP 恢复测试：`bash tools/deployment/test-cloudflare-realip.sh` 在隔离 OpenResty 环境下验证 IPv4/IPv6 恢复、伪造头拒绝及非法 IP 丢弃，全部通过。
+
+## 2026-11-30 — 桌面端总览、日历、报表与弹窗滚动锁定优化
+
+- **桌面端总览、日历与报表对齐打磨**：[`Reports.tsx`](apps/web/src/screens/Reports.tsx) 与 [`styles.css`](apps/web/src/styles.css) 为报表图表卡片启用等高拉伸（`stretch`），统一头部标题与图表主体基线；[`Dashboard.tsx`](apps/web/src/screens/Dashboard.tsx) 与 [`dashboard.ts`](apps/web/src/selectors/dashboard.ts) 在桌面端去重动态流水流与近期交易列表，并自动折叠未配置资产时的空投资指标；[`HomeCalendar.tsx`](apps/web/src/ui/HomeCalendar.tsx) 与 [`home-calendar.css`](apps/web/src/ui/home-calendar.css) 统一顶部栏控件尺寸、按钮高度及左右分栏对齐；[`Transactions.tsx`](apps/web/src/screens/Transactions.tsx) 在桌面视图下自动隐藏触控手势提示。
+- **弹窗背景视口滚动锁定重构**：[`body-scroll-lock.ts`](apps/web/src/ui/body-scroll-lock.ts) 改为仅锁定 `document.scrollingElement`（即 `<html>`），不再同时对 `<body>` 施加破坏性定位，彻底解决在长页面弹窗弹出时导致 sticky 顶栏、侧边栏吸附闪烁以及吸附元素错位的问题；同步更新 [`body-scroll-lock.test.ts`](apps/web/test/body-scroll-lock.test.ts) 与 [`responsive-contract.test.ts`](apps/web/test/responsive-contract.test.ts)。
+- **验证**：Web 工作区测试全量通过，设计契约与无障碍测试通过。
+
 ## 2026-11-30 — 手机 Web 与 Android 端 UI/UX 及壳层全面优化
 
 - **手机 Web 基建、安全区与离线流量减负**：新增 [`manifest.webmanifest`](apps/web/public/manifest.webmanifest) 与 PNG/`apple-touch-icon` 图标，将 [`appearance.ts`](apps/web/src/appearance.ts) 主题与 `theme-color` 同步前移至 [`main.tsx`](apps/web/src/main.tsx) 入口覆盖所有登录前门禁页；新增 [`mobile-viewport.ts`](apps/web/src/ui/mobile-viewport.ts) 监听 `visualViewport`，软键盘弹起时自动隐藏普通页底栏并同步 `--zc-vvh` 与 `--zc-vv-top`，搭配全屏弹窗顶对齐与不透明纸面底色解决 iOS Safari 键盘弹起时暴露底层页面及遮挡底栏的问题；修正 [`styles.css`](apps/web/src/styles.css) 安全区作用域（去掉底部 `ActionSheet` 顶部刘海留白并补齐底部安全区）及 [`WebAccountApp.tsx`](apps/web/src/WebAccountApp.tsx)、[`FirstServerConnectionGate.tsx`](apps/web/src/ui/FirstServerConnectionGate.tsx) 顶部安全区；修复 [`Reports.tsx`](apps/web/src/screens/Reports.tsx) 390px 顶栏「更多报表」与「导出」重叠及空明细提示；[`offline-build.ts`](apps/web/offline-build.ts) 移除未使用的 `11.34 MB` 重复 OpenCV `worker-entry-*.js` 并将 PDF `.bcmap`/`.pfb`/`.ttf` 移出首屏原子预缓存，[`offline-worker.js`](apps/web/offline-worker.js) 复用已缓存内容哈希资源，消除首开及升级时 10.3 MB 字体双倍下载。

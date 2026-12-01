@@ -5,6 +5,18 @@ import { enableEveryNavigationModule } from '../account-tests/mobile-onboarding.
 const go = (page, screen) => page.evaluate((screen) => window.dispatchEvent(new CustomEvent('zichan:navigate', { detail: { screen } })), screen);
 test.beforeEach(async ({ page }) => page.setDefaultTimeout(15_000));
 
+async function openNewTx(page) {
+  if (page.viewportSize() && page.viewportSize().width < 768) {
+    await page.getByRole('button', { name: '快速记账' }).click();
+  } else {
+    await page.getByRole('button', { name: '+ 记账', exact: true }).click();
+  }
+}
+
+async function closeTx(dialog) {
+  await dialog.getByRole('button', { name: /^(取消|关闭)$/ }).first().click();
+}
+
 async function bounds(dialog) {
   return dialog.evaluate((panel) => {
     const box = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
@@ -60,13 +72,13 @@ test('long workspace forms retain rounded bounds, fixed actions and full titles 
 test('modal forms and nested confirmation keep their header and footer inside the surface while the body scrolls', async ({ page }) => {
   await openTransactions(page);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 390, height: 320 }]) {
-    await page.setViewportSize(viewport); await page.getByRole('button', { name: '+ 记账', exact: true }).click();
+    await page.setViewportSize(viewport); await openNewTx(page);
     const dialog = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
     const reset = dialog.getByRole('button', { name: '重新开始', exact: true });
     if (await reset.isVisible()) await reset.click();
     const more = dialog.locator('summary').filter({ hasText: '更多信息' }); if (await more.count()) await more.first().click();
     await contained(dialog); await scrollBody(dialog);
-    await dialog.getByLabel(/^金额/).fill('12.34'); await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await dialog.getByLabel(/^金额/).fill('12.34'); await closeTx(dialog);
     const confirm = page.locator('.zc-confirm-panel'); await expect(confirm).toHaveAccessibleName('关闭未保存表单');
     await contained(confirm);
     // Stress the same mounted surface with server-sized error copy and an unbroken title.
@@ -75,19 +87,19 @@ test('modal forms and nested confirmation keep their header and footer inside th
     await contained(confirm); await scrollBody(confirm);
     await page.screenshot({ path: test.info().outputPath(`confirmation-${viewport.width}-${viewport.height}.png`) });
     await confirm.getByRole('button', { name: '继续编辑', exact: true }).click();
-    await dialog.getByLabel(/^金额/).fill(''); await dialog.getByRole('button', { name: '取消', exact: true }).click(); await expect(dialog).toBeHidden();
+    await dialog.getByLabel(/^金额/).fill(''); await closeTx(dialog); await expect(dialog).toBeHidden();
   }
 });
 
 test('nested category pickers preserve focus and stay within portrait and landscape viewports', async ({ page }) => {
   await openTransactions(page);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
-    await page.setViewportSize(viewport); await page.getByRole('button', { name: '+ 记账', exact: true }).click();
+    await page.setViewportSize(viewport); await openNewTx(page);
     const form = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
     await form.getByLabel(/^分类/).click(); const picker = page.getByRole('dialog', { name: '选择分类', exact: true });
     await contained(picker); await picker.getByLabel('搜索分类', { exact: true }).fill('交通'); await contained(picker);
     await picker.getByRole('button', { name: '关闭分类选择', exact: true }).click(); await expect(picker).toBeHidden(); await expect(form).toBeVisible();
-    await form.getByRole('button', { name: '取消', exact: true }).click();
+    await closeTx(form);
   }
 });
 
@@ -95,7 +107,7 @@ test.describe('touch date and time sheets', () => {
   test.use({ hasTouch: true, isMobile: true });
   test('keyboard-sized viewports retain the title and cancel action above a scrolling calendar', async ({ page }) => {
     await openTransactions(page); await page.setViewportSize({ width: 320, height: 568 });
-    await page.getByRole('button', { name: '+ 记账', exact: true }).click();
+    await openNewTx(page);
     const form = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
     const more = form.locator('summary').filter({ hasText: '更多信息' }); if (await more.count()) await more.first().click();
     for (const height of [568, 320]) {
