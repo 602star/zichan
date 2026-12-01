@@ -832,6 +832,12 @@ export interface Transaction extends BaseEntity {
   type: TransactionType;
   category: TransactionCategory;
   amount: string; // 正数存储,方向由type确定 (§0.2)
+  /** Normalized +/- expression entered by the user, e.g. "20-1.37". */
+  amountExpression?: string;
+  /** Payable/order amount before payment-channel subsidy, e.g. "20". */
+  grossAmount?: string;
+  /** Payment-channel subsidy/discount covered outside out-of-pocket amount, e.g. "1.37". */
+  subsidyAmount?: string;
   assetId: string; // 支持所有资产(多币种)
   accountId?: string;
   transferAssetId?: string;

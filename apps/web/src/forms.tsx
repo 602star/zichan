@@ -7,7 +7,7 @@ import { readCategoryDefaultPreferences } from './category-default-preferences.j
  * EntityFormModal. Select options that depend on existing data take the snapshot.
  */
 import {
-  D, normalizeOccurrence, transactionCostFingerprint, isValidDay, localToday, newId, isLegacyExternalAccount, defaultTransactionAccount, accountBalanceTiming, scheduleOccurrenceDate, listScheduleOccurrences,
+  D, normalizeOccurrence, parseAmountExpression, transactionCostFingerprint, isValidDay, localToday, newId, isLegacyExternalAccount, defaultTransactionAccount, accountBalanceTiming, scheduleOccurrenceDate, listScheduleOccurrences,
   parseFixedWorkspace, fixedLocationPath, FIXED_STATUS_LABELS, FIXED_EVENT_LABELS, fixedEventLabel,
   type Asset, type Account, type Attachment, type BudgetCategory, type Category, type DcaPlan,
   type PriceMark, type Game, type GameAccount, type GameSeason, type GameRecord, type GameCashflowMode, type GameCashflowRole, type FixedAsset,
@@ -617,8 +617,19 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
     }),
     fields: [
       { key: 'amount', label: '金额', type: 'number', half: true, lockedVisible: true, required: true,
+        placeholder: refundMode ? undefined : '0.00，支持如 20-1.37',
         suffix: (v) => { const asset = snap.assets.find((row) => row.id === (v.assetId || defaultAssetId)); return asset?.name ?? asset?.code ?? ''; },
-        hint: refundMode && options.refundRemaining ? `本次到账金额；剩余可退 ${options.refundRemaining}。改小即为部分退款。` : undefined },
+        hint: (v) => {
+          const raw = v.amount ?? '';
+          if (/[+-＋－−—]/.test(raw)) {
+            const txType = expenseOnly ? 'expense' : (v.type || 'expense');
+            const parsed = parseAmountExpression(raw, { trackSubsidy: txType === 'expense' && !refundMode });
+            if (!parsed.ok) return parsed.error;
+            if (parsed.grossAmount && parsed.subsidyAmount) return `实付 ${parsed.netAmount} · 应付 ${parsed.grossAmount} · 补贴 ${parsed.subsidyAmount}`;
+            return `实付 ${parsed.netAmount}`;
+          }
+          return refundMode && options.refundRemaining ? `本次到账金额；剩余可退 ${options.refundRemaining}。改小即为部分退款。` : undefined;
+        } },
       {
         key: 'type', label: '类型', type: 'select', half: true,
         options: refundMode ? [{ value: 'refund', label: '退款' }] : expenseOnly ? [{ value: 'expense', label: '支出' }] : usesAccounts ? TX_TYPES : TX_TYPES_BASIC,
@@ -670,7 +681,7 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
       timezone: t.timezone ?? currentTimezone(),
       type: t.type,
       category: t.category,
-      amount: t.amount,
+      amount: t.amountExpression || t.amount,
       assetId: t.assetId || defaultAssetId,
       accountId: t.accountId ?? defaultTransactionAccount(snap.accounts, snap.setting, t.type) ?? '',
       balanceTiming: t.balanceTiming ?? '',
@@ -705,14 +716,19 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
         } satisfies AttachmentDraft))),
     }),
     fromValues: (v, e, files) => {
+      const txType = (expenseOnly ? 'expense' : v.type) as Transaction['type'];
+      const parsedAmount = parseAmountExpression(v.amount || '', { trackSubsidy: txType === 'expense' });
       const transaction = {
       ...base(e),
       date: v.date,
       time: S(v.time),
       timezone: S(v.timezone),
-      type: expenseOnly ? 'expense' : v.type as Transaction['type'],
+      type: txType,
       category: v.category as Transaction['category'],
-      amount: D(v.amount || '0').abs().toString(),
+      amount: parsedAmount.ok ? parsedAmount.netAmount : D(v.amount || '0').abs().toString(),
+      amountExpression: parsedAmount.ok ? parsedAmount.expression : undefined,
+      grossAmount: parsedAmount.ok ? parsedAmount.grossAmount : undefined,
+      subsidyAmount: parsedAmount.ok ? parsedAmount.subsidyAmount : undefined,
       assetId: v.assetId || defaultAssetId,
       accountId: usesAccounts ? S(v.accountId) : e?.accountId,
       balanceTiming: v.balanceTiming ? v.balanceTiming as Transaction['balanceTiming'] : undefined,
@@ -777,13 +793,15 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
         catch { return { costValueInBase: '核算价值必须是有效数字' }; }
         if (v.costValueConfirmed !== 'true') return { costValueConfirmed: '条件已变化，请重新确认核算价值或清空为未知' };
       }
-      if (!D(v.amount || '0').gt(0)) return { amount: '金额必须大于 0' } as Record<string, string>;
+      const parsedAmount = parseAmountExpression(v.amount || '', { trackSubsidy: (expenseOnly ? 'expense' : v.type) === 'expense' });
+      if (!parsedAmount.ok) return { amount: parsedAmount.error } as Record<string, string>;
       if (v.type === 'transfer' && usesAccounts && (!v.accountId || !v.transferAccountId)) return { accountId: '转账需要转出账户', transferAccountId: '转账需要转入账户' } as Record<string, string>;
       if (v.type === 'refund' && !v.refundForId) return { refundForId: '退款必须关联原支出' } as Record<string, string>;
       if (v.type === 'refund' && refundNeedsSeparateOffset(v) && v.refundAppliedAmount && !D(v.refundAppliedAmount).gt(0)) return { refundAppliedAmount: '冲减金额必须大于 0' } as Record<string, string>;
       if (v.type === 'refund' && options.refundRemaining !== undefined) {
         const key = refundNeedsSeparateOffset(v) ? 'refundAppliedAmount' : 'amount';
-        if (v[key] && D(v[key]).gt(options.refundRemaining)) return { [key]: `退款金额不能超过剩余可退 ${options.refundRemaining}` } as Record<string, string>;
+        const refundCompare = key === 'amount' ? parsedAmount.netAmount : v[key];
+        if (refundCompare && D(refundCompare).gt(options.refundRemaining)) return { [key]: `退款金额不能超过剩余可退 ${options.refundRemaining}` } as Record<string, string>;
       }
       return undefined;
     },

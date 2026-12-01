@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { D, localToday, type Asset, type Transaction, type TransactionTemplate } from '@zichan/core';
+import { localToday, parseAmountExpression, type Asset, type Transaction, type TransactionTemplate } from '@zichan/core';
 import {
   deleteFormDraft,
   formDraftFingerprint,
@@ -24,6 +24,9 @@ export type QuickExpenseCategoryOption = FieldOption;
 
 export interface QuickExpenseDraft {
   amount: string;
+  amountExpression?: string;
+  grossAmount?: string;
+  subsidyAmount?: string;
   category: string;
   description?: string;
   date: string;
@@ -296,14 +299,9 @@ export function QuickExpenseModal({
     setError('');
     const cleanedAmount = sanitizeNumericInput(amount);
     if (cleanedAmount !== amount) setAmount(cleanedAmount);
-    try {
-      if (!D(cleanedAmount || 0).gt(0)) {
-        setError('请输入大于 0 的支出金额');
-        amountRef.current?.focus();
-        return;
-      }
-    } catch {
-      setError('请输入有效的支出金额');
+    const parsed = parseAmountExpression(cleanedAmount, { trackSubsidy: true });
+    if (!parsed.ok) {
+      setError(parsed.error);
       amountRef.current?.focus();
       return;
     }
@@ -313,7 +311,17 @@ export function QuickExpenseModal({
     }
     setBusy(true);
     try {
-      await onSave({ amount: cleanedAmount, category, description: description.trim() || undefined, date, time, assetId });
+      await onSave({
+        amount: parsed.netAmount,
+        amountExpression: parsed.expression,
+        grossAmount: parsed.grossAmount,
+        subsidyAmount: parsed.subsidyAmount,
+        category,
+        description: description.trim() || undefined,
+        date,
+        time,
+        assetId,
+      });
       saved.current = true;
       await draftAutosave.stopAndDrain();
       await deleteFormDraft(QUICK_EXPENSE_DRAFT_KEY).catch(() => undefined);
@@ -397,10 +405,26 @@ export function QuickExpenseModal({
                 if (cleaned !== event.target.value) setAmount(cleaned);
               }}
               onKeyDown={(event) => { if (event.key === 'Enter') void submit(); }}
-              placeholder="0.00"
+              placeholder="0.00，支持如 20-1.37"
             />
             {selectedAsset && <output className="zc-amount-currency" aria-label="当前币种">{selectedAsset.name || selectedAsset.code}</output>}
           </span>
+          {/[+-＋－−—]/.test(amount) && (() => {
+            const preview = parseAmountExpression(amount, { trackSubsidy: true });
+            return (
+              <span
+                role="status"
+                aria-live="polite"
+                style={{ display: 'block', marginTop: 6, fontSize: 'var(--fs-caption)', color: preview.ok ? 'var(--text-secondary)' : 'var(--negative)' }}
+              >
+                {preview.ok
+                  ? (preview.grossAmount && preview.subsidyAmount
+                    ? `实付 ${preview.netAmount} · 应付 ${preview.grossAmount} · 补贴 ${preview.subsidyAmount}`
+                    : `实付 ${preview.netAmount}`)
+                  : preview.error}
+              </span>
+            );
+          })()}
         </label>
 
         {expenseTemplates.length > 0 && (

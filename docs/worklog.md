@@ -2,6 +2,12 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-01 — 记账金额支持 +- 算式与应付/补贴明细
+
+- **核心解析与数据模型**：在 `packages/core/src/amount-expression.ts` 新增基于 `decimal.js` 的 `parseAmountExpression`，仅支持 `+` / `-`（含全角符号）精确计算；在 `Transaction` 及 SQLite `transactions` 表（schema v133，`migrations.ts` 支持从 v127–v132 无损升级）新增 `amountExpression`、`grossAmount`（应付）、`subsidyAmount`（补贴）三个可空字段，账务核心 `amount` 仍严格存最终实付，不影响账户余额、对账、报表、预算、拆分和退款上限。
+- **录入与展示**：在完整流水表单（`forms.tsx`、`EntityFormFields.tsx`、`EntityFormModal.tsx`）和快速记账弹窗（`QuickExpenseModal.tsx`）支持直接输入如 `20-1.37`、`20-1-0.37` 并实时预览 `实付 18.63 · 应付 20 · 补贴 1.37`，编辑时自动回显原算式；流水列表与详情（桌面端/移动端）保持主金额为实付，有补贴时附加显示 `应付 / 补贴`。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test -w @zichan/core`（含新增 `amount-expression.test.ts`）以及 DB 迁移与 Web 表单/快记/图标/设计契约测试全部通过。
+
 ## 2026-12-01 — 补充高频跨品类聚合支出分类
 
 - 在 `packages/core/src/category-catalog.ts` 新增 5 个默认启用二级分类：`商超采购`（`supermarket_shopping`）、`电商合单`（`online_bundle_shopping`）、`平台会员`（`platform_membership`）、`理发个护`（`personal_care`）以及 `报销垫付`（`reimbursable_expense`）；老账本启动维护时会自动补齐。

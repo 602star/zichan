@@ -4,6 +4,7 @@
  * and mobile shells all import from here. See docs/legacy-design/data-model.md.
  */
 export * from './types.js';
+export * from './amount-expression.js';
 export * from './fixed-workspace.js';
 export * from './fixed-components.js';
 export * from './asset-cost.js';

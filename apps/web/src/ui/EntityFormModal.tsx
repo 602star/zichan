@@ -881,7 +881,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
                   deviceBusy={deviceBusy === f.key}
                   runDeviceAction={runDeviceAction}
                   error={fieldErrors[f.key]}
-                  hint={f.key === 'category' && showContextReason ? contextualDefault.reason : f.hint ?? optionHint(f, options.length)}
+                  hint={f.key === 'category' && showContextReason ? contextualDefault.reason : (typeof f.hint === 'function' ? f.hint(values) : f.hint) ?? optionHint(f, options.length)}
                   onAddAssetPreset={f.assetPresetOptions && !preview ? (code) => addAssetPreset(f.key, code) : undefined}
                   onSuffixClick={f.key === 'amount' && hasAssetIdField ? () => { void revealField('assetId').then(() => queueFocus('assetId')); } : undefined}
                   fileControl={spec.privacyAttachments && f.key === 'attachmentDrafts' && !preview ? <LedgerAttachmentField id={fieldId} rows={fileRows(f.key)} disabled={busy || !!pendingDraft || !draftReady} values={values} versions={fieldVersions.current} manual={manualFields.current} assets={optionsWithCreatedAssets(spec.fields.find((field) => field.key === 'assetId')!, values)} onProcessing={setAttachmentProcessing} readFiles={(files) => readFiles(f.key, files)} load={(row) => loadAttachmentContent(store, row)} remove={(id) => { const next = fileRows(f.key).filter((row) => row.id !== id); setFileValues((files) => ({ ...files, [f.key]: next })); set(f.key, JSON.stringify(next.map(serializableFile))); }} apply={applyAttachment} download={(row) => <AttachmentSaveButton attachment={row} />} /> : undefined}
@@ -941,7 +941,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
                     deviceBusy={deviceBusy === f.key}
                     runDeviceAction={runDeviceAction}
                     error={fieldErrors[f.key]}
-                    hint={f.hint ?? optionHint(f, options.length)}
+                    hint={(typeof f.hint === 'function' ? f.hint(values) : f.hint) ?? optionHint(f, options.length)}
                     onAddAssetPreset={f.assetPresetOptions && !preview ? (code) => addAssetPreset(f.key, code) : undefined}
                   />
                 );

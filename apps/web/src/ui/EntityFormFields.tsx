@@ -57,7 +57,7 @@ export interface FieldDef {
   deviceAction?: 'scan-barcode' | 'current-location';
   placeholder?: string;
   /** Always-visible helper line under the control, for rules the label cannot carry. */
-  hint?: string;
+  hint?: string | ((values: Record<string, string>) => string | undefined);
   /** Read-only context shown beside a value, for example the selected currency beside an amount. */
   suffix?: string | ((values: Record<string, string>) => string);
   defaultValue?: string;

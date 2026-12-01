@@ -327,7 +327,7 @@ export const TABLES = {
       c('costQuote'),
       c('balanceTiming'), c('balanceTimingAccountId'),
       c('date'), c('time'), c('timezone'), c('timePrecision'), c('occurredAtUtc'), c('utcOffsetMinutes', 'int'), c('timeDisambiguation'),
-      c('type'), c('category'), c('amount'),
+      c('type'), c('category'), c('amount'), c('amountExpression'), c('grossAmount'), c('subsidyAmount'),
       c('assetId'), c('accountId'), c('transferAssetId'), c('transferAccountId'), c('transferAmount'),
       c('adjustmentDirection'), c('reconciliationSessionId'), c('scheduledExecutionId'),
       c('status'), c('reportingTreatment'), c('payeeId'), c('refundForId'), c('refundAppliedAmount'), c('refundAppliedAssetId'),
