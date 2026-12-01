@@ -2,6 +2,13 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-01 — 附件页可读关联、源头自动命名与无效附件清理
+
+- **关联可读化与直达**：新增 `apps/web/src/attachment-presentation.ts`，按附件引用的 `entityType + entityId` 按需批量解析流水、物品、物品事件、耗材、使用记录、资产转换、游戏记录等关联摘要与状态（`active` / `voided` / `missing`），点击关联摘要可直接跳转至对应流水或物品；搜索同步覆盖文件名、备注、用途标签、商户、物品名、日期与 SHA-256。
+- **文件命名与元数据编辑**：抽取 `apps/web/src/ui/AttachmentManagerSection.tsx` 替换资料管理页旧附件表，补充图片缩略图、用途标签、上传日期/大小/备注展示以及在线重命名/用途/备注编辑（内置「建议名称」按钮）；在 `Transactions.tsx` 和 `Fixed.tsx` 保存新附件时，对 `订单凭证.png`、`IMG_*`、`Screenshot_*`、`微信图片_*`、`image.png` 等默认文件名自动按日期与摘要生成可读名称（不破坏脱敏核对校验，也不覆盖用户自定义名）。
+- **分类筛选与无效附件清理**：附件页新增 `全部 / 关联失效 / 已作废 / 正文缺失` 筛选条和「清理无效附件」弹窗，支持按类型勾选清理孤立附件、已作废记录附件与正文彻底丢失记录，并在 `attachment-storage.ts` 新增 `getLocalAttachmentTrashSummary` / `purgeLocalAttachmentTrash` 支持单独清空本机回收区缓存。
+- **验证**：`npm run typecheck -w @zichan/web` 与 `npm test -w @zichan/web`（含新增 `attachment-presentation.test.ts` 与 `design-scale.test.ts`）通过。
+
 ## 2026-12-01 — 后台 UI 风格对齐、日志汉化、消闪屏与全平台高刷优化
 
 - **「有本 · 大福帳」风格对齐**：将后台面板内多指标统计组收拢为连续墨线信息带（消除卡套卡）；`Badge` 改为 `var(--r-seal)` 方寸批注签，`Notice`、只读横幅与全局告警对齐前端左侧 1px 墨色短线；管理员登录／初始化页采用 2px 浓墨天头边、双线“题签”抬头、密码显隐切换与细墨线权限说明；顶栏外观切换按题记格分组；右侧详情抽屉补齐 2px 浓墨天头边与子母标题线；只读预览横幅抽离样式；图表 0 轴采用 `--border-strong` 浓墨基座线与 `--font-numeric` 等宽数字；清理内联样式与硬编码色。

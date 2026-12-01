@@ -756,3 +756,46 @@ export async function attachmentStorageStatus(sha256: string): Promise<'ready' |
   if (await physicalExists(sha256, 'trash')) return 'trash';
   return 'missing';
 }
+
+
+export interface LocalAttachmentTrashSummary {
+  count: number;
+  totalBytes: number;
+}
+
+export async function getLocalAttachmentTrashSummary(store: SqlLedgerStore): Promise<LocalAttachmentTrashSummary> {
+  const [attachments, conflicts, blobs] = await Promise.all([
+    store.attachments.list({ includeDeleted: true }),
+    store.listConflicts(),
+    store.attachmentState.listBlobs(),
+  ]);
+  const refs = referencedHashes(attachments, conflicts);
+  let count = 0;
+  let totalBytes = 0;
+  for (const blob of blobs) {
+    if (blob.state !== 'trash' || refs.has(blob.sha256)) continue;
+    count += 1;
+    totalBytes += Math.max(0, blob.sizeBytes);
+  }
+  return { count, totalBytes };
+}
+
+export async function purgeLocalAttachmentTrash(store: SqlLedgerStore): Promise<{ count: number; freedBytes: number }> {
+  await reconcileAttachmentStorage(store);
+  const [attachments, conflicts, blobs] = await Promise.all([
+    store.attachments.list({ includeDeleted: true }),
+    store.listConflicts(),
+    store.attachmentState.listBlobs(),
+  ]);
+  const refs = referencedHashes(attachments, conflicts);
+  let count = 0;
+  let freedBytes = 0;
+  for (const blob of blobs) {
+    if (blob.state !== 'trash' || refs.has(blob.sha256)) continue;
+    await purgePhysical(blob.sha256);
+    await store.attachmentState.removeBlob(blob.sha256);
+    count += 1;
+    freedBytes += Math.max(0, blob.sizeBytes);
+  }
+  return { count, freedBytes };
+}

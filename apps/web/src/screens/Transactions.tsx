@@ -1,4 +1,5 @@
 import { ExistingPayeePicker } from '../ui/PayeePicker.js';
+import { suggestAttachmentFileName, type AttachmentNamingContext } from '../attachment-presentation.js';
 import { ChevronDown, ChevronRight, FileText, MoreHorizontal, Pencil, Undo2 } from 'lucide-react';
 import { EarlierBalancePanel } from '../ui/EarlierBalancePanel.js';
 import { AccountSetupPanel } from '../ui/AccountSetupPanel.js';
@@ -1004,14 +1005,29 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
     return { locationId: l.id, locationName: l.name, ...coordinates };
   }
 
-  async function prepareAttachments(store: SqlLedgerStore, txId: string, drafts: AttachmentDraft[] = []) {
+  async function prepareAttachments(
+    store: SqlLedgerStore,
+    txId: string,
+    drafts: AttachmentDraft[] = [],
+    namingContext?: AttachmentNamingContext,
+  ) {
     const existing = await store.attachments.list({ where: { entityType: 'transaction', entityId: txId } });
     const existingIds = new Set(existing.map((row) => row.id));
+    const usedNames = new Set(existing.map((row) => row.fileName.toLowerCase()));
     const prepared: PreparedAttachment[] = [];
     try {
       for (const draft of drafts.filter((row) => row.fileName && (row.contentBlob || row.sha256))) {
         const id = draft.id ?? newId();
-          prepared.push(await prepareAttachmentDraft(store, id, draft, existingIds.has(id) ? 'replace' : 'create', { requirePrivacyReview: !!draft.privacyReview }));
+        const isExisting = existingIds.has(id);
+        const item = await prepareAttachmentDraft(store, id, draft, isExisting ? 'replace' : 'create', { requirePrivacyReview: !!draft.privacyReview });
+        if (!isExisting && namingContext) {
+          item.metadata.fileName = suggestAttachmentFileName(
+            item.metadata.fileName,
+            { ...namingContext, mimeType: item.metadata.mimeType },
+            usedNames,
+          );
+        }
+        prepared.push(item);
       }
     } catch (error) {
       await abortPreparedAttachments(store, prepared);
@@ -1066,7 +1082,11 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
     const beforeAttachments = before
       ? await activeStore.attachments.list({ includeDeleted: true, where: { entityType: 'transaction', entityId: next.id } })
       : [];
-    const attachmentPlan = await prepareAttachments(activeStore, next.id, drafts);
+    const attachmentPlan = await prepareAttachments(activeStore, next.id, drafts, {
+      date: next.date,
+      summary: next.merchant?.trim() || next.description?.trim() || categoryLabel(next.category, readySnap.categories),
+      fallbackLabel: '凭证',
+    });
     let committed = false;
     let saved: Transaction;
     try {

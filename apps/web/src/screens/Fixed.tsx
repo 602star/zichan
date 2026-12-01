@@ -1,4 +1,5 @@
 import { CardAlert } from '../ui/Card.js';
+import { suggestAttachmentFileName, type AttachmentNamingContext } from '../attachment-presentation.js';
 import { fixedOperatingCostForm, type FixedOperatingPreset } from '../fixed-operating-form.js';
 import { withCashflowPayee } from '../payee-recording.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -158,16 +159,31 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
     .filter((row) => isDateInRange(row.entry.date, dateRange))
     .sort((a, b) => b.entry.date.localeCompare(a.entry.date));
 
-  async function prepareAttachments(store: SqlLedgerStore, assetId: string, drafts: NonNullable<FixedAssetFormValue['attachmentDrafts']>) {
+  async function prepareAttachments(
+    store: SqlLedgerStore,
+    assetId: string,
+    drafts: NonNullable<FixedAssetFormValue['attachmentDrafts']>,
+    namingContext?: AttachmentNamingContext,
+  ) {
     const existing = await store.attachments.list({ where: { entityType: 'fixed_asset', entityId: assetId } });
     const managed = existing.filter((attachment) => ['image', 'invoice', 'warranty', 'manual'].includes(attachment.role ?? ''));
     const existingIds = new Set(existing.map((row) => row.id));
+    const usedNames = new Set(existing.map((row) => row.fileName.toLowerCase()));
     const prepared: Array<PreparedAttachment & { role: Attachment['role'] }> = [];
     try {
       for (const draft of drafts.filter((row) => row.fileName && (row.contentBlob || row.sha256))) {
         const id = draft.id ?? newId();
+        const isExisting = existingIds.has(id);
+        const item = await prepareAttachmentDraft(store, id, draft, isExisting ? 'replace' : 'create');
+        if (!isExisting && namingContext) {
+          item.metadata.fileName = suggestAttachmentFileName(
+            item.metadata.fileName,
+            { ...namingContext, role: draft.role, mimeType: item.metadata.mimeType },
+            usedNames,
+          );
+        }
         prepared.push({
-          ...await prepareAttachmentDraft(store, id, draft, existingIds.has(id) ? 'replace' : 'create'),
+          ...item,
           role: draft.role,
         });
       }
@@ -194,7 +210,11 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
     delete clean.cashflowPayeeId;
     delete clean.cashflowMerchant;
     delete clean.cashflowDescription;
-    const attachmentPlan = await prepareAttachments(store, clean.id, drafts);
+    const attachmentPlan = await prepareAttachments(store, clean.id, drafts, {
+      date: clean.purchaseDate,
+      summary: clean.name,
+      fallbackLabel: '附件',
+    });
     let committed = false;
     try {
       await store.runInAuditBatch('保存物品及附件', async (transactionStore) => {

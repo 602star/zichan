@@ -1,13 +1,13 @@
 import { resolveTransactionTags } from '../transaction-tags.js';
 import { PayeeDirectory } from '../ui/PayeeDirectory.js';
-import { AttachmentOpenButton } from '../ui/AttachmentViewer.js';
+import { AttachmentManagerSection } from '../ui/AttachmentManagerSection.js';
 import { withRememberedPayee } from '../payee-recording.js';
 import { CategoryMark, EntityIcon } from '../ui/EntityIcon.js';
 import { accountSessionStorage } from '../account-storage.js';
 import { readOnboarding, updateOnboarding } from '../onboarding.js';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTabSet } from '../ui/useTabSet.js';
-import { isDateInRange, nextUnhandledScheduleOccurrence, type Attachment, type Category, type FixedAssetCategory } from '@zichan/core';
+import { isDateInRange, nextUnhandledScheduleOccurrence, type Category, type FixedAssetCategory } from '@zichan/core';
 import {
   archiveMasterData,
   disableSystemCategories,
@@ -15,7 +15,6 @@ import {
   mergeMasterData,
   previewMasterDataChange,
   restoreArchivedMasterData,
-  type AttachmentReplicaBlobRow,
   type MasterDataImpact,
   type MasterDataKind,
   type SqlLedgerStore,
@@ -39,9 +38,7 @@ import { MobilePageHeader, TaskList, useMobileSection } from '../ui/MobilePage.j
 import { useScreenTarget } from '../screen-target.js';
 import { allCategories, availableExtensionCategories, CATEGORY_PACKS, categoryIsHidden, categoryLabel, categoryPackMemberState, categoryPackState, categoryPacksContaining, TYPE_LABEL, type CatalogCategory, type CategoryPack, type CategoryPackMemberState, type CategoryPackState } from '../transactionMeta.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
-import { attachmentStorageStatus, reconcileAttachmentStorage } from '../db/attachment-storage.js';
-import { ATTACHMENT_SYNC_STATE_EVENT, ensureAttachmentBlobAvailable } from '../attachment-sync.js';
-import { loadSyncConnections } from '../sync-config.js';
+import { reconcileAttachmentStorage } from '../db/attachment-storage.js';
 import { useUndo } from '../ui/UndoToast.js';
 import { AssetIcon } from '../ui/AssetIcon.js';
 import { ASSET_PRESETS, ASSET_PRESET_GROUPS, ensureAssetPreset, type AssetPresetCode } from '../assetPresets.js';
@@ -496,9 +493,11 @@ export function Manage() {
             lifecycleCandidates={snap.seasons.filter((row) => row.status !== 'ended').map((row) => ({ id: row.id, label: `${gameName(row.gameId)} / ${row.name}` }))}
           />
           </>}
-          {otherTab === 'attachments' && <AttachmentSection
+          {otherTab === 'attachments' && <AttachmentManagerSection
             items={snap.attachments}
+            snap={snap}
             preview={Boolean(preview)}
+            onChanged={bump}
             onDelete={async (attachment) => {
               await store.runInAuditBatch(`删除附件“${attachment.fileName}”`, async (transactionStore) => {
                 await transactionStore.attachments.remove(attachment.id, attachment.version);
@@ -1316,145 +1315,4 @@ function Section<T extends { id: string; version: number }>(props: {
       />}
     </div>
   );
-}
-
-function AttachmentSection({ items, preview, onDelete }: { items: Attachment[]; preview: boolean; onDelete: (attachment: Attachment) => Promise<void> }) {
-  const { store, downloadPreviewAttachment } = useStore();
-  const [query, setQuery] = useState('');
-  const [deleting, setDeleting] = useState<Attachment | null>(null);
-  const [localStates, setLocalStates] = useState<Record<string, 'ready' | 'trash' | 'missing'>>({});
-  const [replicas, setReplicas] = useState<AttachmentReplicaBlobRow[]>([]);
-  const [fetching, setFetching] = useState('');
-  const [message, setMessage] = useState('');
-  // Both columns below describe *this device*: which blobs it has downloaded, and which sync
-  // profiles it has saved. In a preview neither belongs to the user whose ledger is on screen,
-  // and "按需下载 / 尚未同步" would read as a statement about their data. The preview shows the
-  // metadata it actually has — which is what the server handed over.
-  const profileNames = preview ? {} : Object.fromEntries(loadSyncConnections().map((profile) => [profile.id, profile.alias]));
-  const refreshStates = useCallback(async () => {
-    if (preview) return;
-    const entries = await Promise.all(items.map(async (attachment) => [attachment.sha256, await attachmentStorageStatus(attachment.sha256)] as const));
-    setLocalStates(Object.fromEntries(entries));
-    setReplicas(await store.attachmentState.listReplicaBlobs());
-  }, [items, store, preview]);
-  useEffect(() => {
-    if (preview) return;
-    let active = true;
-    const refresh = () => void refreshStates().catch(() => undefined);
-    void (async () => {
-      const entries = await Promise.all(items.map(async (attachment) => [attachment.sha256, await attachmentStorageStatus(attachment.sha256)] as const));
-      const nextReplicas = await store.attachmentState.listReplicaBlobs();
-      if (active) {
-        setLocalStates(Object.fromEntries(entries));
-        setReplicas(nextReplicas);
-      }
-    })();
-    window.addEventListener(ATTACHMENT_SYNC_STATE_EVENT, refresh);
-    return () => {
-      active = false;
-      window.removeEventListener(ATTACHMENT_SYNC_STATE_EVENT, refresh);
-    };
-  }, [items, refreshStates, store, preview]);
-  const fetchBody = async (attachment: Attachment) => {
-    setFetching(attachment.id);
-    setMessage('');
-    try {
-      if (preview) {
-        // A preview has no local attachment store and no sync profile of its own: the only way to
-        // the bytes is the server decrypting them, which is what this route does.
-        if (!downloadPreviewAttachment) throw new Error('当前预览不支持下载附件');
-        const file = await downloadPreviewAttachment(attachment.sha256);
-        const url = URL.createObjectURL(file.blob);
-        try {
-          const anchor = document.createElement('a');
-          anchor.href = url;
-          anchor.download = file.fileName || attachment.fileName;
-          document.body.appendChild(anchor);
-          anchor.click();
-          anchor.remove();
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        setMessage(`已下载 ${file.fileName || attachment.fileName}`);
-        return;
-      }
-      await ensureAttachmentBlobAvailable(store, {
-        sha256: attachment.sha256,
-        sizeBytes: attachment.sizeBytes,
-        mimeType: attachment.mimeType || 'application/octet-stream',
-      });
-      await refreshStates();
-      setMessage(`已取回 ${attachment.fileName}`);
-    } catch (error) {
-      setMessage(`取回失败：${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setFetching('');
-    }
-  };
-  const q = norm(query);
-  const visible = q
-    ? items.filter((item) => `${item.fileName} ${item.entityType} ${item.entityId} ${item.mimeType ?? ''} ${item.sha256}`.toLowerCase().includes(q))
-    : items;
-  return (
-    <div className="zc-card">
-      <div className="zc-manage-toolbar" style={{ display: 'grid', gridTemplateColumns: '1fr minmax(180px, 280px)', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <div>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>附件<span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginLeft: 8, fontWeight: 'var(--fw-medium)' }}>{items.length}</span></div>
-          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>图片和 PDF 可直接预览；正文不在本机时按需取回。</div>
-        </div>
-        <input aria-label="搜索附件" className="zc-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索文件、关联对象或校验和" />
-      </div>
-      {message && <div style={{ marginBottom: 10, fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', color: message.startsWith('取回失败') ? 'var(--negative)' : 'var(--positive)' }}>{message}</div>}
-      <div className="zc-scroll-x">
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr><th style={thStyle}>文件</th><th style={thStyle}>关联</th><th style={thStyle}>大小</th><th style={thStyle}>本机</th><th style={thStyle}>服务器副本</th><th style={thStyle}>SHA-256</th><th style={thStyle}></th></tr></thead>
-          <tbody>
-            {visible.map((attachment) => {
-              const local = localStates[attachment.sha256] ?? 'missing';
-              const remote = replicas.filter((row) => row.sha256 === attachment.sha256);
-              return <tr key={attachment.id}>
-                <td style={tdStyle}><b>{attachment.fileName}</b><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>{attachment.mimeType ?? '未知类型'} · 内容寻址对象</div></td>
-                <td style={tdStyle}>{attachment.entityType} · {attachment.entityId.slice(0, 8)}</td>
-                <td style={tdStyle}>{attachment.sizeBytes > 1024 * 1024 ? `${(attachment.sizeBytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(attachment.sizeBytes / 1024))} KB`}</td>
-                <td style={{ ...tdStyle, color: preview ? 'var(--text-tertiary)' : local === 'ready' ? 'var(--positive)' : local === 'trash' ? 'var(--accent)' : 'var(--negative)', fontWeight: 'var(--fw-bold)' }}>{preview ? '预览不适用' : local === 'ready' ? '可用' : local === 'trash' ? '回收区' : '按需下载'}</td>
-                <td style={{ ...tdStyle, fontSize: 'var(--fs-meta)', color: 'var(--text-secondary)', maxWidth: 220 }}>
-                  {preview ? '预览不显示同步状态' : remote.length ? remote.map((row) => `${profileNames[row.profileId] ?? row.profileId.slice(0, 8)}：${replicaStateLabel(row.state)}`).join(' · ') : '尚未同步'}
-                </td>
-                <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: 'var(--fs-meta)' }}>{attachment.sha256.slice(0, 16)}...</td>
-                <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <AttachmentOpenButton attachment={attachment} style={{ marginRight: 6 }} />
-                  {/* Fetching a body normally downloads it into this device's attachment store.
-                      A preview cannot do that — the body is the user's, and only the server can
-                      decrypt it — so there it downloads the decrypted file instead. Deleting edits
-                      the ledger, which a preview never does. */}
-                  {local !== 'ready' && <button type="button" disabled={fetching === attachment.id} onClick={() => void fetchBody(attachment)} style={{ border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-secondary)', minHeight: 34, padding: '6px 10px', cursor: 'pointer', marginRight: 6 }}>{fetching === attachment.id ? (preview ? '下载中…' : '取回中…') : (preview ? '下载' : '取回正文')}</button>}
-                  {preview ? null : <button type="button" onClick={() => setDeleting(attachment)} style={{ border: '1px solid var(--negative)', background: 'transparent', color: 'var(--negative)', minHeight: 34, padding: '6px 10px', cursor: 'pointer' }}>删除</button>}
-                </td>
-              </tr>
-            })}
-            {visible.length === 0 && <tr><td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={7}>没有匹配的附件</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {deleting && (
-        <ConfirmDialog title="删除附件" confirmLabel="删除" cancelLabel="取消" tone="danger" onCancel={() => setDeleting(null)} onConfirm={async () => { await onDelete(deleting); setDeleting(null); }}>
-          将同时删除文件正文和缩略图，且操作会写入历史。确定删除“{deleting.fileName}”？
-        </ConfirmDialog>
-      )}
-    </div>
-  );
-}
-
-function replicaStateLabel(state: AttachmentReplicaBlobRow['state']): string {
-  const labels: Record<AttachmentReplicaBlobRow['state'], string> = {
-    missing: '缺失',
-    queued: '待上传',
-    uploading: '上传中',
-    available: '可用',
-    downloading: '下载中',
-    deleting: '删除中',
-    trash: '回收区',
-    error: '失败',
-  };
-  return labels[state];
 }
