@@ -197,7 +197,7 @@ export function SessionsPage({ client, query, navigate, role, selfAccountId }: {
           onPrevious={pager.previous}
         />
         <p style={muted}>{list.data?.note ?? ''}</p>
-        <p style={muted}>所有者与管理员可以撤销自己账号的其他会话（需要最近 5 分钟内的登录）；当前会话请通过顶部「退出管理后台」结束，避免出现不清楚的登录状态。其他账号的管理员或所有者会话受保护。</p>
+        <p style={muted}>所有者与管理员可以撤销自己账号的其他会话；当前会话请通过顶部「退出管理后台」结束，避免出现不清楚的登录状态。其他账号的管理员或所有者会话受保护。</p>
         {actionError.error ? <Notice tone="bad">{actionError.error}</Notice> : null}
       </Panel>
     </>

@@ -178,16 +178,15 @@ describe('server management authorization', () => {
     } finally { await f.server.close(); }
   });
 
-  it('requires a recent owner login for delegation, not just a freshly refreshed token', async () => {
+  it('allows an authenticated owner session older than 5 minutes to delegate roles', async () => {
     const f = await fixture();
     const db = new NodeSqliteDriver(join(f.server.dataDir, 'server.sqlite'));
     try {
       await db.run('UPDATE sync_sessions SET created_at = ? WHERE session_id = ?', [new Date(Date.now() - 6 * 60_000).toISOString(), f.owner.session.id]);
-      const denied = await f.api(f.owner.accessToken, `/accounts/${f.manager.accountId}/role`, { role: 'admin' });
-      expect(denied.status).toBe(403);
-      expect(await denied.json()).toMatchObject({ code: 'RECENT_LOGIN_REQUIRED' });
+      const allowed = await f.api(f.owner.accessToken, `/accounts/${f.manager.accountId}/role`, { role: 'admin' });
+      expect(allowed.status).toBe(200);
       const audit = await (await f.api(f.owner.accessToken, '/audit')).json();
-      expect(audit.entries).toEqual([]);
+      expect(audit.entries).toHaveLength(1);
     } finally { await db.close(); await f.server.close(); }
   });
 

@@ -144,12 +144,39 @@ export function createUpdater(currentVersion: string, dataDir: string) {
       catch (error) { console.error('更新历史写入失败', error); }
     }
   };
+  let publishedCache: { versions: string[]; fetchedAt: number } | null = null;
+  let publishedInFlight: Promise<string[]> | null = null;
+  const PUBLISHED_CACHE_TTL_MS = 60_000;
+  const installedVersions = async (): Promise<string[]> => {
+    if (!enabled || !runtime) return [];
+    const installed = (await readdir(join(runtime, 'releases')))
+      .filter((name) => /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(name));
+    return installed.map((name) => name.slice(1)).sort((a, b) => compareVersions(b, a));
+  };
+  const publishedVersions = async (): Promise<string[]> => {
+    const now = Date.now();
+    if (publishedCache && now - publishedCache.fetchedAt < PUBLISHED_CACHE_TTL_MS) {
+      return publishedCache.versions;
+    }
+    if (!publishedInFlight) {
+      publishedInFlight = listUpdateFeedVersions()
+        .then((list) => {
+          const sorted = [...list].sort((a, b) => compareVersions(b, a));
+          publishedCache = { versions: sorted, fetchedAt: Date.now() };
+          return sorted;
+        })
+        .catch(() => publishedCache?.versions ?? [])
+        .finally(() => { publishedInFlight = null; });
+    }
+    return publishedInFlight;
+  };
   const check = async () => {
     if (!enabled) return { enabled, status, reason: '此部署未启用 Linux 签名包自更新' };
     if (busy) return { enabled, status };
     if (runtime && await stat(join(runtime, 'pending.json')).then(() => true, () => false)) {
       return { enabled, status };
     }
+    publishedCache = null;
     set('checking', { taskId: undefined, operation: undefined, actor: undefined, fromVersion: undefined, percent: undefined,
       downloadedBytes: undefined, totalBytes: undefined });
     try {
@@ -235,18 +262,15 @@ export function createUpdater(currentVersion: string, dataDir: string) {
   };
   const versions = async () => {
     if (!enabled || !runtime) return { installed: [], published: [] };
-    const installed = (await readdir(join(runtime, 'releases')))
-      .filter((name) => /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(name));
-    const published = await listUpdateFeedVersions().catch(() => []);
-    return { installed: installed.map((name) => name.slice(1)).sort((a, b) => compareVersions(b, a)),
-      published: published.sort((a, b) => compareVersions(b, a)) };
+    const [installed, published] = await Promise.all([installedVersions(), publishedVersions()]);
+    return { installed, published };
   };
   const rollback = async (version: string, actor: string): Promise<UpdateStatus> => {
     if (!enabled || !runtime) throw new Error('此部署未启用自更新');
     if (busy) throw new Error('已有更新任务正在执行');
     if (!VERSION.test(version) || compareVersions(version, currentVersion) >= 0) throw new Error('只能回滚到更早的版本');
     const target = `v${version}`;
-    if (!(await versions()).installed.includes(version)) throw new Error('目标版本未安装');
+    if (!(await installedVersions()).includes(version)) throw new Error('目标版本未安装');
     for (const name of ['dist/server.mjs', 'dist/maintenance.mjs', 'web-dist/index.html']) {
       if (!(await stat(join(runtime, 'releases', target, name))).isFile()) throw new Error('目标版本文件不完整');
     }

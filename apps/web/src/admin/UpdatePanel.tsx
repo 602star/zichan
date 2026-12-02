@@ -37,10 +37,14 @@ export function isOlderStableVersion(candidate: string, current: string): boolea
   return false;
 }
 
+const PUBLISHED_PREVIEW_COUNT = 5;
+
 export function UpdatePanel({ client, role, version }: { client: AdminClient; role: string; version: string }) {
   const [view, setView] = useState<UpdateView>();
   const [versions, setVersions] = useState<VersionList>({ installed: [], published: [] });
   const [history, setHistory] = useState<UpdateStatus[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [showAllPublished, setShowAllPublished] = useState(false);
   const [rollbackVersion, setRollbackVersion] = useState('');
   const [confirmRollback, setConfirmRollback] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,33 +61,51 @@ export function UpdatePanel({ client, role, version }: { client: AdminClient; ro
         setView(next);
       } catch { /* Restart briefly interrupts the connection. */ }
     };
-    const details = async () => {
+    const loadHistory = async () => {
       try {
-        const [nextVersions, nextHistory] = await Promise.all([
-          client.request<VersionList>('/updates/versions'),
-          client.request<{ entries: UpdateStatus[] }>('/updates/history'),
-        ]);
-        if (active) { setVersions(nextVersions); setHistory(nextHistory.entries); }
+        const nextHistory = await client.request<{ entries: UpdateStatus[] }>('/updates/history');
+        if (active) { setHistory(nextHistory.entries); setHistoryLoaded(true); }
+      } catch {
+        if (active) setHistoryLoaded(true);
+      }
+    };
+    const loadVersions = async () => {
+      try {
+        const nextVersions = await client.request<VersionList>('/updates/versions');
+        if (active) setVersions(nextVersions);
       } catch { /* Status request reports deployment errors. */ }
     };
-    void (async () => {
-      await poll();
-      if (!active) return;
-      try { const checked = await client.request<UpdateView>('/updates/check'); if (active) setView(checked); }
-      catch { /* Keep the last persisted result visible. */ }
-      await details();
-    })();
+    const discover = async () => {
+      try {
+        const checked = await client.request<UpdateView>('/updates/check');
+        if (active) setView(checked);
+      } catch { /* Keep the last persisted result visible. */ }
+    };
+    // Load local status and history immediately without waiting on remote update feed checks.
+    void poll();
+    void loadHistory();
+    void loadVersions();
+    void discover();
     const statusTimer = setInterval(() => { if (!document.hidden) void poll(); }, 2500);
-    const detailsTimer = setInterval(() => { if (!document.hidden) void details(); }, 15_000);
+    const historyTimer = setInterval(() => { if (!document.hidden) void loadHistory(); }, 15_000);
+    const versionsTimer = setInterval(() => { if (!document.hidden) void loadVersions(); }, 60_000);
     const discoveryTimer = setInterval(() => {
-      if (document.hidden) return;
-      void client.request<UpdateView>('/updates/check').then((next) => { if (active) setView(next); }).catch(() => undefined);
+      if (!document.hidden) void discover();
     }, 5 * 60_000);
-    return () => { active = false; clearInterval(statusTimer); clearInterval(detailsTimer); clearInterval(discoveryTimer); };
+    return () => {
+      active = false;
+      clearInterval(statusTimer);
+      clearInterval(historyTimer);
+      clearInterval(versionsTimer);
+      clearInterval(discoveryTimer);
+    };
   }, [client, version]);
   const check = async () => {
     setBusy(true); setError('');
-    try { setView(await client.request<UpdateView>('/updates/check')); }
+    try {
+      setView(await client.request<UpdateView>('/updates/check'));
+      void client.request<VersionList>('/updates/versions').then(setVersions).catch(() => undefined);
+    }
     catch (caught) { setError(message(caught)); }
     finally { setBusy(false); }
   };
@@ -146,10 +168,23 @@ export function UpdatePanel({ client, role, version }: { client: AdminClient; ro
         }}>{confirmRollback ? `确认回滚至 ${rollbackVersion}` : '回滚到所选版本'}</Button> : null}
         {confirmRollback ? <Button onClick={() => setConfirmRollback(false)}>取消</Button> : null}
       </div> : <p>暂无可回滚的历史版本。</p>}
-      {versions.published.length ? <p>更新源已发布：{versions.published.join('、')}</p> : null}
+      {versions.published.length ? (
+        <div style={{ ...row, marginTop: 10 }}>
+          <span>
+            更新源{versions.published.length > PUBLISHED_PREVIEW_COUNT && !showAllPublished ? '最近' : '已'}发布：
+            {(showAllPublished ? versions.published : versions.published.slice(0, PUBLISHED_PREVIEW_COUNT)).join('、')}
+            {versions.published.length > PUBLISHED_PREVIEW_COUNT ? `（共 ${versions.published.length} 个）` : ''}
+          </span>
+          {versions.published.length > PUBLISHED_PREVIEW_COUNT ? (
+            <Button onClick={() => setShowAllPublished((value) => !value)}>
+              {showAllPublished ? '收起' : '展开全部'}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </Panel>
     <Panel title="更新历史" note="记录最近 50 项更新或回滚任务；刷新页面后仍可查看。">
-      {history.length ? <ul>{history.map((entry) => <li key={entry.taskId}>
+      {!historyLoaded ? <p>读取中…</p> : history.length ? <ul>{history.map((entry) => <li key={entry.taskId}>
         {new Date(entry.updatedAt).toLocaleString()} · {entry.operation === 'rollback' ? '回滚' : '更新'} {entry.fromVersion ?? (entry.currentVersion === entry.targetVersion ? '旧版本' : entry.currentVersion)} → {entry.targetVersion}
         {' · '}{labels[entry.state]}{entry.actor ? ` · ${entry.actor}` : ''}{entry.error ? ` · ${entry.error}` : ''}
       </li>)}</ul> : <p>暂无更新记录。</p>}

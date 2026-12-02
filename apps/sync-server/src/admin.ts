@@ -367,16 +367,6 @@ export function createAdminRouter(deps: AdminRouterDeps) {
       }
     };
 
-    /**
-     * Enrolling or removing a second factor is a security change: it needs a fresh login, the
-     * same window as role changes and session revocation.
-     */
-    const assertRecentLogin = async (): Promise<void> => {
-      if (Date.now() - Date.parse(auth.session.createdAt) > 5 * 60_000) {
-        throw new ServerStoreError('RECENT_LOGIN_REQUIRED', 403, '此敏感操作需要最近 5 分钟内的登录，请退出管理后台并重新登录');
-      }
-    };
-
     if (suffix === '/updates/status' && req.method === 'GET') {
       return send(res, 200, await updater.status());
     }
@@ -436,7 +426,6 @@ export function createAdminRouter(deps: AdminRouterDeps) {
     }
     if (suffix === '/sync-group/create' && req.method === 'POST') {
       if (auth.role !== 'owner') return send(res, 403, { code: 'OWNER_REQUIRED', error: '仅服务器所有者可以创建同步组' });
-      await assertRecentLogin();
       const body = await readBody(req, 2048);
       if (typeof body.mainUrl !== 'string') return send(res, 400, { error: '请填写本站访问地址' });
       const group = await deps.syncGroup.create(body.mainUrl);
@@ -444,12 +433,10 @@ export function createAdminRouter(deps: AdminRouterDeps) {
     }
     if (suffix === '/sync-group/join-token' && req.method === 'POST') {
       if (auth.role !== 'owner') return send(res, 403, { code: 'OWNER_REQUIRED', error: '仅服务器所有者可以邀请节点' });
-      await assertRecentLogin();
       return send(res, 201, await store.issueServerSyncGroupJoinToken());
     }
     if (suffix === '/sync-group/join' && req.method === 'POST') {
       if (auth.role !== 'owner') return send(res, 403, { code: 'OWNER_REQUIRED', error: '仅服务器所有者可以加入同步组' });
-      await assertRecentLogin();
       const body = await readBody(req, 4096);
       if (typeof body.mainUrl !== 'string' || typeof body.localUrl !== 'string'
         || typeof body.token !== 'string') return send(res, 400, { error: '同步组加入信息无效' });
@@ -549,7 +536,7 @@ export function createAdminRouter(deps: AdminRouterDeps) {
     if (req.method === 'GET' && suffix === '/overview') {
       const snapshot = await metrics.current();
       const jobs_ = await store.listJobs({ limit: 5 });
-      const pending = await store.listAdminFailures(5);
+      const pending = await store.listAdminFailures(5, { unresolvedOnly: true });
       const counts = await store.countJobsByStatus();
       return send(res, 200, {
         serverId: deps.serverId,
@@ -1040,6 +1027,29 @@ export function createAdminRouter(deps: AdminRouterDeps) {
       });
     }
 
+    if (req.method === 'POST' && suffix === '/failures/resolve-all') {
+      if (auth.role === 'viewer') return send(res, 403, { code: 'READ_ONLY_ROLE', error: '只读运维角色不能标记失败操作' });
+      const result = await store.resolveAllAdminFailures(auth.user.accountId);
+      await log('info', 'admin_failures_resolved', 'Resolved pending admin failure reminders', {
+        username: auth.user.username,
+        detail: { resolved: result.resolved },
+      });
+      return send(res, 200, { ok: true, ...result });
+    }
+
+    if (req.method === 'POST' && parts[0] === 'failures' && parts[2] === 'resolve') {
+      if (auth.role === 'viewer') return send(res, 403, { code: 'READ_ONLY_ROLE', error: '只读运维角色不能标记失败操作' });
+      const failureId = Number(parts[1]);
+      if (!Number.isSafeInteger(failureId) || failureId <= 0) return send(res, 400, { error: 'invalid failure id' });
+      const result = await store.resolveAdminFailure(failureId, auth.user.accountId);
+      if (!result.found) return send(res, 404, { error: 'failure not found' });
+      await log('info', 'admin_failure_resolved', 'Resolved an admin failure reminder', {
+        username: auth.user.username,
+        detail: { failureId },
+      });
+      return send(res, 200, { ok: true, id: failureId, resolvedAt: result.resolvedAt });
+    }
+
     if (req.method === 'POST' && parts[0] === 'alerts' && parts[2] === 'acknowledge') {
       const key = parts[1] ?? '';
       const body = await readBody(req, ADMIN_BODY_BYTES);
@@ -1092,7 +1102,6 @@ export function createAdminRouter(deps: AdminRouterDeps) {
     }
 
     if (req.method === 'POST' && parts[0] === 'mfa' && parts[1] === 'enroll') {
-      await assertRecentLogin();
       const existing = await deps.mfa.status(auth.user.username);
       if (existing.enabled) {
         return send(res, 409, { code: 'MFA_ALREADY_ENABLED', error: '两步验证已启用；如需重新绑定请先关闭' });
@@ -1104,7 +1113,6 @@ export function createAdminRouter(deps: AdminRouterDeps) {
     }
 
     if (req.method === 'POST' && parts[0] === 'mfa' && parts[1] === 'confirm') {
-      await assertRecentLogin();
       const body = await readBody(req, ADMIN_BODY_BYTES);
       const result = await deps.mfa.confirmEnrollment(auth.user.username, typeof body.code === 'string' ? body.code : '');
       if (!result.ok) {
@@ -1121,7 +1129,6 @@ export function createAdminRouter(deps: AdminRouterDeps) {
     }
 
     if (req.method === 'POST' && parts[0] === 'mfa' && parts[1] === 'recovery-codes') {
-      await assertRecentLogin();
       const body = await readBody(req, ADMIN_BODY_BYTES);
       const result = await deps.mfa.regenerateRecoveryCodes(auth.user.username, typeof body.code === 'string' ? body.code : '');
       if (!result.ok) {
@@ -1134,7 +1141,6 @@ export function createAdminRouter(deps: AdminRouterDeps) {
     }
 
     if (req.method === 'POST' && parts[0] === 'mfa' && parts[1] === 'disable') {
-      await assertRecentLogin();
       const body = await readBody(req, ADMIN_BODY_BYTES);
       const policy = String(settings.settings.effective('requireAdminMfa')) === 'on';
       if (policy) {
@@ -1675,7 +1681,6 @@ export function createAdminRouter(deps: AdminRouterDeps) {
         const target = await store.getUser(username);
         if (!target) return { status: 404, body: { error: 'user not found' } };
         if (auth.role !== 'owner') await assertManageTarget(username);
-        await assertRecentLogin();
         const { reason } = await readBody(req, ADMIN_BODY_BYTES);
         const preview = await requireLedgerPreview(username);
         const summary = previewSummary(preview);

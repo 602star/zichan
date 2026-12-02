@@ -17,6 +17,19 @@ function jumpToSection(event: MouseEvent<HTMLAnchorElement>) {
   document.getElementById(decodeURIComponent(event.currentTarget.hash.slice(1)))?.scrollIntoView({ block: 'start' });
 }
 
+const FAILURE_CODE_LABELS: Record<string, string> = {
+  RECENT_LOGIN_REQUIRED: '需重新登录验证',
+  OWNER_REQUIRED: '需要所有者权限',
+  READ_ONLY_ROLE: '只读角色无写权限',
+  PROTECTED_ACCOUNT: '受保护账号限制',
+  NOT_FOUND: '目标不存在',
+};
+
+function describeFailureCode(code: string | null): string {
+  if (!code) return '未知错误';
+  return FAILURE_CODE_LABELS[code] ? `${FAILURE_CODE_LABELS[code]}（${code}）` : code;
+}
+
 /** Silence windows offered in the console: one shift, one day, one week. */
 
 export function OverviewPage({ client, navigate, role }: {
@@ -30,6 +43,7 @@ export function OverviewPage({ client, navigate, role }: {
   const [silenceDraft, setSilenceDraft] = useState<{ key: string; hours: number; reason: string }>();
   // Alert actions report in place instead of a blocking dialog that cannot carry a request id.
   const [actionError, setActionError] = useState('');
+  const [resolvingFailure, setResolvingFailure] = useState<number | 'all' | null>(null);
   const overview = useResource(() => client.request<Overview>('/overview'), []);
   const requests = useResource(() => client.request<{ data: { totalRequests: number; errorRate5xx: number | null; latencyMs: { p95: number | null } }; meta: { dataAsOf: string | null; stale: boolean } }>('/ops/requests/summary?range=15m'), []);
   usePolling(() => { overview.reload(); requests.reload(); }, 30000);
@@ -80,7 +94,7 @@ export function OverviewPage({ client, navigate, role }: {
       </Panel>
 
 
-      <Panel title="待处理事项" note="按活动状态和严重程度排列。标记已知晓只记录处理意向，暂停通知只停止提醒；问题恢复由系统检测。">
+      <Panel title="待处理事项" note="系统告警按活动状态和严重程度排列，由系统检测恢复；失败的管理操作可手动标记已处理（不再首页提醒，原始记录仍保留在审计日志）。">
         {unknown ? <Notice tone="warn">状态数据尚未就绪或已经过时，请刷新后判断；下方已有记录仅供参考。</Notice> : null}
         {!unknown && alerts.length === 0 && !overview.data?.recentFailures.length && !overview.data?.recentJobs.some((job) => ['failed', 'interrupted'].includes(job.status)) ? <p style={muted}>当前没有检测到待处理事项。备份是否已执行，请继续查看下方数据保障。</p> : null}
         {alerts.length ? (
@@ -146,12 +160,36 @@ export function OverviewPage({ client, navigate, role }: {
         {actionError ? <Notice tone="bad">{actionError}</Notice> : null}
         {overview.data?.recentFailures.length ? (
           <>
-            <strong style={{ display: 'block', marginTop: 12 }}>最近失败的管理操作</strong>
-            <ul style={{ margin: 0, paddingLeft: 18 }}>
+            <div style={{ ...row, justifyContent: 'space-between', marginTop: 12, marginBottom: 6 }}>
+              <strong>最近失败的管理操作</strong>
+              {canWrite(role) ? (
+                <Button disabled={resolvingFailure !== null} onClick={() => {
+                  setActionError('');
+                  setResolvingFailure('all');
+                  void client.request('/failures/resolve-all', { method: 'POST', body: '{}' })
+                    .catch((error) => setActionError(message(error)))
+                    .finally(() => { setResolvingFailure(null); overview.reload(); });
+                }}>{resolvingFailure === 'all' ? '处理中…' : '全部标记已处理'}</Button>
+              ) : null}
+            </div>
+            <ul className="zc-admin-issues" style={{ margin: 0 }}>
               {overview.data.recentFailures.map((failure) => (
                 <li key={failure.id}>
-                  {when(failure.at)} · {failure.action} · {failure.code ?? '未知错误'}{failure.requestId ? ` · 请求 ${failure.requestId}` : ''}
-                  <Button onClick={() => navigate(failure.requestId ? `/audit?requestId=${encodeURIComponent(failure.requestId)}` : '/audit')}>查看相关记录</Button>
+                  <div className="zc-admin-issue-head">
+                    <span>{when(failure.at)} · {failure.action} · {describeFailureCode(failure.code)}{failure.requestId ? ` · 请求 ${failure.requestId}` : ''}</span>
+                  </div>
+                  <div className="zc-admin-issue-actions">
+                    {canWrite(role) ? (
+                      <Button disabled={resolvingFailure !== null} onClick={() => {
+                        setActionError('');
+                        setResolvingFailure(failure.id);
+                        void client.request(`/failures/${failure.id}/resolve`, { method: 'POST', body: '{}' })
+                          .catch((error) => setActionError(message(error)))
+                          .finally(() => { setResolvingFailure(null); overview.reload(); });
+                      }}>{resolvingFailure === failure.id ? '处理中…' : '标记已处理'}</Button>
+                    ) : null}
+                    <Button onClick={() => navigate(failure.requestId ? `/audit?requestId=${encodeURIComponent(failure.requestId)}` : '/audit')}>查看相关记录</Button>
+                  </div>
                 </li>
               ))}
             </ul>

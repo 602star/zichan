@@ -1590,7 +1590,9 @@ CREATE TABLE IF NOT EXISTS admin_audit_failures (
   code TEXT,
   message TEXT,
   reason TEXT,
-  request_id TEXT
+  request_id TEXT,
+  resolved_at TEXT,
+  resolved_by TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_admin_audit_failures_at ON admin_audit_failures (at DESC);
 CREATE TABLE IF NOT EXISTS admin_idempotency (
@@ -1736,6 +1738,11 @@ CREATE TRIGGER sync_replicas_slot_update AFTER UPDATE ON sync_replicas BEGIN
 END;`);
     await this.driver.exec(OBS_SCHEMA);
     await this.driver.exec(LOG_WORKSPACE_SCHEMA);
+    const failureColumns = new Set(
+      (await this.driver.all<{ name: string }>('PRAGMA table_info(admin_audit_failures)')).map((col) => col.name),
+    );
+    if (!failureColumns.has('resolved_at')) await this.driver.exec('ALTER TABLE admin_audit_failures ADD COLUMN resolved_at TEXT');
+    if (!failureColumns.has('resolved_by')) await this.driver.exec('ALTER TABLE admin_audit_failures ADD COLUMN resolved_by TEXT');
     await this.logWorkspace.backfillLogins();
     if (!hasServerSchema) {
       await this.driver.run('INSERT INTO server_schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
@@ -3042,13 +3049,6 @@ END;`);
         if (Number(current?.revision ?? 1) !== options.expectedVersion) {
           throw new ServerStoreError('STALE_WRITE', 409, '账号数据已被其他管理员修改，请刷新后重试');
         }
-      }
-      // High-risk changes need a fresh login: role, password recovery, account state, and revoking
-      // other people's sessions. Everything else is recoverable from the audit trail.
-      if ((mutation.action === 'role' || mutation.action === 'password-reset-issue' || mutation.action === 'state'
-        || mutation.action === 'sessions-revoke-all' || selfSessions)
-        && Date.now() - Date.parse(session!.created_at) > 5 * 60_000) {
-        throw new ServerStoreError('RECENT_LOGIN_REQUIRED', 403, '此敏感操作需要最近 5 分钟内的登录，请退出管理后台并重新登录');
       }
       if (selfSessions && mutation.action === 'revoke-session' && mutation.sessionId === actorSessionId) {
         throw new ServerStoreError('CURRENT_SESSION', 409, '不能撤销当前正在使用的会话，请使用退出结束它');
@@ -7554,15 +7554,47 @@ END;`);
     return { removed: Number(result.changes ?? 0) };
   }
 
-  async listAdminFailures(limit = 50): Promise<JsonRecord[]> {
+  async listAdminFailures(limit = 50, options?: { unresolvedOnly?: boolean }): Promise<JsonRecord[]> {
     await this.ready;
-    return (await this.driver.all<Record<string, unknown>>('SELECT * FROM admin_audit_failures ORDER BY id DESC LIMIT ?', [limit]))
+    const sql = options?.unresolvedOnly
+      ? 'SELECT * FROM admin_audit_failures WHERE resolved_at IS NULL ORDER BY id DESC LIMIT ?'
+      : 'SELECT * FROM admin_audit_failures ORDER BY id DESC LIMIT ?';
+    return (await this.driver.all<Record<string, unknown>>(sql, [limit]))
       .map((row) => ({
         id: Number(row['id']), at: String(row['at']), actorAccountId: row['actor_account_id'] ?? null,
         targetAccountId: row['target_account_id'] ?? null, action: String(row['action']),
         code: row['code'] ?? null, message: row['message'] ?? null, reason: row['reason'] ?? null,
         requestId: row['request_id'] ?? null,
+        resolvedAt: row['resolved_at'] ?? null,
+        resolvedBy: row['resolved_by'] ?? null,
       }));
+  }
+
+  async resolveAdminFailure(id: number, actorAccountId: string): Promise<{ found: boolean; resolvedAt: string }> {
+    await this.ready;
+    const existing = await this.driver.get<{ id: number; resolved_at: string | null }>(
+      'SELECT id, resolved_at FROM admin_audit_failures WHERE id = ?',
+      [id],
+    );
+    if (!existing) return { found: false, resolvedAt: '' };
+    const resolvedAt = existing.resolved_at ?? nowIso();
+    if (!existing.resolved_at) {
+      await this.driver.run(
+        'UPDATE admin_audit_failures SET resolved_at = ?, resolved_by = ? WHERE id = ? AND resolved_at IS NULL',
+        [resolvedAt, actorAccountId, id],
+      );
+    }
+    return { found: true, resolvedAt };
+  }
+
+  async resolveAllAdminFailures(actorAccountId: string): Promise<{ resolved: number; resolvedAt: string }> {
+    await this.ready;
+    const resolvedAt = nowIso();
+    const result = await this.driver.run(
+      'UPDATE admin_audit_failures SET resolved_at = ?, resolved_by = ? WHERE resolved_at IS NULL',
+      [resolvedAt, actorAccountId],
+    );
+    return { resolved: result.changes, resolvedAt };
   }
 
   /**

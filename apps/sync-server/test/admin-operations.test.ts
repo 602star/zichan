@@ -513,7 +513,19 @@ describe('management console operations', () => {
 
       // Failed attempts live outside the transactional audit.
       await store.recordAdminFailure({ action: 'state', code: 'PROTECTED_ACCOUNT', message: 'nope', requestId: 'req-1' });
-      expect((await store.listAdminFailures(5))[0]).toMatchObject({ action: 'state', code: 'PROTECTED_ACCOUNT', requestId: 'req-1' });
+      await store.recordAdminFailure({ action: 'updates', code: 'RECENT_LOGIN_REQUIRED', message: 'relogin', requestId: 'req-2' });
+      const failures = await store.listAdminFailures(5, { unresolvedOnly: true });
+      expect(failures).toHaveLength(2);
+      expect(failures[0]).toMatchObject({ action: 'updates', code: 'RECENT_LOGIN_REQUIRED', requestId: 'req-2', resolvedAt: null });
+
+      const firstId = Number(failures[0]!['id']);
+      await expect(store.resolveAdminFailure(firstId, 'account-owner')).resolves.toMatchObject({ found: true });
+      expect(await store.listAdminFailures(5, { unresolvedOnly: true })).toHaveLength(1);
+      expect(await store.listAdminFailures(5)).toHaveLength(2);
+
+      await expect(store.resolveAllAdminFailures('account-owner')).resolves.toMatchObject({ resolved: 1 });
+      expect(await store.listAdminFailures(5, { unresolvedOnly: true })).toHaveLength(0);
+      expect(await store.listAdminFailures(5)).toHaveLength(2);
     } finally { await store.close(); rmSync(dir, { recursive: true, force: true }); }
   });
 

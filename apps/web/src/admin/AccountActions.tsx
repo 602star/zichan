@@ -146,7 +146,7 @@ export function AccountActions({ client, target, canManage, canEditQuota, onDone
       {mode === 'role' ? (
         <div style={{ display: 'grid', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
           <strong>修改角色</strong>
-          <p style={muted}>需要最近 5 分钟内的登录。完成后会撤销目标账号的现有会话，权限变化立即生效。</p>
+          <p style={muted}>完成后会撤销目标账号的现有会话，权限变化立即生效。</p>
           <Field label="角色">
             <Select value={role} onChange={(event) => setRole(event.target.value as 'admin' | 'member' | 'viewer')}>
               <option value="member">普通用户</option>
