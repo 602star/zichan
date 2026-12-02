@@ -113,10 +113,11 @@ for (const width of [320, 390, 768, 1280]) {
     await trigger.click();
     const panel = page.getByRole('dialog', { name: '选择分类', exact: true });
     await fits(panel);
-    await panel.getByRole('button', { name: '返回一级分类', exact: true }).isVisible().then(async (visible) => {
-      if (visible) await panel.getByRole('button', { name: '返回一级分类', exact: true }).click();
-    });
+    await expect(panel.locator('.zc-category-parents')).toBeVisible();
+    await expect(panel.locator('.zc-category-children')).toBeVisible();
     await panel.getByRole('button', { name: '交通出行', exact: true }).click();
+    await expect(panel.locator('.zc-category-parents')).toBeVisible();
+    await expect(panel.getByRole('listbox', { name: '交通出行' })).toBeVisible();
     await panel.getByRole('button', { name: '关闭分类选择', exact: true }).focus();
     await page.keyboard.press('Shift+Tab');
     expect(await panel.evaluate((node) => node.contains(document.activeElement) && document.activeElement.getClientRects().length > 0)).toBe(true);
@@ -136,6 +137,8 @@ for (const width of [320, 390, 768, 1280]) {
     await expect(trigger).toBeFocused();
     await expect(trigger).toContainText('打车/网约车');
     await trigger.click();
+    await expect(panel.getByRole('button', { name: '交通出行', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.getByRole('option', { name: '打车/网约车', exact: true })).toHaveAttribute('aria-selected', 'true');
     await panel.getByLabel('搜索分类').fill('加油');
     await expect(panel.getByRole('option').first()).toContainText('交通出行');
     await expect.poll(async () => (await panel.boundingBox()).height).toBeLessThan(200);

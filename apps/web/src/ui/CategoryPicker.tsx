@@ -88,8 +88,6 @@ export function CategoryPicker(props: {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [activeParent, setActiveParent] = useState('');
-  const [childrenStep, setChildrenStep] = useState(false);
-  const [compact, setCompact] = useState(false);
   const [showHidden, setShowHidden] = useState(defaultShowHidden);
   const [placement, setPlacement] = useState<CSSProperties>({});
   const selected = options.find((option) => option.value === value);
@@ -121,7 +119,6 @@ export function CategoryPicker(props: {
       const oy = viewport?.offsetTop ?? 0;
       const coarse = window.matchMedia?.('(pointer: coarse)').matches === true;
       const width = Math.min(640, vw - 24);
-      setCompact(width < 360);
 
       // Size vertically to fit every top-level parent category without scrolling.
       const rowHeight = coarse ? 46 : 36;
@@ -164,7 +161,7 @@ export function CategoryPicker(props: {
       window.visualViewport?.removeEventListener('resize', position);
       window.visualViewport?.removeEventListener('scroll', position);
     };
-  }, [open, titleId, searching, activeParent, childrenStep, parentRowCount, hiddenCount]);
+  }, [open, titleId, searching, activeParent, parentRowCount, hiddenCount]);
 
   const optionRow = (option: FieldOption, parent: string) => {
     const parsed = splitCategoryLabel(option);
@@ -184,7 +181,7 @@ export function CategoryPicker(props: {
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
       {...(ariaLabel ? { 'aria-label': ariaLabel } : {})}
-      onClick={() => { setSearch(''); setChildrenStep(Boolean(selected || selectedParentSample)); setActiveParent(selectedParts?.parent ?? selectedParentName ?? ''); setOpen(true); }}
+      onClick={() => { setSearch(''); setActiveParent(selectedParts?.parent ?? selectedParentName ?? ''); setOpen(true); }}
       style={{ ...triggerStyle, display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', whiteSpace: 'normal', height: 'auto' }}>
       {selected ? <EntityIcon icon={categoryOptionIcon(selected)} color={selected.color} />
         : selectedParentSample && <EntityIcon icon={selectedParentSample.parentIcon || categoryIconValue(selectedParentSample.parentId ?? '')} color={selectedParentSample.parentColor ?? selectedParentSample.color} />}
@@ -223,21 +220,17 @@ export function CategoryPicker(props: {
         {groups.flatMap((group) => group.children.map((option) => optionRow(option, group.parent)))}
         {!groups.length && <p className="zc-meta" style={{ padding: '12px 14px' }}>没有匹配分类</p>}
       </div> : <>
-        <div className="zc-category-step-nav">
-          {childrenStep ? <button type="button" className="zc-btn" onClick={() => setChildrenStep(false)}>返回一级分类</button> : <span>选择一级分类</span>}
-          {childrenStep && <strong className="zc-category-option-text">{activeGroup?.parent}</strong>}
-        </div>
-        <div className={`zc-category-picker-grid${childrenStep ? ' is-children' : ''}`}>
-          <div className="zc-category-picker-list zc-category-parents" hidden={compact && childrenStep}>
+        <div className="zc-category-picker-grid">
+          <div className="zc-category-picker-list zc-category-parents">
             {allowEmpty && <button type="button" onClick={() => choose('')} className={`zc-category-parent-btn${!value ? ' is-active' : ''}`}>{emptyLabel}</button>}
             {groups.map((group) => <button key={group.parent} type="button" aria-pressed={activeGroup?.parent === group.parent}
-              onClick={() => { setActiveParent(group.parent); setChildrenStep(true); }} className={`zc-category-parent-btn${activeGroup?.parent === group.parent ? ' is-active' : ''}`}>
+              onClick={() => setActiveParent(group.parent)} className={`zc-category-parent-btn${activeGroup?.parent === group.parent ? ' is-active' : ''}`}>
               <EntityIcon icon={group.children[0]?.parentIcon || categoryIconValue(group.children[0]?.parentId ?? '')} color={group.children[0]?.parentColor ?? group.children[0]?.color} />
               <span className="zc-category-option-text">{group.parent}</span>
             </button>)}
             {!groups.length && <p className="zc-meta" style={{ padding: '12px 14px' }}>没有可选分类</p>}
           </div>
-          <div className="zc-category-picker-list zc-category-children" hidden={compact && !childrenStep} role="listbox" aria-label={activeGroup?.parent ?? '二级分类'}>
+          <div className="zc-category-picker-list zc-category-children" role="listbox" aria-label={activeGroup?.parent ?? '二级分类'}>
             {allowParentSelection && activeGroup && activeGroupParentId && (
               <button
                 type="button"
