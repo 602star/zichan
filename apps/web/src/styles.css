@@ -3956,10 +3956,14 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 
   .zc-modal-footer > div:last-child > button,
   .zc-confirm-actions > button {
-    flex: 1;
+    flex: 1 1 auto;
+    white-space: nowrap;
   }
   .zc-modal-footer > div:last-child > .zc-entry-save-primary {
-    flex: 2;
+    flex: 2 1 auto;
+  }
+  .zc-modal-footer > div:last-child:has(> button:nth-of-type(3)) > .zc-btn--primary {
+    flex: 1 0 100%;
   }
   .zc-confirm-actions.has-secondary {
     flex-direction: column-reverse;
@@ -4490,7 +4494,8 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   }
 
   .zc-report-driver-row > :last-child > button {
-    flex: 1;
+    flex: 1 1 auto;
+    white-space: nowrap;
   }
 
   .zc-responsive-action-row {
@@ -4500,11 +4505,13 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 
   .zc-responsive-action-row > span:last-child {
     display: flex;
+    flex-wrap: wrap;
     width: 100%;
   }
 
   .zc-responsive-action-row > span:last-child > button {
-    flex: 1;
+    flex: 1 1 auto;
+    white-space: nowrap;
   }
 
   .zc-game-header {
@@ -5150,8 +5157,8 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 }
 @media (max-width: 767px) {
   .zc-convert-toolbar { display: grid; gap: var(--sp-3); }
-  .zc-convert-toolbar-actions { grid-row: 1; margin-left: 0; }
-  .zc-convert-toolbar-actions > button { flex: 1; min-width: 0; padding-inline: var(--sp-2); }
+  .zc-convert-toolbar-actions { grid-row: 1; margin-left: 0; flex-wrap: wrap; }
+  .zc-convert-toolbar-actions > button { flex: 1 1 auto; min-width: 0; padding-inline: var(--sp-2); white-space: nowrap; }
   .zc-convert-view-tabs { grid-row: 2; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; overscroll-behavior-inline: contain; }
   .zc-convert-view-tabs > button { flex: 0 0 auto; }
   .zc-convert-filter-toggle { display: block; }
