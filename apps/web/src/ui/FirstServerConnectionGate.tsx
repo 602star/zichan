@@ -267,7 +267,7 @@ export function FirstServerConnectionGate({ onReady, onCancel, accountOnly = fal
     <PasswordRecovery baseUrl={address} expanded onComplete={(value) => { setUsername(value); setPassword(''); setRegistering(false); backAuth(); }} />
   </section></main>;
   return (
-    <main className="zc-auth-page" style={{ minHeight: '100dvh', overflowY: 'auto', padding: 'max(clamp(20px, 5vw, 64px), calc(16px + env(safe-area-inset-top))) clamp(20px, 5vw, 64px) max(clamp(20px, 5vw, 64px), calc(16px + env(safe-area-inset-bottom)))', boxSizing: 'border-box', background: 'var(--bg)', color: 'var(--text-primary)' }}>
+    <main className="zc-auth-page zc-auth-page--flow" style={{ color: 'var(--text-primary)' }}>
       <section style={{ width: accountOnly ? 'min(440px, 100%)' : 'min(780px, 100%)', margin: '0 auto' }}>
         {!accountOnly && <button type="button" onClick={onCancel} disabled={busy} className="zc-btn" style={{ minHeight: 34, padding: '0 11px' }}>返回模式选择</button>}
         <div className="zc-auth-brand"><BrandMark /><span>有本</span></div>

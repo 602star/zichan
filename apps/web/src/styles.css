@@ -42,7 +42,10 @@
 .zc-form-task-group { border: 0; min-width: 0; margin: 0; padding: 0; }
 .zc-form-task-group + .zc-form-task-group { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 20px; }
 .zc-form-task-group > legend { padding: 0 0 12px; font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-bold); }
-.zc-auth-page { min-height: 100dvh; padding: 24px; box-sizing: border-box; color: var(--fg); background: var(--bg); }
+.zc-auth-page { min-height: 100dvh; overflow-y: auto; padding: 24px; box-sizing: border-box; color: var(--fg); background: var(--bg); }
+.zc-auth-page--centered { display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); }
+.zc-auth-page--flow { padding: max(clamp(20px, 5vw, 64px), calc(16px + env(safe-area-inset-top))) clamp(20px, 5vw, 64px) max(clamp(20px, 5vw, 64px), calc(16px + env(safe-area-inset-bottom))); }
+.zc-auth-unlock-card { width: min(420px, 100%); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); padding: 24px; box-shadow: var(--shadow-lg); box-sizing: border-box; }
 .zc-auth-content { width: min(440px, 100%); margin-inline: auto; }
 .zc-auth-page h1 { font-family: var(--font-display); }
 .zc-auth-content > section { margin-top: 24px; }
@@ -3875,11 +3878,33 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .zc-dialog-body:last-child { padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom)); }
   .zc-dialog-foot { padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom)); }
 
+  .zc-auth-page {
+    min-height: var(--zc-vvh, 100dvh);
+    padding: max(20px, calc(12px + env(safe-area-inset-top))) 16px max(24px, calc(20px + env(safe-area-inset-bottom) + var(--zc-keyboard-inset, 0px)));
+  }
+  .zc-auth-page--centered {
+    align-content: start;
+    justify-items: center;
+  }
+  .zc-auth-unlock-card {
+    padding: 20px 18px;
+  }
+  .zc-auth-restore-card {
+    margin-top: 0 !important;
+  }
+  html[data-keyboard-open="true"] .zc-auth-page {
+    padding-top: max(12px, calc(8px + env(safe-area-inset-top)));
+    padding-bottom: calc(32px + var(--zc-keyboard-inset, 0px));
+  }
+  html[data-keyboard-open="true"] .zc-auth-brand {
+    margin-top: 0 !important;
+    margin-bottom: 6px !important;
+  }
   html[data-keyboard-open="true"] .zc-mobile-bottom-nav {
     display: none !important;
   }
   html[data-keyboard-open="true"] .zc-page-content {
-    padding-bottom: 16px;
+    padding-bottom: calc(24px + var(--zc-keyboard-inset, 0px));
   }
 
   .zc-confirm-panel {

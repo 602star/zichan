@@ -117,4 +117,34 @@ describe('mobile viewport sync', () => {
     expect(doc.count('focusin')).toBe(0);
     expect(doc.count('focusout')).toBe(0);
   });
+
+  it('publishes keyboard inset and scrolls occluded focused inputs into view', () => {
+    installMobileViewportSync();
+    expect(root.props.get('--zc-keyboard-inset')).toBe('0px');
+
+    const ElementCtor = (globalThis as { Element: new () => object }).Element;
+    const scrollIntoView = vi.fn();
+    doc.activeElement = Object.assign(new ElementCtor(), {
+      matches: () => true,
+      getBoundingClientRect: () => ({ top: 460, bottom: 504 }),
+      scrollIntoView,
+    });
+    vv.height = 480;
+    vv.emit('resize');
+    expect(root.props.get('--zc-keyboard-inset')).toBe('320px');
+
+    vi.advanceTimersByTime(150);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+
+    // An input already above the keyboard safe area does not trigger extra scrolling.
+    scrollIntoView.mockClear();
+    doc.activeElement = Object.assign(new ElementCtor(), {
+      matches: () => true,
+      getBoundingClientRect: () => ({ top: 120, bottom: 164 }),
+      scrollIntoView,
+    });
+    doc.emit('focusin');
+    vi.advanceTimersByTime(250);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
 });

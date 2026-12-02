@@ -326,25 +326,18 @@ function DeviceStorageGate(props: {
     );
   }
   return (
-    <div style={{
-      minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24,
-      background: 'var(--bg)', color: 'var(--text-primary)',
-    }}>
+    <main className="zc-auth-page zc-auth-page--centered" style={{ color: 'var(--text-primary)' }}>
       <form
+        className="zc-auth-unlock-card"
         onSubmit={(event) => {
           event.preventDefault();
           if (canSubmit) void props.onUnlock(password);
         }}
-        style={{ width: 'min(420px, 100%)', border: '1px solid var(--border)', background: 'var(--surface)', padding: 24, boxShadow: 'var(--shadow-lg)' }}
       >
         <div className="zc-auth-brand" style={{ marginTop: 0, marginBottom: 10 }}><BrandMark /><span>有本</span></div>
         <div style={{ fontSize: 'var(--fs-heading)', fontWeight: 'var(--fw-bold)' }}>{creating ? '保护本机账本' : '解锁本机账本'}</div>
         <div style={{ marginTop: 7, color: 'var(--text-secondary)', fontSize: 'var(--fs-body)', lineHeight: 1.55 }}>{props.state.message}</div>
-        <div style={{ marginTop: 5, color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)', lineHeight: 1.5 }}>
-          新账本使用同一个“账本密码”保护加密备份与端到端同步密钥；密码不会写入磁盘。
-          配置同步时会再次要求输入这个密码，名称相同，不是另一个密码。
-        </div>
-        <label style={{ display: 'block', marginTop: 20, fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>
+        <label style={{ display: 'block', marginTop: 16, fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>
           账本密码
           <input
             autoFocus
@@ -377,6 +370,10 @@ function DeviceStorageGate(props: {
         >
           {props.busy ? '正在解锁…' : creating ? '创建并打开' : '解锁'}
         </button>
+        <div style={{ marginTop: 12, color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)', lineHeight: 1.5 }}>
+          新账本使用同一个“账本密码”保护加密备份与端到端同步密钥；密码不会写入磁盘。
+          配置同步时会再次要求输入这个密码，名称相同，不是另一个密码。
+        </div>
         {props.state.initialized && (
           <button
             type="button"
@@ -399,7 +396,7 @@ function DeviceStorageGate(props: {
           </ConfirmDialog>
         )}
       </form>
-    </div>
+    </main>
   );
 }
 
