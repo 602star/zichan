@@ -128,7 +128,7 @@ test('customizes sidebar modules and keeps their order after reload', async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await mobile.getByRole('button', { name: '更多', exact: true }).click();
   await expect(drawer.locator('.zc-mobile-more-tile').filter({ hasText: '资料管理' })).toBeVisible();
-  await drawer.getByRole('button', { name: /关闭更多/ }).click();
+  await mobile.locator('button[aria-label=总览]').click();
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(sidebar.getByRole('button', { name: '资料管理', exact: true })).toHaveCount(0);
 });

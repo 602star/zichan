@@ -20,7 +20,7 @@ export async function enableEveryNavigationModule(page) {
     const drawer = page.getByRole('dialog', { name: /^更多/ });
     await expect(drawer.getByText('添加到桌面侧栏', { exact: true })).toHaveCount(0);
     for (const name of ['报表', '游戏赛季', '资料管理', '操作历史']) await expect(drawer.getByRole('button', { name: new RegExp(name) })).toBeVisible();
-    await drawer.getByRole('button', { name: /关闭更多/ }).click();
+    await page.locator('.zc-mobile-bottom-nav').locator('button[aria-label=总览]').click();
     return;
   }
   const boxes = page.locator('input[aria-label^="在侧边栏显示"]');

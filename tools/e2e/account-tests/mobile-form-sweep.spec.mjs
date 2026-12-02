@@ -57,7 +57,7 @@ async function verifyMobileModules(page) {
   await expect(drawer).toBeVisible();
   await expect(drawer.getByText('添加到桌面侧栏', { exact: true })).toHaveCount(0);
   for (const name of ['报表', '游戏赛季', '资料管理', '操作历史']) await expect(drawer.getByRole('button', { name: new RegExp(name) })).toBeVisible();
-  await drawer.getByRole('button', { name: /关闭更多/ }).click();
+  await page.locator('.zc-mobile-bottom-nav').locator('button[aria-label=总览]').click();
   await expect(drawer).toBeHidden();
   return [];
 }
@@ -107,7 +107,7 @@ async function assertEveryModuleReachable(page) {
   const drawer = page.getByRole('dialog', { name: /^更多/ });
   await expect(drawer).toBeVisible();
   const drawerLabels = [...(await drawer.locator('.zc-mobile-more-tile strong').allInnerTexts()), ...(await drawer.locator('.zc-task-list strong').allInnerTexts())];
-  await drawer.getByRole('button', { name: /关闭更多/ }).click();
+  await page.locator('.zc-mobile-bottom-nav').locator('button[aria-label=总览]').click();
   await expect(drawer).toBeHidden();
   expect(drawerLabels).toEqual(expect.arrayContaining(['资产转换', '游戏赛季', '报表', '资料管理', '操作历史', '设置', '我的账号']));
   expect(drawerLabels.join(' '), '未启用模块区应已清空').not.toContain('启用');
