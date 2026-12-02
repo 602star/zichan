@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampPreviewScreen, previewNavigation, PREVIEW_HIDDEN_SCREENS } from '../src/App.js';
+import { clampPreviewScreen, mobileScreenHistoryAction, previewNavigation, PREVIEW_HIDDEN_SCREENS } from '../src/App.js';
 import { defaultNavigationPreferences, NAVIGATION_ITEMS, type NavigationPreferences } from '../src/navigationPreferences.js';
 
 /**
@@ -46,5 +46,23 @@ describe('preview navigation', () => {
     for (const id of ['dashboard', 'transactions', 'reports', 'game'] as const) {
       expect(clampPreviewScreen(id)).toBe(id);
     }
+  });
+});
+
+describe('mobile screen history stack', () => {
+  it('keeps at most one secondary screen above the root tab and avoids 1-2-3 back loops', () => {
+    // Entering a "更多" secondary screen from a root tab keeps one back step.
+    expect(mobileScreenHistoryAction('dashboard', 'settings', false)).toBe('push');
+    expect(mobileScreenHistoryAction('dashboard', 'settings', true)).toBe('replace');
+
+    // Bouncing between secondary screens (via "← 更多" drawer or direct link) never grows the stack.
+    expect(mobileScreenHistoryAction('settings', 'reports', true)).toBe('defer-to-dialog-settle');
+    expect(mobileScreenHistoryAction('reports', 'manage', true)).toBe('defer-to-dialog-settle');
+    expect(mobileScreenHistoryAction('manage', 'settings', false)).toBe('replace');
+
+    // Switching root tabs or returning to a root tab replaces instead of stacking.
+    expect(mobileScreenHistoryAction('dashboard', 'transactions', false)).toBe('replace');
+    expect(mobileScreenHistoryAction('settings', 'transactions', false)).toBe('replace');
+    expect(mobileScreenHistoryAction('settings', 'transactions', true)).toBe('defer-to-dialog-settle');
   });
 });

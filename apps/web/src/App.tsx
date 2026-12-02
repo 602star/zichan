@@ -279,6 +279,22 @@ function importDiff(backup: LedgerBackup, snap: Snapshot | null): ImportDiff {
   }), { added: 0, updated: 0, unchanged: 0, byType: [], examples });
 }
 
+const MOBILE_ROOT_SCREENS = new Set<ScreenId>(['dashboard', 'transactions', 'assets']);
+
+export type MobileHistoryAction = 'push' | 'replace' | 'defer-to-dialog-settle';
+
+export function mobileScreenHistoryAction(
+  from: ScreenId,
+  to: ScreenId,
+  hasDialogState: boolean,
+): MobileHistoryAction {
+  const enteringSecondaryFromRoot = MOBILE_ROOT_SCREENS.has(from) && !MOBILE_ROOT_SCREENS.has(to);
+  if (enteringSecondaryFromRoot) {
+    return hasDialogState ? 'replace' : 'push';
+  }
+  return hasDialogState ? 'defer-to-dialog-settle' : 'replace';
+}
+
 export function App() {
   const { store, bump, storageBackend, dataLocation, preview } = useStore();
   const snap = useSnapshot('shell');
@@ -313,8 +329,9 @@ export function App() {
     }
     if (window.matchMedia('(max-width: 767px)').matches) {
       const state = { zcScreen: next };
-      if (history.state?.zcDialog) history.replaceState(state, '');
-      else history.pushState(state, '');
+      const action = mobileScreenHistoryAction(screenRef.current, next, Boolean(history.state?.zcDialog));
+      if (action === 'replace') history.replaceState(state, '');
+      else if (action === 'push') history.pushState(state, '');
     }
     screenRef.current = next;
     setScreenState(next);
@@ -984,18 +1001,18 @@ function MobileNavigation(props: {
   return (
     <>
       <nav
-        className="zc-mobile-bottom-nav"
+        className={`zc-mobile-bottom-nav${props.moreOpen ? ' is-more-open' : ''}`}
         aria-label="移动端主导航"
         style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
       >
         {beforeQuick.map(({ id }) => (
-          <button key={id} aria-label={navigationLabel(id, props.ledgerMode, 'mobile')} className={props.screen === id ? 'is-active' : ''} onClick={() => props.onNavigate(id)}>
+          <button key={id} aria-label={navigationLabel(id, props.ledgerMode, 'mobile')} className={!props.moreOpen && props.screen === id ? 'is-active' : ''} onClick={() => props.onNavigate(id)}>
             <span><NavIcon id={id} size={19} /></span><small>{navigationLabel(id, props.ledgerMode, 'mobile')}</small>
           </button>
         ))}
-        <button className="zc-mobile-quick" aria-label="快速记账" onClick={props.onQuickTransaction}><span><PlusIcon size={24} /></span><small>记一笔</small></button>
+        <button className="zc-mobile-quick" aria-label="快速记账" onClick={() => { props.onMoreOpen(false); props.onQuickTransaction(); }}><span><PlusIcon size={24} /></span><small>记一笔</small></button>
         {afterQuick.map(({ id }) => (
-          <button key={id} aria-label={navigationLabel(id, props.ledgerMode, 'mobile')} className={props.screen === id ? 'is-active' : ''} onClick={() => props.onNavigate(id)}>
+          <button key={id} aria-label={navigationLabel(id, props.ledgerMode, 'mobile')} className={!props.moreOpen && props.screen === id ? 'is-active' : ''} onClick={() => props.onNavigate(id)}>
             <span><NavIcon id={id} size={19} /></span><small>{navigationLabel(id, props.ledgerMode, 'mobile')}</small>
           </button>
         ))}
@@ -1013,9 +1030,6 @@ function MobileNavigation(props: {
           header={
             <div className="zc-mobile-drawer-head">
               <h2 id={drawerTitleId} className="zc-mobile-drawer-title">更多</h2>
-              <button type="button" data-dialog-initial-focus aria-label="关闭更多页面" onClick={() => props.onMoreOpen(false)}>
-                <X size={20} aria-hidden="true" />
-              </button>
             </div>
           }
         >

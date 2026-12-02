@@ -27,10 +27,8 @@ for (const width of [320, 390]) test(`mobile menu has grid and task icons withou
   expect(await menu.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath(`more-${width}.png`) });
 
-  await menu.getByRole('button', { name: '关闭更多页面', exact: true }).click();
-  await expect(menu).toBeHidden();
-
   await nav.getByRole('button', { name: '收支', exact: true }).click();
+  await expect(menu).toBeHidden();
   const tabs = page.locator('.zc-transaction-local-tabs');
   await tabs.getByRole('button', { name: '预算', exact: true }).click();
   await expect(page.locator('.zc-ledger-page')).toHaveClass(/is-budget/);
