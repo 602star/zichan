@@ -177,8 +177,8 @@ test('320px dark entry and category choices stay visible without horizontal over
   await page.screenshot({ path: test.info().outputPath('entry-dark-320.png') });
   await form.getByLabel(/^分类/).click();
   const picker = page.getByRole('dialog', { name: '选择分类', exact: true });
-  await picker.getByRole('button', { name: '返回一级分类', exact: true }).click();
   await picker.getByRole('button', { name: '食品餐饮', exact: true }).click();
+  await expect(picker.getByRole('button', { name: '食品餐饮', exact: true })).toBeVisible();
   const icons = [];
   for (const name of ['买菜食材', '外卖', '堂食餐饮', '咖啡奶茶', '零食水果', '聚餐请客']) {
     const option = picker.getByRole('option', { name, exact: true });
