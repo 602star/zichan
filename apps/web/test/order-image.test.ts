@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageDimensions, mergeOcrLines, validateOrderImage } from '../src/order-capture/image.js';
+import { imageDimensions, mergeOcrLines, prepareOcrPixels, validateOrderImage } from '../src/order-capture/image.js';
 import { validateOcrManifest } from '../src/order-capture/resources.js';
 
 function png(width: number, height: number) {
@@ -27,5 +27,17 @@ describe('order image and public resource boundaries', () => {
     for (const path of ['https://example.com/model', 'ocr/../api/account', 'api/blobs', 'ocr/model?phone=123', 'assets/other.js']) {
       expect(() => validateOcrManifest({ ...manifest, resources: [{ ...manifest.resources[0], file: path }, ...manifest.resources.slice(1)] })).toThrow();
     }
+  });
+  it('inverts dark-mode screenshot tiles while leaving light-mode tiles untouched', () => {
+    const dark = { width: 2, height: 1, data: new Uint8ClampedArray([18, 18, 18, 255, 240, 240, 240, 255]) };
+    // Average luminance ~ 129 if 1 pixel dark + 1 bright -> make 3 dark + 1 bright (avg ~ 73 < 96)
+    const darkTile = { width: 4, height: 1, data: new Uint8ClampedArray([20, 20, 20, 255, 20, 20, 20, 255, 20, 20, 20, 255, 240, 240, 240, 255]) };
+    const lightTile = { width: 2, height: 1, data: new Uint8ClampedArray([245, 245, 245, 255, 20, 20, 20, 255]) };
+    expect(prepareOcrPixels(dark)).toBe(dark);
+    expect(prepareOcrPixels(lightTile)).toBe(lightTile);
+    const inverted = prepareOcrPixels(darkTile);
+    expect(inverted).not.toBe(darkTile);
+    expect([...inverted.data.slice(0, 4)]).toEqual([235, 235, 235, 255]);
+    expect([...inverted.data.slice(12, 16)]).toEqual([15, 15, 15, 255]);
   });
 });

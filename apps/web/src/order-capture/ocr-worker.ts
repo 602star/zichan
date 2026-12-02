@@ -4,7 +4,7 @@ import cvModule from '@techstark/opencv-js';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { env } from 'onnxruntime-web';
 import type { OcrMemoryAsset } from './resources.js';
-import { mergeOcrLines, validateOrderImage } from './image.js';
+import { mergeOcrLines, prepareOcrPixels, validateOrderImage } from './image.js';
 import type { OcrLine, OcrResult } from './types.js';
 
 const worker = self as DedicatedWorkerGlobalScope;
@@ -79,7 +79,7 @@ worker.onmessage = async (event: MessageEvent<{ id: number; file: Blob; baseUrl:
       const canvas = new OffscreenCanvas(Math.round(image.width * scale), Math.round(height * scale));
       canvas.getContext('2d')!.drawImage(image, 0, y, image.width, height, 0, 0, canvas.width, canvas.height);
       const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-      const mat = cv.matFromImageData(pixels);
+      const mat = cv.matFromImageData(prepareOcrPixels(pixels));
       let result;
       try { [result] = await engine.predict(mat); }
       finally { mat.delete(); }
