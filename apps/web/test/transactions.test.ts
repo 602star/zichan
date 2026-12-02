@@ -293,7 +293,7 @@ describe('buildTransactions', () => {
       },
     });
 
-    expect(vm.items.map((x) => x.tx.id)).toEqual(['big-lunch', 'reimburse']);
+    expect(vm.items.map((x) => x.tx.id)).toEqual(['reimburse', 'big-lunch']);
   });
 
   it('handles transfers, split categories, budgets and account ledger', () => {
@@ -957,5 +957,67 @@ describe('expense composition', () => {
     // The current-month figures come from the same read, so widening it is not a filter.
     expect(twelve.expense).toBe(six.expense);
     expect(twelve.income).toBe(six.income);
+  });
+
+  it('orders same-day transactions by payment time descending instead of updatedAt', () => {
+    const s = makeSnapshot();
+    s.transactions = [
+      makeTransaction({
+        id: 'morning-edited-late',
+        date: '2026-03-03',
+        time: '08:20',
+        occurredAtUtc: '2026-03-03T00:20:00.000Z',
+        createdAt: '2026-03-03T15:00:00.000Z',
+        updatedAt: '2026-03-03T22:00:00.000Z',
+        category: 'food',
+        amount: '15',
+        assetId: s.ids.gbp,
+      }),
+      makeTransaction({
+        id: 'dinner',
+        date: '2026-03-03',
+        time: '19:45',
+        occurredAtUtc: '2026-03-03T11:45:00.000Z',
+        createdAt: '2026-03-03T11:46:00.000Z',
+        updatedAt: '2026-03-03T11:46:00.000Z',
+        category: 'food',
+        amount: '60',
+        assetId: s.ids.gbp,
+      }),
+      makeTransaction({
+        id: 'date-only-early-edited',
+        date: '2026-03-03',
+        createdAt: '2026-03-03T01:00:00.000Z',
+        updatedAt: '2026-03-03T23:00:00.000Z',
+        category: 'food',
+        amount: '8',
+        assetId: s.ids.gbp,
+      }),
+      makeTransaction({
+        id: 'date-only-later',
+        date: '2026-03-03',
+        createdAt: '2026-03-03T10:00:00.000Z',
+        updatedAt: '2026-03-03T10:00:00.000Z',
+        category: 'food',
+        amount: '9',
+        assetId: s.ids.gbp,
+      }),
+    ];
+    const expected = ['dinner', 'morning-edited-late', 'date-only-later', 'date-only-early-edited'];
+
+    expect(buildFilteredTransactions(s, monthFilters()).map((tx) => tx.id)).toEqual(expected);
+
+    const vm = buildTransactions(s, monthFilters());
+    expect(vm.groups[0]?.items.map((item) => item.tx.id)).toEqual(expected);
+    const day3 = vm.calendarDays.find((day) => day.date === '2026-03-03');
+    expect(day3?.items.map((item) => item.tx.id)).toEqual(expected);
+
+    const readModelVm = buildTransactionsFromReadModel(s, monthFilters(), {
+      page: s,
+      summaryAggregates: [],
+      filteredAggregates: [],
+      filteredCount: s.transactions.length,
+    });
+    expect(readModelVm.groups[0]?.items.map((item) => item.tx.id)).toEqual(expected);
   });
 });

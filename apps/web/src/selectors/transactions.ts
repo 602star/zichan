@@ -865,13 +865,42 @@ function itemForTransaction(snap: Snapshot, tx: Transaction, report: ReportCurre
   };
 }
 
+function compareCodePointDesc(left: string, right: string): number {
+  return left < right ? 1 : left > right ? -1 : 0;
+}
+
+function transactionPaymentTimeKey(tx: Pick<Transaction, 'date' | 'time' | 'occurredAtUtc'>): string {
+  const occurredAtUtc = tx.occurredAtUtc?.trim();
+  if (occurredAtUtc) return occurredAtUtc;
+  const time = tx.time?.trim();
+  if (!time) return '';
+  return `${tx.date}T${time.length === 5 ? `${time}:00` : time}.000Z`;
+}
+
+export function compareTransactionsByPaymentTimeDesc(
+  snap: Snapshot,
+  left: Transaction,
+  right: Transaction,
+): number {
+  const dateOrder = compareCodePointDesc(transactionEffectDate(snap, left), transactionEffectDate(snap, right));
+  if (dateOrder !== 0) return dateOrder;
+  const leftPaymentTime = transactionPaymentTimeKey(left);
+  const rightPaymentTime = transactionPaymentTimeKey(right);
+  const hasTimeOrder = Number(Boolean(rightPaymentTime)) - Number(Boolean(leftPaymentTime));
+  if (hasTimeOrder !== 0) return hasTimeOrder;
+  const paymentTimeOrder = compareCodePointDesc(leftPaymentTime, rightPaymentTime);
+  if (paymentTimeOrder !== 0) return paymentTimeOrder;
+  return compareCodePointDesc(left.createdAt ?? '', right.createdAt ?? '')
+    || compareCodePointDesc(left.id, right.id);
+}
+
 export function buildFilteredTransactions(snap: Snapshot, filters: TransactionFilters): Transaction[] {
   assertFiniteAmountFilters(filters);
   const asOf = ledgerAsOfDate(snap);
   const range = transactionDateRange(asOf, filters);
   return snap.transactions
     .filter((t) => isTransactionActive(t) && matches(snap, t, filters, range, transactionEffectDate(snap, t)))
-    .sort((a, b) => transactionEffectDate(snap, b).localeCompare(transactionEffectDate(snap, a)) || b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => compareTransactionsByPaymentTimeDesc(snap, a, b));
 }
 
 function calendarMonthForRange(asOf: string, range: TransactionRange): string {
@@ -886,7 +915,7 @@ function buildCalendarDays(snap: Snapshot, filters: TransactionFilters, calendar
   const range = { from: `${calendarMonth}-01`, to: shiftDays(`${addMonths(calendarMonth, 1)}-01`, -1) };
   const rows = snap.transactions
     .filter((t) => isTransactionActive(t) && t.type !== 'transfer' && matches(snap, t, filters, range, transactionEffectDate(snap, t)))
-    .sort((a, b) => transactionEffectDate(snap, b).localeCompare(transactionEffectDate(snap, a)) || b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => compareTransactionsByPaymentTimeDesc(snap, a, b));
   const byDate = new Map<string, Transaction[]>();
   for (const tx of rows) {
     const reportDate = transactionEffectDate(snap, tx);
@@ -1129,7 +1158,7 @@ export function buildTransactionsFromReadModel(
   const month = asOf.slice(0, 7);
   const filtered = [...snap.transactions]
     .filter(isTransactionActive)
-    .sort((left, right) => right.date.localeCompare(left.date) || right.updatedAt.localeCompare(left.updatedAt));
+    .sort((left, right) => compareTransactionsByPaymentTimeDesc(snap, left, right));
   const items = filtered.map((transaction) => itemForTransaction(snap, transaction, report));
   const groups = new Map<string, TransactionGroupVM>();
   for (const item of items) {

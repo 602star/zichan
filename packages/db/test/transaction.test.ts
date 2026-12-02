@@ -1220,4 +1220,88 @@ describe('transactions persistence', () => {
       await second.close();
     }
   });
+
+  it('orders same-day transactions by payment time descending across browse pages and dashboard recent list', async () => {
+    const store = await openTransactionLedger();
+    try {
+      const entries = [
+        tx({
+          id: 'tx-morning-backfilled',
+          date: '2026-03-10',
+          time: '08:15',
+          timezone: 'Asia/Shanghai',
+          createdAt: '2026-03-10T15:00:00.000Z',
+          updatedAt: '2026-03-10T16:00:00.000Z',
+          amount: '12',
+        }),
+        tx({
+          id: 'tx-evening',
+          date: '2026-03-10',
+          time: '19:30',
+          timezone: 'Asia/Shanghai',
+          createdAt: '2026-03-10T11:31:00.000Z',
+          updatedAt: '2026-03-10T11:31:00.000Z',
+          amount: '88',
+        }),
+        tx({
+          id: 'tx-noon-sec',
+          date: '2026-03-10',
+          time: '12:00:30',
+          timezone: 'Asia/Shanghai',
+          createdAt: '2026-03-10T04:01:00.000Z',
+          updatedAt: '2026-03-10T04:01:00.000Z',
+          amount: '25',
+        }),
+        tx({
+          id: 'tx-noon-min',
+          date: '2026-03-10',
+          time: '12:00',
+          timezone: 'Asia/Shanghai',
+          createdAt: '2026-03-10T04:05:00.000Z',
+          updatedAt: '2026-03-10T04:05:00.000Z',
+          amount: '20',
+        }),
+        tx({
+          id: 'tx-date-only-early-edited',
+          date: '2026-03-10',
+          createdAt: '2026-03-10T01:00:00.000Z',
+          updatedAt: '2026-03-10T20:00:00.000Z',
+          amount: '5',
+        }),
+        tx({
+          id: 'tx-date-only-late',
+          date: '2026-03-10',
+          createdAt: '2026-03-10T09:00:00.000Z',
+          updatedAt: '2026-03-10T09:00:00.000Z',
+          amount: '6',
+        }),
+      ];
+      for (const entry of entries) {
+        await saveTransaction(store, entry);
+      }
+
+      const expectedOrder = [
+        'tx-evening',
+        'tx-noon-sec',
+        'tx-noon-min',
+        'tx-morning-backfilled',
+        'tx-date-only-late',
+        'tx-date-only-early-edited',
+      ];
+
+      const full = await store.transactionBrowsePage({ from: '2026-03-10', to: '2026-03-10', limit: 20 });
+      expect(full.transactions.map((row) => row.id)).toEqual(expectedOrder);
+
+      const pagedIds: string[] = [];
+      for await (const page of store.iterateTransactionBrowse({ from: '2026-03-10', to: '2026-03-10', pageSize: 2 })) {
+        pagedIds.push(...page.transactions.map((row) => row.id));
+      }
+      expect(pagedIds).toEqual(expectedOrder);
+
+      const dashboard = await store.dashboardTransactionReadModel({ from: '2026-03-10', to: '2026-03-10', activityLimit: 10 });
+      expect(dashboard.recentTransactions.map((row) => row.id)).toEqual(expectedOrder);
+    } finally {
+      await store.close();
+    }
+  });
 });

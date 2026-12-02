@@ -1399,6 +1399,35 @@ function exactPositiveDecimalPredicate(
 const TRANSACTION_REPORT_DATE_SQL =
   "CASE WHEN t.type = 'refund' THEN COALESCE(t.refund_effect_date, t.date) ELSE t.date END";
 
+const TRANSACTION_PAYMENT_TIME_KEY_SQL = `CASE
+  WHEN t.occurred_at_utc IS NOT NULL AND t.occurred_at_utc <> '' THEN t.occurred_at_utc
+  WHEN t.time IS NOT NULL AND t.time <> '' THEN
+    t.date || 'T' || CASE WHEN LENGTH(t.time) = 5 THEN t.time || ':00' ELSE t.time END || '.000Z'
+  ELSE ''
+END`;
+
+const TRANSACTION_TIME_SORT_KEY_SQL = `(CASE
+  WHEN (t.occurred_at_utc IS NOT NULL AND t.occurred_at_utc <> '') OR (t.time IS NOT NULL AND t.time <> '') THEN '1'
+  ELSE '0'
+END || '|' || ${TRANSACTION_PAYMENT_TIME_KEY_SQL} || '|' || COALESCE(t.created_at, ''))`;
+
+const TRANSACTION_BROWSE_SORT_KEY_SQL = `(${TRANSACTION_REPORT_DATE_SQL} || '|' || ${TRANSACTION_TIME_SORT_KEY_SQL})`;
+
+function transactionBrowseSortKey(transaction: import('@zichan/core').Transaction): string {
+  const reportDate = transaction.type === 'refund'
+    ? transaction.refundEffectDate ?? transaction.date
+    : transaction.date;
+  const occurredAtUtc = transaction.occurredAtUtc ?? '';
+  const time = transaction.time ?? '';
+  const paymentTimeKey = occurredAtUtc
+    ? occurredAtUtc
+    : time
+      ? `${transaction.date}T${time.length === 5 ? `${time}:00` : time}.000Z`
+      : '';
+  const hasTime = paymentTimeKey ? '1' : '0';
+  return `${reportDate}|${hasTime}|${paymentTimeKey}|${transaction.createdAt ?? ''}`;
+}
+
 function accountPostingIncludedSql(column: string): string {
   const assetColumn = column === 't.transfer_account_id' ? 'COALESCE(t.transfer_asset_id, t.asset_id)' : 't.asset_id';
   return `NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = ${column} AND a.is_deleted = 0 AND (
@@ -1712,7 +1741,7 @@ function transactionBrowseFilter(input: TransactionBrowseInput, includeCursor: b
     clauses.push(`(${groupSql.join(' OR ')})`);
   }
   if (includeCursor && input.cursor) {
-    clauses.push(`(${TRANSACTION_REPORT_DATE_SQL} < ? OR (${TRANSACTION_REPORT_DATE_SQL} = ? AND t.id < ?))`);
+    clauses.push(`(${TRANSACTION_BROWSE_SORT_KEY_SQL} < ? OR (${TRANSACTION_BROWSE_SORT_KEY_SQL} = ? AND t.id < ?))`);
     params.push(input.cursor.value as SqlParam, input.cursor.value as SqlParam, input.cursor.id);
   }
   return { clauses, params };
@@ -2471,7 +2500,7 @@ export class SqlLedgerStore implements LedgerStore {
       this.driver.all<Record<string, unknown>>(
         `SELECT t.* FROM transactions t
          WHERE ${pageFilter.clauses.join(' AND ')}
-         ORDER BY ${TRANSACTION_REPORT_DATE_SQL} DESC, t.id DESC
+         ORDER BY ${TRANSACTION_BROWSE_SORT_KEY_SQL} DESC, t.id DESC
          LIMIT ?`,
         [...pageFilter.params, limit + 1],
       ),
@@ -2568,9 +2597,7 @@ export class SqlLedgerStore implements LedgerStore {
       }
     }
     const last = transactions.at(-1);
-    const lastDate = last
-      ? (last.type === 'refund' ? last.refundEffectDate ?? last.date : last.date)
-      : undefined;
+    const lastSortKey = last ? transactionBrowseSortKey(last) : undefined;
     return {
       transactions,
       transactionSplits,
@@ -2582,7 +2609,7 @@ export class SqlLedgerStore implements LedgerStore {
       refundsByOriginal,
       totalCount: Number(countRow?.count ?? 0),
       hasMore,
-      ...(hasMore && last && lastDate ? { nextCursor: { value: lastDate, id: last.id } } : {}),
+      ...(hasMore && last && lastSortKey ? { nextCursor: { value: lastSortKey, id: last.id } } : {}),
     };
   }
 
@@ -2797,7 +2824,7 @@ export class SqlLedgerStore implements LedgerStore {
       this.driver.all<Record<string, unknown>>(
         `SELECT t.* FROM transactions t
          WHERE ${activityClauses.join(' AND ')}
-         ORDER BY t.date DESC, t.id DESC
+         ORDER BY t.date DESC, ${TRANSACTION_TIME_SORT_KEY_SQL} DESC, t.id DESC
          LIMIT ?`,
         [...activityParams, activityLimit],
       ),
