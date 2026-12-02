@@ -1,6 +1,6 @@
 [package]
 name = "zichan"
-version = "0.8.3"
+version = "0.8.4"
 description = "有本 · 收支与资产账本"
 edition = "2021"
 rust-version = "1.90"
