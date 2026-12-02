@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -6,6 +6,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const gradlePath = resolve(here, '../src-tauri/gen/android/app/build.gradle.kts');
 const activityPath = resolve(here, '../src-tauri/gen/android/app/src/main/java/com/zichan/ledger/MainActivity.kt');
 const activityTemplatePath = resolve(here, '../android/MainActivity.kt');
+const androidIconsDir = resolve(here, '../src-tauri/icons/android');
+const androidResDir = resolve(here, '../src-tauri/gen/android/app/src/main/res');
 
 if (!existsSync(gradlePath)) {
   throw new Error('Android 工程尚未生成，请先运行 npm run android:init -w @zichan/desktop');
@@ -33,4 +35,13 @@ const activityTemplate = readFileSync(activityTemplatePath, 'utf8');
 if (readFileSync(activityPath, 'utf8') !== activityTemplate) {
   writeFileSync(activityPath, activityTemplate);
   console.log('已为 Android WebView 配置系统栏与刘海屏安全区域。');
+}
+
+if (existsSync(androidIconsDir) && existsSync(androidResDir)) {
+  cpSync(androidIconsDir, androidResDir, { recursive: true, force: true });
+  for (const stale of ['drawable-v24/ic_launcher_foreground.xml', 'drawable/ic_launcher_foreground.xml']) {
+    const stalePath = resolve(androidResDir, stale);
+    if (existsSync(stalePath)) rmSync(stalePath, { force: true });
+  }
+  console.log('已将新 Android 启动图标同步到生成工程资源目录。');
 }
