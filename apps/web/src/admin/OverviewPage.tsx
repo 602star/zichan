@@ -151,7 +151,7 @@ export function OverviewPage({ client, navigate, role }: {
               {overview.data.recentFailures.map((failure) => (
                 <li key={failure.id}>
                   {when(failure.at)} · {failure.action} · {failure.code ?? '未知错误'}{failure.requestId ? ` · 请求 ${failure.requestId}` : ''}
-                  <Button onClick={() => navigate(failure.requestId ? `/logs?requestId=${encodeURIComponent(failure.requestId)}` : '/audit')}>查看相关记录</Button>
+                  <Button onClick={() => navigate(failure.requestId ? `/audit?requestId=${encodeURIComponent(failure.requestId)}` : '/audit')}>查看相关记录</Button>
                 </li>
               ))}
             </ul>

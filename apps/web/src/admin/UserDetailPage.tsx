@@ -201,7 +201,7 @@ export function UserDetailPage({ client, accountId, role, navigate, onChanged, s
                 {entry.requestId ? (
                   <span style={muted}> · 请求{' '}
                     <button type="button" className="zc-admin-inline-link"
-                      onClick={() => navigate(`/logs?requestId=${encodeURIComponent(entry.requestId ?? '')}`)}>{entry.requestId}</button>
+                      onClick={() => navigate(`/audit?requestId=${encodeURIComponent(entry.requestId ?? '')}`)}>{entry.requestId}</button>
                   </span>
                 ) : null}
               </li>

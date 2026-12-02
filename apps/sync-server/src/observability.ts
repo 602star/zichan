@@ -132,7 +132,19 @@ export class ObservabilityStore {
   async accessEvents(from: string, until: string, filters: { requestId?: string; route?: string; status?: string; ip?: string; cursor?: string }) {
     const conditions = ['at >= ?', 'at < ?'];
     const params: string[] = [from, until];
-    for (const [key, column] of [['requestId', 'request_id'], ['route', 'route'], ['status', 'status'], ['ip', 'source_ip']] as const) {
+    if (filters.requestId) {
+      const normalized = filters.requestId.trim().toLowerCase();
+      if (normalized) {
+        if (normalized.startsWith('req-')) {
+          conditions.push('lower(request_id) = ?');
+          params.push(normalized);
+        } else {
+          conditions.push('lower(request_id) IN (?, ?)');
+          params.push(normalized, `req-${normalized}`);
+        }
+      }
+    }
+    for (const [key, column] of [['route', 'route'], ['status', 'status'], ['ip', 'source_ip']] as const) {
       if (filters[key]) { conditions.push(`${column} = ?`); params.push(filters[key]!); }
     }
     if (filters.cursor) { conditions.push("at || '/' || id < ?"); params.push(filters.cursor); }

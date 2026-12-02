@@ -100,4 +100,42 @@ describe('shared log workspace records', () => {
       expect(result.entries[0]?.['message']).toBe('token=[已脱敏] resetCode=[已脱敏]');
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+
+  it('finds records by requestId across categories, tolerates case and missing req- prefix, widens default range, and paginates listLogs with requestId', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zichan-log-reqid-'));
+    const store = new SyncServerStore(join(dir, 'server.sqlite'), 'invite', 'srv-reqid');
+    try {
+      await store.ready;
+      const oldAt = new Date(Date.now() - 5 * 86_400_000).toISOString();
+      const nowAt = new Date().toISOString();
+      await store.appendLog({ id: 'old-req', at: oldAt, level: 'info', action: 'probe', message: 'older log', detail: { requestId: 'req-0123456789abcdef' } });
+      await store.appendLog({ id: 'extra-req', at: oldAt, level: 'info', action: 'probe', message: 'other log', detail: { requestId: 'req-0123456789abcdef-extra' } });
+      await store.appendLog({ id: 'page-1', at: nowAt, level: 'info', action: 'probe', message: 'first', detail: { requestId: 'req-paged-1' } });
+      await store.appendLog({ id: 'page-2', at: nowAt, level: 'info', action: 'probe', message: 'second', detail: { requestId: 'req-paged-1' } });
+      await store.observability.insertEvents([{ id: 'http-req', at: oldAt, method: 'GET', route: '/api/test', status: 500, durationMs: 1200, ip: '192.0.2.1', requestId: 'req-0123456789abcdef' }]);
+
+      // Default window widens to 90d when looking up by requestId (or req-... search), while explicit range=24h is respected.
+      const byExact = await store.logWorkspace.query(parseLogQuery('system', new URLSearchParams({ requestId: 'REQ-0123456789ABCDEF' })));
+      expect(byExact.entries.map((row) => row.id)).toEqual(['old-req']);
+      const bySuffix = await store.logWorkspace.query(parseLogQuery('system', new URLSearchParams({ requestId: '0123456789abcdef' })));
+      expect(bySuffix.entries.map((row) => row.id)).toEqual(['old-req']);
+      const byQuickSearch = await store.logWorkspace.query(parseLogQuery('system', new URLSearchParams({ search: 'req-0123456789abcdef' })));
+      expect(byQuickSearch.entries.map((row) => row.id)).toContain('old-req');
+      const narrowWindow = await store.logWorkspace.query(parseLogQuery('system', new URLSearchParams({ requestId: 'req-0123456789abcdef', range: '24h' })));
+      expect(narrowWindow.entries).toHaveLength(0);
+
+      const accessByReq = await store.logWorkspace.query(parseLogQuery('access', new URLSearchParams({ requestId: '0123456789abcdef' })));
+      expect(accessByReq.entries.map((row) => row.id)).toEqual(['http-req']);
+      const obsAccess = await store.observability.accessEvents(new Date(Date.now() - 10 * 86_400_000).toISOString(), new Date(Date.now() + 60_000).toISOString(), { requestId: 'REQ-0123456789ABCDEF' });
+      expect(obsAccess.events.map((row) => row.id)).toEqual(['http-req']);
+
+      // Legacy listLogs cursor + requestId pagination must keep SQL parameters aligned.
+      const firstPage = await store.listLogs({ limit: 1, requestId: 'REQ-PAGED-1' });
+      expect(firstPage.logs).toHaveLength(1);
+      expect(firstPage.nextCursor).toBeTruthy();
+      const secondPage = await store.listLogs({ limit: 1, requestId: 'REQ-PAGED-1', cursor: firstPage.nextCursor });
+      expect(secondPage.logs).toHaveLength(1);
+      expect(secondPage.logs[0]?.id).not.toBe(firstPage.logs[0]?.id);
+    } finally { await store.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
 });

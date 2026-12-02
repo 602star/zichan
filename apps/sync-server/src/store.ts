@@ -5802,13 +5802,24 @@ END;`);
     // The cursor is compared against the ordering expression, so the two are built together.
     const cursor = readCursor(options.cursor);
     const cursorClause = cursor ? sort.cursor(sort.value(cursor.value), cursor.id) : undefined;
-    if (cursorClause) clauses.push(cursorClause.sql);
+    if (cursorClause) { clauses.push(cursorClause.sql); params.push(...cursorClause.params); }
     // Request IDs are correlation keys: a prefix match can attach another request's evidence.
-    if (options.requestId) { clauses.push("json_extract(detail_json, '$.requestId') = ?"); params.push(options.requestId); }
+    if (options.requestId) {
+      const normalized = options.requestId.trim().toLowerCase();
+      if (normalized) {
+        if (normalized.startsWith('req-')) {
+          clauses.push("lower(json_extract(detail_json, '$.requestId')) = ?");
+          params.push(normalized);
+        } else {
+          clauses.push("lower(json_extract(detail_json, '$.requestId')) IN (?, ?)");
+          params.push(normalized, `req-${normalized}`);
+        }
+      }
+    }
     let sql = "SELECT *, CASE level WHEN 'error' THEN 3 WHEN 'warn' THEN 2 WHEN 'info' THEN 1 ELSE 0 END AS level_rank FROM server_logs";
     if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
     sql += ` ORDER BY ${sort.orderBy} LIMIT ?`;
-    params.push(...(cursorClause ? cursorClause.params : []), options.limit + 1);
+    params.push(options.limit + 1);
     const rows = await this.driver.all<Record<string, unknown>>(sql, params);
     const page = rows.slice(0, options.limit).map((row): ServerLog => ({
       id: String(row['id']), at: String(row['at']), level: String(row['level']) as ServerLogLevel,

@@ -9,25 +9,28 @@ export const TREND_OPTIONS = [
   { value: '30d', label: '近 30 天' }, { value: '90d', label: '近 90 天' },
 ];
 
-export function trendQuery(query: URLSearchParams, presets: string[]) {
+export function trendQuery(query: URLSearchParams, presets: string[], fallbackRange?: string) {
   const explicit = query.has('from') || query.has('until') || query.get('range') === 'custom';
-  const range = explicit ? 'custom' : presets.includes(query.get('range') ?? '') ? query.get('range')!
+  const fallback = fallbackRange && presets.includes(fallbackRange) ? fallbackRange
     : presets.includes('24h') ? '24h' : presets[0] ?? '24h';
+  const range = explicit ? 'custom' : presets.includes(query.get('range') ?? '') ? query.get('range')! : fallback;
   const result = new URLSearchParams({ range });
   if (explicit) for (const key of ['from', 'until']) if (query.has(key)) result.set(key, query.get(key)!);
   return result.toString();
 }
 
-export function TrendTimeRange({ query, presets, maxDays, label, onChange }: {
+export function TrendTimeRange({ query, presets, maxDays, label, onChange, defaultRange: preferredDefault }: {
   query: URLSearchParams; presets: string[]; maxDays: number; label: string;
   onChange: (patch: Record<string, string>) => void;
+  defaultRange?: string;
 }) {
-  const key = trendQuery(query, presets);
+  const defaultRange = preferredDefault && presets.includes(preferredDefault) ? preferredDefault
+    : presets.includes('24h') ? '24h' : presets[0] ?? '24h';
+  const key = trendQuery(query, presets, defaultRange);
   const applied = new URLSearchParams(key);
   const [draftKey, setDraftKey] = useState('');
   const [draftAnchor, setDraftAnchor] = useState<{ key: string; at: number } | null>(null);
   const [error, setError] = useState('');
-  const defaultRange = presets.includes('24h') ? '24h' : presets[0] ?? '24h';
   const custom = applied.get('range') === 'custom' || draftKey === key;
   const bounds = useMemo(() => {
     const params = new URLSearchParams(key); const until = new Date(draftAnchor?.key === key ? draftAnchor.at : Date.now());

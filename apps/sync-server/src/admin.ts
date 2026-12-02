@@ -1596,6 +1596,8 @@ export function createAdminRouter(deps: AdminRouterDeps) {
       if (username.length > 64) return send(res, 400, { error: 'username must not exceed 64 characters' });
       const term = (search.get('search') ?? '').trim();
       if (term.length > 128) return send(res, 400, { error: 'search must not exceed 128 characters' });
+      const requestId = (search.get('requestId') ?? '').trim();
+      if (requestId.length > 64) return send(res, 400, { error: 'requestId must not exceed 64 characters' });
       const { sort, error } = readListSort(search, LOG_SORT_OPTIONS, 'at');
       if (error) return send(res, 400, { error });
       const guard = cursorGuard(search, sort);
@@ -1607,7 +1609,7 @@ export function createAdminRouter(deps: AdminRouterDeps) {
         ...(from ? { from } : {}),
         ...(until ? { until } : {}),
         ...(search.get('cursor') ? { cursor: search.get('cursor')! } : {}),
-        ...(search.get('requestId') ? { requestId: search.get('requestId')! } : {}),
+        ...(requestId ? { requestId } : {}),
         ...(username ? { username } : {}),
         ...(term ? { search: term } : {}),
         ...(search.get('action') ? { action: search.get('action')! } : {}),

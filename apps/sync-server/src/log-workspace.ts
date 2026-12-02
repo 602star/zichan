@@ -63,7 +63,7 @@ const SOURCES: Record<Exclude<LogCategory, 'containers'>, string> = {
     UNION ALL SELECT 'failure-'||f.id,f.at,json_object('id','failure-'||f.id,'at',f.at,'actor',COALESCE(i.username,f.actor_account_id),
     'actorId',f.actor_account_id,'role',json_extract(c.payload,'$.role'),'ip',json_extract(c.payload,'$.ip'),
     'target',COALESCE(t.username,f.target_account_id,'server'),'targetId',f.target_account_id,'action',f.action,'result','failure',
-    'requestId',f.request_id,'reason',f.reason,'reasonCode',f.code,'message',f.message)
+    'requestId',COALESCE(f.request_id,json_extract(c.payload,'$.requestId')),'reason',f.reason,'reasonCode',f.code,'message',f.message)
     FROM admin_audit_failures f LEFT JOIN sync_account_identities i ON i.account_id=f.actor_account_id
     LEFT JOIN sync_account_identities t ON t.account_id=f.target_account_id
     LEFT JOIN obs_record_context c ON c.kind='failure' AND c.record_id=CAST(f.id AS TEXT)`,
@@ -92,7 +92,14 @@ export function parseLogQuery(category: string, search: URLSearchParams): LogQue
   if (!(LOG_CATEGORIES as readonly string[]).includes(category)) throw new LogQueryError('未知日志类别');
   const type = category as LogCategory;
   const now = new Date();
-  const range = search.get('range') ?? '24h';
+  const rawSearch = (search.get('search') ?? '').trim();
+  const hasCorrelationLookup = Boolean(
+    search.get('requestId')?.trim()
+    || search.get('jobId')?.trim()
+    || search.get('id')?.trim()
+    || /^req-[a-f0-9]{8,}$/i.test(rawSearch),
+  );
+  const range = search.get('range') ?? (hasCorrelationLookup && !search.get('from') && !search.get('until') ? '90d' : '24h');
   const spans: Record<string, number> = { '1h': 3600000, '24h': 86400000, '7d': 604800000, '30d': 2592000000, '90d': 7776000000 };
   if (!spans[range]) throw new LogQueryError('不支持的时间范围');
   const from = search.get('from') || new Date(now.getTime() - spans[range]!).toISOString();
@@ -172,6 +179,16 @@ export class LogWorkspaceStore {
     for (const [key, value] of Object.entries(query.filters)) {
       if (key === 'minDuration' || key === 'maxDuration') { where.push(`CAST(json_extract(record_json,'$.durationMs') AS REAL) ${key === 'minDuration' ? '>=' : '<='} ?`); params.push(Number(value)); }
       else if (key === 'actor' || key === 'target') { where.push(`(json_extract(record_json,'$.${key}') = ? OR json_extract(record_json,'$.${key}Id') = ?)`); params.push(value, value); }
+      else if (key === 'requestId') {
+        const normalized = value.toLowerCase();
+        if (normalized.startsWith('req-')) {
+          where.push(`lower(CAST(json_extract(record_json,'$.requestId') AS TEXT)) = ?`);
+          params.push(normalized);
+        } else {
+          where.push(`lower(CAST(json_extract(record_json,'$.requestId') AS TEXT)) IN (?, ?)`);
+          params.push(normalized, `req-${normalized}`);
+        }
+      }
       else { where.push(`CAST(json_extract(record_json,'$.${key}') AS TEXT) = ?`); params.push(value); }
     }
     if (query.search) { where.push('instr(lower(record_json), lower(?)) > 0'); params.push(query.search); }

@@ -25,9 +25,13 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
   const [trail, setTrail] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState('');
+  const activeFilterCount = filterFields.filter((field) => Boolean(query.get(field.key))).length;
+  const defaultRange = (query.get('requestId')?.trim() || query.get('jobId')?.trim() || /^req-[a-f0-9]{8,}$/i.test((query.get('search') ?? '').trim())) ? '90d' : '24h';
+  const [filtersOpen, setFiltersOpen] = useState(activeFilterCount > 0);
   useEffect(() => {
     setDraft(Object.fromEntries([...filterFields.map((field) => [field.key, query.get(field.key) ?? '']), ['search', query.get('search') ?? '']]));
     setSelected(undefined);
+    if (activeFilterCount > 0) setFiltersOpen(true);
     if (query.get('cursor') || query.get('until')) setFollowing(false);
   }, [category, signature]); // eslint-disable-line react-hooks/exhaustive-deps
   const resource = useResource(() => client.request<LogPage>(`/log-workspace/${category}?${query}`), [category, signature]);
@@ -42,8 +46,8 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
   </Field>;
   const update = (patch: Record<string, string>, paging = false) => {
     const next = new URLSearchParams(query);
-    if (!paging) for (const [key, value] of Object.entries(draft)) { if (value) next.set(key, value); else next.delete(key); }
-    for (const [key, value] of Object.entries(patch)) { if (value) next.set(key, value); else next.delete(key); }
+    if (!paging) for (const [key, value] of Object.entries(draft)) { const trimmed = value.trim(); if (trimmed) next.set(key, trimmed); else next.delete(key); }
+    for (const [key, value] of Object.entries(patch)) { const trimmed = value.trim(); if (trimmed) next.set(key, trimmed); else next.delete(key); }
     if (!paging) { next.delete('cursor'); setTrail([]); }
     navigate(`${definition.path}${next.size ? `?${next}` : ''}`);
   };
@@ -72,7 +76,7 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
       <Badge tone={resource.error || resource.stale || meta?.sourceState !== 'available' ? 'warn' : 'muted'}>{resource.error ? resource.stale ? '读取失败 · 旧数据' : '读取失败' : meta?.sourceState === 'stale' ? '宿主机快照过期' : meta?.sourceState === 'unconfigured' ? '未配置采集' : meta?.sourceState === 'error' ? '采集失败' : meta ? '查询已更新' : '等待读取'}</Badge>
       <span>来源：{category === 'containers' ? '宿主机 Docker 快照' : category === 'login' ? 'SQLite 认证审计' : category === 'operations' ? 'SQLite 管理审计' : category === 'tasks' ? 'SQLite 任务记录' : category === 'access' ? 'SQLite 错误与慢请求' : 'SQLite 系统日志'}</span>
       <span>更新：{meta?.dataAsOf ? new Date(meta.dataAsOf).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集'}</span>
-      <span>{query.get('from') || query.get('until') ? '自定义时间' : ({ '1h': '近 1 小时', '24h': '近 24 小时', '7d': '近 7 天', '30d': '近 30 天', '90d': '近 90 天' }[query.get('range') ?? '24h'])}</span>
+      <span>{query.get('from') || query.get('until') ? '自定义时间' : ({ '1h': '近 1 小时', '24h': '近 24 小时', '7d': '近 7 天', '30d': '近 30 天', '90d': '近 90 天' }[query.get('range') ?? defaultRange])}</span>
       <details><summary>来源与范围详情</summary><div><p>更新时间：{when(meta?.dataAsOf)} · 时区：{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>{meta ? <p>{when(meta.from)} 至 {when(meta.until)}</p> : null}{meta?.warnings.map((warning) => <p key={warning}>{warning}</p>)}</div></details>
     </div>
     {meta?.sourceState === 'unconfigured' ? <Notice tone="warn">请在宿主机启用容器日志白名单采集，将 container-logs.json 通过数据卷提供给应用。</Notice> : meta?.sourceState === 'error' ? <Notice tone="bad">宿主机日志快照读取失败，请检查采集器后刷新重试。</Notice> : null}
@@ -82,8 +86,8 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
           <TextInput aria-label="关键词" value={draft['search'] ?? ''} onChange={(event) => setDraft({ ...draft, search: event.target.value })} maxLength={128} placeholder={category === 'containers' ? '搜索容器输出' : '搜索消息、事件或上下文'} />
           <Button variant="primary" type="submit">查询日志</Button>
         </div>
-        <TrendTimeRange label="日志时间范围" query={query} presets={['1h', '24h', '7d', '30d', '90d']} maxDays={90} onChange={patch => update({ ...patch, ...(patch.range === 'custom' ? { range: '24h' } : {}) })} />
-        <details className="zc-admin-log-extra-filters"><summary>筛选条件{filterFields.some((field) => Boolean(query.get(field.key))) ? ` · ${filterFields.filter((field) => Boolean(query.get(field.key))).length} 项已启用` : ' · 按字段'}</summary>
+        <TrendTimeRange label="日志时间范围" query={query} presets={['1h', '24h', '7d', '30d', '90d']} maxDays={90} defaultRange={defaultRange} onChange={patch => update({ ...patch, ...(patch.range === 'custom' ? { range: defaultRange } : {}) })} />
+        <details className="zc-admin-log-extra-filters" open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}><summary>筛选条件{activeFilterCount ? ` · ${activeFilterCount} 项已启用` : ' · 按字段'}</summary>
           <div className="zc-admin-log-filters">{filterFields.map(filterControl)}</div>
           <div className="zc-admin-ops-toolbar" style={{ alignItems: 'flex-end' }}><Button variant="primary" type="submit">应用筛选</Button><Button onClick={() => { setTrail([]); navigate(definition.path); }}>清除筛选</Button>
             <Button aria-pressed={following} disabled={Boolean(query.get('cursor') || query.get('until'))} onClick={() => setFollowing(!following)}>{following ? '暂停追踪' : '追踪新日志'}</Button>
@@ -98,7 +102,7 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
       <div className="zc-admin-table zc-admin-log-table" data-category={category}><table>
         <thead><tr>{columns.map((field) => <th scope="col" key={field.key}>{field.label}</th>)}<th scope="col">详情</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((field) => <td key={field.key} data-column={field.key} data-label={field.label}><LogCell field={field} value={row[field.key]} record={row} />{field.supporting?.map((key) => { const secondary = definition.fields.find((f) => f.key === key); return secondary ? <small key={key}>{secondary.label}：{logFieldText(secondary, row[key], row)}</small> : null; })}</td>)}<td data-column="actions" data-label="详情"><Button onClick={() => { setNotice(''); setSelected(row); }}>查看详情</Button></td></tr>)}
-          {!rows.length ? <tr><td colSpan={columns.length + 1}>{resource.loading ? '正在读取日志…' : resource.error ? '读取失败，请点击刷新重试。' : '当前筛选范围内没有记录。可清除筛选或扩大时间范围。'}</td></tr> : null}
+          {!rows.length ? <tr><td colSpan={columns.length + 1}>{resource.loading ? '正在读取日志…' : resource.error ? '读取失败，请点击刷新重试。' : query.get('requestId') ? '当前日志分类与时间范围内没有该请求 ID 的记录。可切换顶部其他日志分类（如操作日志、登录日志、访问日志）或扩大时间范围。' : '当前筛选范围内没有记录。可清除筛选或扩大时间范围。'}</td></tr> : null}
         </tbody>
       </table></div>
       <div className="zc-admin-log-pager"><span>本页 {rows.length} 条</span>
@@ -131,7 +135,7 @@ function LogDetailDrawer({ client, category, entry, query, navigate, onClose }: 
       <div className="zc-admin-panel-header"><h3>{definition.title}详情</h3><Button onClick={onClose}>关闭详情</Button></div>
       <Loading loading={detail.loading} error={detail.error} stale={detail.stale} />{detail.error ? <Button onClick={detail.reload}>重试详情</Button> : null}
       <dl className="zc-admin-ops-facts">{definition.fields.filter((field) => !['minDuration','maxDuration'].includes(field.key) && field.kind !== 'json' && field.key !== 'stack').map((field) => <div key={field.key}><dt>{field.label}</dt><dd><LogCell field={field} value={full[field.key]} record={full} showRawCode /></dd></div>)}</dl>
-      {full['requestId'] ? <div className="zc-admin-ops-toolbar"><CopyValue value={String(full['requestId'])} label="复制 Request ID" />{category !== 'system' ? <Button onClick={() => related('/logs')}>关联系统日志</Button> : null}{category !== 'access' ? <Button onClick={() => related('/access-logs')}>关联访问日志</Button> : null}</div> : null}
+      {full['requestId'] ? <div className="zc-admin-ops-toolbar"><CopyValue value={String(full['requestId'])} label="复制 Request ID" />{category !== 'system' ? <Button onClick={() => related('/logs')}>关联系统日志</Button> : null}{category !== 'operations' ? <Button onClick={() => related('/audit')}>关联操作日志</Button> : null}{category !== 'access' ? <Button onClick={() => related('/access-logs')}>关联访问日志</Button> : null}</div> : null}
       {typeof full['ip'] === 'string' && full['ip'] ? <div className="zc-admin-ops-toolbar"><CopyValue value={full['ip']} label="复制 IP" /><Button onClick={() => { const next = new URLSearchParams(query); next.delete('cursor'); next.set('ip', String(full['ip'])); navigate(`${definition.path}?${next}`); }}>筛选此 IP</Button></div> : null}
       {category === 'tasks' ? <Button onClick={() => navigate(`/jobs?job=${encodeURIComponent(entry.id)}`)}>进入任务中心</Button> : null}
       {definition.fields.filter((field) => field.kind === 'json' || field.key === 'stack').map((field) => <details className="zc-admin-log-json" key={field.key} open={field.key === 'stack' && Boolean(full[field.key])}><summary>{field.label}</summary><pre>{logFieldText(field, full[field.key])}</pre></details>)}
