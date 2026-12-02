@@ -606,7 +606,9 @@ button,
 }
 .zc-card-band > * { min-width: 0; padding: var(--sp-4); }
 .zc-card-band > * + * { border-left: 1px solid var(--border); }
-.zc-card-band:not(.is-inset) .zc-card-metric-value { font-size: clamp(var(--fs-title), 12cqi, var(--fs-display)); }
+.zc-card-band:not(.is-inset) .zc-card-metric-value { font-size: clamp(13px, 11.5cqi, var(--fs-display)); white-space: nowrap; }
+.zc-card-band.zc-settings-health-grid .zc-card-metric-value,
+.zc-card-metric.is-detail .zc-card-metric-value { white-space: normal; }
 .zc-card-band.is-inset { border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
 .zc-card-band.is-inset > * { padding: var(--sp-4) var(--sp-3); }
 .zc-card-band.is-inset > :first-child { padding-left: 0; }
@@ -4165,6 +4167,7 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .zc-mobile-range-subtotal-amounts .is-expense { color: var(--negative); }
   .zc-mobile-range-subtotal-amounts .is-income { color: var(--positive); }
   .zc-transaction-summary-grid > :last-child { grid-column: auto; }
+  .zc-transaction-summary-grid.is-mobile-strip > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .zc-transaction-summary-grid > div {
     min-width: 0;
     padding: 9px 10px;
@@ -4174,15 +4177,15 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   }
   .zc-transaction-summary-metric {
     display: block;
+    container-type: inline-size;
   }
   .zc-transaction-summary-metric > div:nth-child(2) {
     max-width: 100%;
     margin-top: 4px;
-    font-size: var(--fs-summary-kpi-mobile);
-    white-space: normal;
-    overflow-wrap: anywhere;
-    overflow: visible;
-    text-overflow: clip;
+    font-size: clamp(13px, 11.5cqi, var(--fs-summary-kpi-mobile));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-align: left;
   }
   .zc-transaction-summary-metric > div:nth-child(3) {
@@ -5305,8 +5308,8 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 .zc-dashboard-overview.is-tight .zc-dashboard-overview-band > .zc-card-metric { padding-block: var(--sp-3); }
 .zc-dashboard-overview-band > .zc-card-metric + .zc-card-metric { border-left: 1px solid var(--border); }
 .zc-dashboard-overview-band > :first-child { padding-left: 0; }
-.zc-dashboard-overview-band .zc-card-metric-value { font-size: var(--fs-heading); }
-.zc-dashboard-overview-band .zc-dashboard-primary .zc-card-metric-value { font-size: var(--fs-display); }
+.zc-dashboard-overview-band .zc-card-metric-value { font-size: clamp(13px, 11.5cqi, var(--fs-heading)); white-space: nowrap; }
+.zc-dashboard-overview-band .zc-dashboard-primary .zc-card-metric-value { font-size: clamp(20px, 10.5cqi, var(--fs-display)); white-space: nowrap; }
 .zc-dashboard-investment-empty-note { margin-left: var(--sp-2); font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-tertiary); }
 .zc-dashboard-recent .zc-task-list button { min-height: 60px; }
 .zc-dashboard-recent .zc-task-list button:last-child { border-bottom: 0; }
@@ -5448,13 +5451,15 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .zc-agenda-value { grid-column: 2; max-width: none; justify-self: start; text-align: left; }
 }
 @media (max-width: 767px) {
-  .zc-dashboard-overview-band { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .zc-dashboard-overview-band > .zc-card-metric { padding: var(--sp-3) var(--sp-2); }
+  .zc-dashboard-overview-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zc-dashboard-overview-band > .zc-card-metric { padding: var(--sp-3) var(--sp-3); }
   .zc-dashboard-overview-band > .zc-dashboard-primary { grid-column: 1 / -1; padding: var(--sp-3) 0 var(--sp-3); border-left: 0; }
   .zc-dashboard-overview-band > .zc-card-metric:not(.zc-dashboard-primary) { border-top: 1px solid var(--border); }
-  .zc-dashboard-overview-band > .zc-card-metric:nth-child(2) { border-left: 0; }
-  .zc-dashboard-overview-band > .zc-card-metric:not(.zc-dashboard-primary) .zc-card-metric-value { font-size: var(--fs-body); }
-  .zc-dashboard-overview-band .zc-dashboard-primary .zc-card-metric-value { font-size: var(--fs-display); }
+  .zc-dashboard-overview-band > .zc-card-metric:nth-child(2) { border-left: 0; padding-left: 0; }
+  .zc-dashboard-overview-band > .zc-card-metric:nth-child(3) { padding-right: 0; }
+  .zc-dashboard-overview-band > .zc-card-metric:last-child { grid-column: 1 / -1; border-left: 0; padding-inline: 0; }
+  .zc-dashboard-overview-band > .zc-card-metric:not(.zc-dashboard-primary) .zc-card-metric-value { font-size: clamp(13px, 11.5cqi, var(--fs-title)); white-space: nowrap; }
+  .zc-dashboard-overview-band .zc-dashboard-primary .zc-card-metric-value { font-size: clamp(20px, 10.5cqi, var(--fs-display)); white-space: nowrap; }
   .zc-dashboard-period-select { min-width: 92px; max-width: 116px; }
   .zc-date-preset-row { display: flex; width: 100%; }
   .zc-date-reset { min-height: 44px; padding: 0 14px; }
