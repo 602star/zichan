@@ -2,10 +2,21 @@ import { accountLocalStorage } from './account-storage.js';
 import { isTauriRuntime, tauriInvoke } from './tauri.js';
 
 const DEVICE_PREFS_KEY = 'zichan.device.preferences.v1';
+export const DEFAULT_BIOMETRIC_RELOCK_MS = 30 * 60_000;
+export const BIOMETRIC_RELOCK_OPTIONS: ReadonlyArray<{ value: number | null; label: string }> = [
+  { value: 0, label: '立即（每次切回都验证）' },
+  { value: 30_000, label: '30 秒' },
+  { value: 60_000, label: '1 分钟' },
+  { value: 5 * 60_000, label: '5 分钟' },
+  { value: DEFAULT_BIOMETRIC_RELOCK_MS, label: '30 分钟（默认）' },
+  { value: null, label: '从不（仅冷启动验证）' },
+];
 let lastBiometricAuthAt = 0;
 
 export interface DevicePreferences {
   biometricLock: boolean;
+  /** Milliseconds in background before re-authenticating; `null` disables background relock (cold start only). */
+  biometricRelockMs: number | null;
   syncNotifications: boolean;
 }
 
@@ -51,12 +62,26 @@ function invokeRequired<T>(command: string, args?: Record<string, unknown>): Pro
   return request;
 }
 
+function normalizeBiometricRelockMs(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.round(value);
+  return DEFAULT_BIOMETRIC_RELOCK_MS;
+}
+
 export function readDevicePreferences(): DevicePreferences {
   try {
     const parsed = JSON.parse(accountLocalStorage.getItem(DEVICE_PREFS_KEY) ?? '{}') as Partial<DevicePreferences>;
-    return { biometricLock: parsed.biometricLock === true, syncNotifications: parsed.syncNotifications === true };
+    return {
+      biometricLock: parsed.biometricLock === true,
+      biometricRelockMs: normalizeBiometricRelockMs(parsed.biometricRelockMs),
+      syncNotifications: parsed.syncNotifications === true,
+    };
   } catch {
-    return { biometricLock: false, syncNotifications: false };
+    return {
+      biometricLock: false,
+      biometricRelockMs: DEFAULT_BIOMETRIC_RELOCK_MS,
+      syncNotifications: false,
+    };
   }
 }
 

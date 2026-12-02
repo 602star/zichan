@@ -29,10 +29,14 @@ export function NativeAccountGate({ onReady, onCancel }: { onReady: () => Promis
   const [offlineAvailable, setOfflineAvailable] = useState(false);
   const [offline, setOffline] = useState(false);
   const [biometricCandidate, setBiometricCandidate] = useState(false);
+  const [checkingBiometric, setCheckingBiometric] = useState(() => Boolean(
+    saved?.serverId && saved.accountId && readDevicePreferences().biometricLock,
+  ));
   const [biometricUnlocked, setBiometricUnlocked] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [biometricError, setBiometricError] = useState('');
   const [usePasswordFallback, setUsePasswordFallback] = useState(false);
+  const biometricBusyRef = useRef(false);
   const autoPrompted = useRef(false);
   const [profile, setProfile] = useState(() => {
     const first = loadSyncConnections()[0];
@@ -44,7 +48,8 @@ export function NativeAccountGate({ onReady, onCancel }: { onReady: () => Promis
   });
 
   const unlockWithBiometric = useCallback(async () => {
-    if (!saved || biometricBusy) return;
+    if (!saved || biometricBusyRef.current) return;
+    biometricBusyRef.current = true;
     setBiometricBusy(true);
     setBiometricError('');
     try {
@@ -59,20 +64,28 @@ export function NativeAccountGate({ onReady, onCancel }: { onReady: () => Promis
     } catch (reason) {
       setBiometricError(reason instanceof Error ? reason.message : String(reason));
     } finally {
+      biometricBusyRef.current = false;
       setBiometricBusy(false);
     }
-  }, [saved, biometricBusy]);
+  }, [saved]);
 
   useEffect(() => {
-    if (profile || !saved?.serverId || !saved.accountId || !readDevicePreferences().biometricLock) return;
+    if (profile || !saved?.serverId || !saved.accountId || !readDevicePreferences().biometricLock) {
+      setCheckingBiometric(false);
+      return;
+    }
     let active = true;
     void hasRememberedDevice(saved).then((ok) => {
-      if (!active || !ok) return;
+      if (!active) return;
+      setCheckingBiometric(false);
+      if (!ok) return;
       setBiometricCandidate(true);
       if (!autoPrompted.current) {
         autoPrompted.current = true;
         queueMicrotask(() => void unlockWithBiometric());
       }
+    }).catch(() => {
+      if (active) setCheckingBiometric(false);
     });
     return () => { active = false; };
   }, [profile, saved, unlockWithBiometric]);
@@ -103,6 +116,13 @@ export function NativeAccountGate({ onReady, onCancel }: { onReady: () => Promis
   }
   if (biometricUnlocked) return <Ready onReady={onReady} />;
   if (offline && saved) return <OfflineAccountGate connection={saved}><Ready onReady={onReady} /></OfflineAccountGate>;
+  if (!profile && saved && checkingBiometric && !usePasswordFallback) {
+    return (
+      <main className="zc-auth-page" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom))', boxSizing: 'border-box', background: 'var(--bg)', color: 'var(--text-primary)' }}>
+        <p role="status" className="zc-caption">正在准备生物识别解锁…</p>
+      </main>
+    );
+  }
   if (!profile && saved && biometricCandidate && !usePasswordFallback) {
     return (
       <main className="zc-auth-page" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom))', boxSizing: 'border-box', background: 'var(--bg)', color: 'var(--text-primary)' }}>

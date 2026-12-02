@@ -1,8 +1,21 @@
 import { aesGcmDecrypt, aesGcmEncrypt, createLedgerKeyEnvelope, encryptJson, decryptJson, hasNativeSubtle, newId, secureRandomBytes, unlockLedgerKeyEnvelope, type LedgerKeyEnvelope, type Encrypted, type LedgerCryptoSession } from '@zichan/core';
 import { accountLocalStorage, accountDatabaseName, activateWebAccount, webLedgerNamespace } from './account-storage.js';
 import { accountProtection, accountProtectionRevision, adoptAccountProtection, unlockAccountProtection, type UnlockedProtection } from './account-protection.js';
-import { unlockDeviceStorage, requireDeviceStorageSession, adoptBrowserDeviceSession } from './device-storage-key.js';
-import { requireLedgerCryptoSession } from './ledger-key-vault.js';
+import {
+  adoptBrowserDeviceSession,
+  adoptNativeDeviceSession,
+  nativePasswordSessionSnapshot,
+  requireDeviceStorageSession,
+  runtimeDeviceStorageSession,
+  unlockDeviceStorage,
+  type DeviceStorageSession,
+} from './device-storage-key.js';
+import {
+  adoptUnlockedLedgerKeyEnvelope,
+  requireLedgerCryptoSession,
+  runtimeLedgerCryptoSession,
+  storedLedgerKeyEnvelope,
+} from './ledger-key-vault.js';
 import type { SyncConnection } from './sync-config.js';
 import { isTauriRuntime } from './tauri.js';
 
@@ -11,6 +24,44 @@ const AAD = 'zichan-offline-access-v1';
 const LOCAL_TRUSTED_RECORD_KEY = 'local-access';
 let runtimeLocalPassphraseValue: string | null = null;
 interface OfflineRecord { envelope: LedgerKeyEnvelope; payload: Encrypted }
+
+type PackedLedgerCryptoSession = Omit<
+  LedgerCryptoSession,
+  'dataKeys' | 'attachmentSecret' | 'backupSecret' | 'retiredAttachmentSecrets' | 'retiredBackupSecrets'
+> & {
+  dataKeys: [string, number[]][];
+  attachmentSecret: number[];
+  backupSecret: number[];
+  retiredAttachmentSecrets?: number[][];
+  retiredBackupSecrets?: number[][];
+};
+
+type PackedDeviceStorageSession = Omit<DeviceStorageSession, 'cryptoSession'> & {
+  cryptoSession: PackedLedgerCryptoSession;
+};
+
+function packSession(session: LedgerCryptoSession): PackedLedgerCryptoSession {
+  return {
+    ...session,
+    dataKeys: [...session.dataKeys].map(([id, key]) => [id, Array.from(key)]),
+    attachmentSecret: Array.from(session.attachmentSecret),
+    backupSecret: Array.from(session.backupSecret),
+    retiredAttachmentSecrets: session.retiredAttachmentSecrets?.map((key) => Array.from(key)),
+    retiredBackupSecrets: session.retiredBackupSecrets?.map((key) => Array.from(key)),
+  };
+}
+
+function unpackSession(session: PackedLedgerCryptoSession): LedgerCryptoSession {
+  return {
+    ...session,
+    dataKeys: new Map(session.dataKeys.map(([id, values]) => [id, new Uint8Array(values)])),
+    attachmentSecret: new Uint8Array(session.attachmentSecret),
+    backupSecret: new Uint8Array(session.backupSecret),
+    retiredAttachmentSecrets: session.retiredAttachmentSecrets?.map((key) => new Uint8Array(key)),
+    retiredBackupSecrets: session.retiredBackupSecrets?.map((key) => new Uint8Array(key)),
+  };
+}
+
 /**
  * Native records keep a non-extractable CryptoKey that JavaScript can never read
  * back. Plain HTTP withholds SubtleCrypto, so the fallback must persist raw key
@@ -54,15 +105,15 @@ export async function rememberDevice(): Promise<void> {
   if (!state) throw new Error('请先解锁账号账本');
   const databaseName = accountDatabaseName();
   const aad = new TextEncoder().encode(databaseName);
-  const pack = (session: LedgerCryptoSession) => ({ ...session,
-    dataKeys: [...session.dataKeys].map(([id, key]) => [id, Array.from(key)]),
-    attachmentSecret: Array.from(session.attachmentSecret), backupSecret: Array.from(session.backupSecret),
-    retiredAttachmentSecrets: session.retiredAttachmentSecrets?.map(key => Array.from(key)),
-    retiredBackupSecrets: session.retiredBackupSecrets?.map(key => Array.from(key)),
-  });
   const device = requireDeviceStorageSession();
-  const plaintext = new TextEncoder().encode(JSON.stringify(isTauriRuntime() ? state : { version: 2, protection: state,
-    ledger: pack(requireLedgerCryptoSession()), device: { ...device, cryptoSession: pack(device.cryptoSession) } }));
+  const nativePassword = isTauriRuntime() ? nativePasswordSessionSnapshot() : undefined;
+  const plaintext = new TextEncoder().encode(JSON.stringify({
+    version: 2,
+    protection: state,
+    ledger: packSession(requireLedgerCryptoSession()),
+    device: { ...device, cryptoSession: packSession(device.cryptoSession) } satisfies PackedDeviceStorageSession,
+    ...(nativePassword ? { nativePassword: packSession(nativePassword) } : {}),
+  }));
   const expiresAt = Date.now() + 7 * 86400_000;
   if (hasNativeSubtle()) {
     const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -97,7 +148,17 @@ export async function rememberLocalDevicePassphrase(passphrase = runtimeLocalPas
   if (passphrase.length < 8) return false;
   const databaseName = accountDatabaseName();
   const aad = new TextEncoder().encode(`local:${databaseName}`);
-  const plaintext = new TextEncoder().encode(JSON.stringify({ v: 1, passphrase }));
+  const device = isTauriRuntime() ? runtimeDeviceStorageSession() : undefined;
+  const ledger = isTauriRuntime() ? runtimeLedgerCryptoSession() : undefined;
+  const body = device && device.state.kind === 'native-stronghold' && device.databaseKeyHex
+    ? {
+      v: 2,
+      passphrase,
+      device: { ...device, cryptoSession: packSession(device.cryptoSession) } satisfies PackedDeviceStorageSession,
+      ...(ledger ? { ledger: packSession(ledger) } : {}),
+    }
+    : { v: 1, passphrase };
+  const plaintext = new TextEncoder().encode(JSON.stringify(body));
   const expiresAt = Date.now() + 7 * 86400_000;
   if (hasNativeSubtle()) {
     const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -123,7 +184,14 @@ export async function hasRememberedLocalDevice(): Promise<boolean> {
   }
 }
 
-export async function readRememberedLocalDevicePassphrase(): Promise<string | null> {
+interface DecryptedLocalDeviceRecord {
+  v?: number;
+  passphrase?: unknown;
+  device?: PackedDeviceStorageSession;
+  ledger?: PackedLedgerCryptoSession;
+}
+
+async function readLocalDeviceRecord(): Promise<DecryptedLocalDeviceRecord | null> {
   const databaseName = accountDatabaseName();
   const record = await trustedStore<TrustedRecord | undefined>('readonly', (store) => store.get(LOCAL_TRUSTED_RECORD_KEY), databaseName);
   if (!record) return null;
@@ -135,10 +203,44 @@ export async function readRememberedLocalDevicePassphrase(): Promise<string | nu
   const plaintext = 'kind' in record
     ? await aesGcmDecrypt(record.key, record.iv, record.ciphertext, aad)
     : new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData: aad }, record.key, record.ciphertext));
-  const payload = JSON.parse(new TextDecoder().decode(plaintext)) as { v?: number; passphrase?: unknown };
-  return payload.v === 1 && typeof payload.passphrase === 'string' && payload.passphrase.length >= 8
+  return JSON.parse(new TextDecoder().decode(plaintext)) as DecryptedLocalDeviceRecord;
+}
+
+export async function readRememberedLocalDevicePassphrase(): Promise<string | null> {
+  const payload = await readLocalDeviceRecord();
+  return payload && (payload.v === 1 || payload.v === 2) && typeof payload.passphrase === 'string' && payload.passphrase.length >= 8
     ? payload.passphrase
     : null;
+}
+
+export async function unlockRememberedLocalDevice(): Promise<{ kind: 'fast' | 'passphrase'; passphrase: string } | null> {
+  const payload = await readLocalDeviceRecord();
+  if (!payload || (payload.v !== 1 && payload.v !== 2) || typeof payload.passphrase !== 'string' || payload.passphrase.length < 8) {
+    return null;
+  }
+  if (payload.v === 2 && isTauriRuntime() && payload.device) {
+    try {
+      adoptNativeDeviceSession(
+        { ...payload.device, cryptoSession: unpackSession(payload.device.cryptoSession) },
+        { vaultPassword: payload.passphrase },
+      );
+      if (payload.ledger) {
+        const envelope = storedLedgerKeyEnvelope();
+        const ledger = unpackSession(payload.ledger);
+        if (envelope
+          && envelope.ledgerId === ledger.ledgerId
+          && envelope.keyringId === ledger.keyringId
+          && envelope.generation === ledger.generation) {
+          adoptUnlockedLedgerKeyEnvelope(envelope, ledger);
+        }
+      }
+      setRuntimeLocalPassphrase(payload.passphrase);
+      return { kind: 'fast', passphrase: payload.passphrase };
+    } catch {
+      // Fall back to full passphrase unlock if cached native metadata changed.
+    }
+  }
+  return { kind: 'passphrase', passphrase: payload.passphrase };
 }
 
 export async function forgetLocalDevicePassphrase(): Promise<void> {
@@ -189,15 +291,19 @@ export async function unlockRememberedDevice(profile: SyncConnection): Promise<b
     || state.info.replica.replicaId !== profile.replicaId || state.info.replica.streamEpoch !== profile.streamEpoch) return false;
   if (!isTauriRuntime()) activateWebAccount(profile.serverId!, profile.accountId!, profile.replicaId);
   if (payload.version === 2) {
-    const unpack = (session: Omit<LedgerCryptoSession, 'dataKeys' | 'attachmentSecret' | 'backupSecret' | 'retiredAttachmentSecrets' | 'retiredBackupSecrets'>
-      & { dataKeys: [string, number[]][]; attachmentSecret: number[]; backupSecret: number[]; retiredAttachmentSecrets?: number[][]; retiredBackupSecrets?: number[][] }): LedgerCryptoSession => ({
-      ...session, dataKeys: new Map(session.dataKeys.map(([id, values]) => [id, new Uint8Array(values)])),
-      attachmentSecret: new Uint8Array(session.attachmentSecret), backupSecret: new Uint8Array(session.backupSecret),
-      retiredAttachmentSecrets: session.retiredAttachmentSecrets?.map(key => new Uint8Array(key)),
-      retiredBackupSecrets: session.retiredBackupSecrets?.map(key => new Uint8Array(key)),
-    });
-    adoptAccountProtection(profile, { ...state.info, secret: state.secret }, unpack(payload.ledger));
-    adoptBrowserDeviceSession({ ...payload.device, cryptoSession: unpack(payload.device.cryptoSession) });
-  } else await restore(profile, state);
+    adoptAccountProtection(profile, { ...state.info, secret: state.secret }, unpackSession(payload.ledger));
+    const deviceSession: DeviceStorageSession = { ...payload.device, cryptoSession: unpackSession(payload.device.cryptoSession) };
+    if (isTauriRuntime()) {
+      adoptNativeDeviceSession(deviceSession, {
+        nativePassword: payload.nativePassword ? unpackSession(payload.nativePassword) : undefined,
+      });
+    } else {
+      adoptBrowserDeviceSession(deviceSession);
+    }
+  } else {
+    await restore(profile, state);
+    // Upgrade legacy v1 records in the background so subsequent cold starts skip Argon2id.
+    void rememberDevice().catch(() => undefined);
+  }
   return true;
 }

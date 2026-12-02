@@ -117,20 +117,25 @@ async fn initialize(
 ) -> CommandResult<()> {
     let snapshot_path = checked_snapshot(&paths, snapshot_path)?;
     let salt_path = checked_salt_path(&paths)?;
-    let hash_result = std::panic::catch_unwind(|| KeyDerivation::argon2(&password, &salt_path));
-    password.zeroize();
-    let hash =
-        hash_result.map_err(|_| "Stronghold 密钥派生失败；请检查便携目录可写性和 salt 文件")?;
-    let salt_metadata = std::fs::symlink_metadata(&salt_path)
-        .map_err(|error| format!("Stronghold salt 创建后校验失败：{error}"))?;
-    if salt_metadata.file_type().is_symlink()
-        || metadata_is_reparse_point(&salt_metadata)
-        || !salt_metadata.is_file()
-        || salt_metadata.len() != 32
-    {
-        return Err("Stronghold salt 创建后不是安全的 32 字节普通文件".into());
-    }
-    let stronghold = Stronghold::new(&snapshot_path, hash).map_err(|error| error.to_string())?;
+    let snapshot_for_init = snapshot_path.clone();
+    let stronghold = tauri::async_runtime::spawn_blocking(move || {
+        let hash_result = std::panic::catch_unwind(|| KeyDerivation::argon2(&password, &salt_path));
+        password.zeroize();
+        let hash =
+            hash_result.map_err(|_| "Stronghold 密钥派生失败；请检查便携目录可写性和 salt 文件")?;
+        let salt_metadata = std::fs::symlink_metadata(&salt_path)
+            .map_err(|error| format!("Stronghold salt 创建后校验失败：{error}"))?;
+        if salt_metadata.file_type().is_symlink()
+            || metadata_is_reparse_point(&salt_metadata)
+            || !salt_metadata.is_file()
+            || salt_metadata.len() != 32
+        {
+            return Err("Stronghold salt 创建后不是安全的 32 字节普通文件".to_string());
+        }
+        Stronghold::new(&snapshot_for_init, hash).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| format!("Stronghold 初始化后台任务失败：{error}"))??;
     collection
         .0
         .lock()

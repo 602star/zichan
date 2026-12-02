@@ -468,22 +468,20 @@ export function AccountNotificationsPanel() {
               />
 
               <ToggleRow
-                title="隐私脱敏模式"
+                title="隐私脱敏模式（隐藏金额）"
                 description="开启后，邮件与推送中的具体金额显示为 ****，仅保留笔数、活跃天数与环比百分比。"
                 checked={prefs.privacyMode}
                 disabled={busy}
                 onChange={(checked) => setPrefs({ ...prefs, privacyMode: checked })}
-              >
-                <label className="zc-notif-field">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(prefs.privacyMaskDetails)}
-                    disabled={busy}
-                    onChange={(e) => setPrefs({ ...prefs, privacyMaskDetails: e.target.checked })}
-                  />
-                  <span>同时隐藏商户、标签、地点、账户与明细标题</span>
-                </label>
-              </ToggleRow>
+              />
+
+              <ToggleRow
+                title="隐藏商户、地点与明细"
+                description="开启后，邮件与推送不展示商户/平台、标签、地点、账户及明细标题，仅保留分类与汇总数据（可独立于金额脱敏单独开启）。"
+                checked={Boolean(prefs.privacyMaskDetails)}
+                disabled={busy}
+                onChange={(checked) => setPrefs({ ...prefs, privacyMaskDetails: checked })}
+              />
             </div>
           </div>
 

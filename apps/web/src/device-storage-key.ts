@@ -73,6 +73,7 @@ export interface DeviceStorageSession {
 
 let runtimeSession: DeviceStorageSession | undefined;
 let nativePasswordSession: LedgerCryptoSession | undefined;
+let sessionGeneration = 0;
 const NATIVE_PASSWORD_KEY = 'zichan.native.account-vault.v1';
 const ACCOUNT_DEVICE_RECOVERY_KEY = 'zichan.account.device-recovery.v1';
 
@@ -92,6 +93,23 @@ async function saveAccountDeviceRecovery(device: LedgerCryptoSession): Promise<v
   if (!ledger) return;
   const key = ledger.dataKeys.get(ledger.activeKeyId);
   if (!key) throw new Error('当前账本缺少活动密钥');
+  const existingRaw = accountLocalStorage.getItem(ACCOUNT_DEVICE_RECOVERY_KEY);
+  if (existingRaw) {
+    try {
+      const existing = JSON.parse(existingRaw) as { ledgerId?: string; keyringId?: string; keyId?: string; envelope?: LedgerKeyEnvelope };
+      if (existing.ledgerId === ledger.ledgerId
+        && existing.keyringId === ledger.keyringId
+        && existing.keyId === ledger.activeKeyId
+        && validEnvelope(existing.envelope)
+        && existing.envelope.ledgerId === device.ledgerId
+        && existing.envelope.keyringId === device.keyringId
+        && existing.envelope.generation === device.generation) {
+        return;
+      }
+    } catch {
+      // Rewrite malformed recovery record below.
+    }
+  }
   accountLocalStorage.setItem(ACCOUNT_DEVICE_RECOVERY_KEY, JSON.stringify({ ledgerId: ledger.ledgerId, keyringId: ledger.keyringId, keyId: ledger.activeKeyId, envelope: await wrapLedgerCryptoSession(device, hex(key)) }));
 }
 
@@ -309,6 +327,14 @@ export function requireDeviceStorageSession(): DeviceStorageSession {
   return runtimeSession;
 }
 
+export function runtimeDeviceStorageSession(): DeviceStorageSession | undefined {
+  return runtimeSession;
+}
+
+export function nativePasswordSessionSnapshot(): LedgerCryptoSession | undefined {
+  return nativePasswordSession;
+}
+
 /** Called only after decrypting this account's authenticated trusted-device record. */
 export function adoptBrowserDeviceSession(session: DeviceStorageSession): void {
   const envelope = storedBrowserEnvelope();
@@ -316,11 +342,46 @@ export function adoptBrowserDeviceSession(session: DeviceStorageSession): void {
     || session.state.storageId !== session.cryptoSession.ledgerId
     || envelope?.keyringId !== session.cryptoSession.keyringId || envelope.ledgerId !== session.cryptoSession.ledgerId
     || envelope.generation !== session.cryptoSession.generation) throw new Error('本机存储授权已变化，请重新登录');
+  sessionGeneration += 1;
   runtimeSession = session;
   emit();
 }
 
+/**
+ * Called only after biometric verification decrypts this device's trusted-device
+ * record on Tauri. Adopts the SQLCipher database key and attachment/backup keys
+ * immediately so the ledger opens without waiting on multiple Argon2id KDFs,
+ * while warming Stronghold (sync refresh tokens) asynchronously in the background.
+ */
+export function adoptNativeDeviceSession(
+  session: DeviceStorageSession,
+  options?: { nativePassword?: LedgerCryptoSession; vaultPassword?: string },
+): void {
+  if (!isTauriRuntime() || session.state.kind !== 'native-stronghold' || !session.state.unlocked
+    || !session.databaseKeyHex || !/^[a-f0-9]{64}$/.test(session.databaseKeyHex)
+    || !session.state.storageId || session.state.storageId !== session.cryptoSession.ledgerId
+    || session.cryptoSession.attachmentSecret.length !== 32
+    || session.cryptoSession.backupSecret.length !== 32) {
+    throw new Error('本机快速解锁凭据无效，请使用密码重新登录');
+  }
+  const generation = ++sessionGeneration;
+  runtimeSession = session;
+  nativePasswordSession = options?.nativePassword;
+  emit();
+  const vaultPassword = options?.vaultPassword
+    ?? (options?.nativePassword ? hex(options.nativePassword.dataKeys.get(options.nativePassword.activeKeyId)!) : undefined);
+  if (vaultPassword && vaultPassword.length >= 8 && !credentialVaultState().unlocked) {
+    void unlockCredentialVault(vaultPassword, loadSyncConnections().map((profile) => profile.id))
+      .then(() => {
+        if (generation !== sessionGeneration) return lockCredentialVault().catch(() => undefined);
+        return undefined;
+      })
+      .catch(() => undefined);
+  }
+}
+
 export async function lockDeviceStorage(): Promise<void> {
+  sessionGeneration += 1;
   runtimeSession = undefined;
   nativePasswordSession = undefined;
   if (isTauriRuntime() && credentialVaultState().unlocked) await lockCredentialVault();
@@ -329,7 +390,9 @@ export async function lockDeviceStorage(): Promise<void> {
 
 /** Forget the in-memory and browser-wrapped device key after deleting all platform data. */
 export function clearDeviceStorageState(): void {
+  sessionGeneration += 1;
   runtimeSession = undefined;
+  nativePasswordSession = undefined;
   accountLocalStorage?.removeItem(DEVICE_STORAGE_ENVELOPE_KEY);
   accountLocalStorage?.removeItem(`${DEVICE_STORAGE_ENVELOPE_KEY}.pending`);
   accountLocalStorage?.removeItem(NATIVE_PASSWORD_KEY);

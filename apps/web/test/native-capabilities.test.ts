@@ -4,13 +4,16 @@ import { installSyncLifecycle, type LifecycleSyncResult, type SyncLifecycleReaso
 import {
   authenticateBiometric,
   currentDevicePosition,
+  DEFAULT_BIOMETRIC_RELOCK_MS,
   markAppRecentlyUnlocked,
+  readDevicePreferences,
+  writeDevicePreferences,
   recentlyAuthenticatedBiometric,
   scanBarcode,
   sendDeviceNotification,
   shareJsonFile,
 } from '../src/device-capabilities.js';
-import { appLockResumeAction, authenticateAppLock, shouldRelockApp } from '../src/ui/AppSecurityGate.js';
+import { appLockResumeAction, authenticateAppLock, recordBackgroundHide, shouldRelockApp } from '../src/ui/AppSecurityGate.js';
 import {
   clearRuntimeLocalPassphrase,
   forgetLocalDevicePassphrase,
@@ -581,5 +584,36 @@ describe('mobile device bridges', () => {
       if (originalIndexedDb) Object.defineProperty(globalThis, 'indexedDB', originalIndexedDb);
       else Reflect.deleteProperty(globalThis, 'indexedDB');
     }
+  });
+
+  it('preserves first background hide snapshot across duplicate hidden events and skips status IPC on auth success', async () => {
+    const firstHide = recordBackgroundHide({ hiddenAt: null, wasLockedBeforeHidden: false }, false, 1_000);
+    const duplicateHide = recordBackgroundHide(firstHide, true, 1_200);
+    expect(duplicateHide).toEqual({ hiddenAt: 1_000, wasLockedBeforeHidden: false });
+    expect(appLockResumeAction(true, duplicateHide.hiddenAt, 1_500, duplicateHide.wasLockedBeforeHidden, false, 30_000)).toBe('restore');
+
+    const checkStatus = vi.fn().mockResolvedValue({ isAvailable: false, biometryType: 0 });
+    const authenticate = vi.fn().mockResolvedValue(undefined);
+    await expect(authenticateAppLock(checkStatus, authenticate)).resolves.toBeUndefined();
+    expect(authenticate).toHaveBeenCalledOnce();
+    expect(checkStatus).not.toHaveBeenCalled();
+  });
+
+  it('defaults background relock timeout to 30 minutes and supports never or immediate relock', () => {
+    const storage = new MemoryStorage();
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+
+    expect(readDevicePreferences().biometricRelockMs).toBe(DEFAULT_BIOMETRIC_RELOCK_MS);
+    expect(DEFAULT_BIOMETRIC_RELOCK_MS).toBe(30 * 60_000);
+
+    writeDevicePreferences({ biometricRelockMs: null });
+    expect(readDevicePreferences().biometricRelockMs).toBeNull();
+    expect(shouldRelockApp(true, 1_000, 10_000_000, null)).toBe(false);
+    expect(appLockResumeAction(true, 1_000, 10_000_000, false, false, null)).toBe('restore');
+
+    writeDevicePreferences({ biometricRelockMs: 0 });
+    expect(readDevicePreferences().biometricRelockMs).toBe(0);
+    expect(shouldRelockApp(true, 1_000, 1_000, 0)).toBe(true);
+    expect(appLockResumeAction(true, 1_000, 1_000, false, false, 0)).toBe('authenticate');
   });
 });

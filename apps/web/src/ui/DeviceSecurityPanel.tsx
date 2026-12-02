@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   authenticateBiometric,
+  BIOMETRIC_RELOCK_OPTIONS,
   biometricStatus,
   currentDevicePosition,
   isMobileTauriRuntime,
@@ -162,7 +163,32 @@ export function DeviceSecurityPanel() {
             checked={preferences.biometricLock}
             disabled={!biometry?.isAvailable || busy === 'biometric'}
             onChange={(checked) => void toggleBiometric(checked)}
-          />
+          >
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10, fontSize: 'var(--fs-meta)', color: 'var(--text-secondary)' }}>
+              <span>切后台超时重验</span>
+              <select
+                className="zc-input"
+                aria-label="切后台超时重验"
+                style={{ width: 'auto', minWidth: 152, fontSize: 'var(--fs-meta)' }}
+                value={preferences.biometricRelockMs === null ? 'never' : String(preferences.biometricRelockMs)}
+                disabled={!preferences.biometricLock || busy === 'biometric'}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  const biometricRelockMs = raw === 'never' ? null : Number(raw);
+                  setPreferences(writeDevicePreferences({ biometricRelockMs }));
+                  setNotice(biometricRelockMs === null
+                    ? '已设为切后台不重新验证，仅冷启动时验证指纹 / 人脸。'
+                    : `已设为切后台超过 ${BIOMETRIC_RELOCK_OPTIONS.find((item) => item.value === biometricRelockMs)?.label ?? `${Math.round(biometricRelockMs / 1000)} 秒`} 后重新验证。`);
+                }}
+              >
+                {BIOMETRIC_RELOCK_OPTIONS.map((option) => (
+                  <option key={option.value === null ? 'never' : option.value} value={option.value === null ? 'never' : String(option.value)}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </DeviceControl>
         )}
         <DeviceControl
           label="同步通知"
@@ -184,7 +210,7 @@ export function DeviceSecurityPanel() {
   );
 }
 
-function DeviceControl(props: { label: string; value: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+function DeviceControl(props: { label: string; value: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void; children?: ReactNode }) {
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 11, background: 'var(--surface-2)' }}>
       <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>
@@ -192,6 +218,7 @@ function DeviceControl(props: { label: string; value: string; checked: boolean; 
         <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(event) => props.onChange(event.target.checked)} />
       </label>
       <div style={{ marginTop: 8, color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{props.value}</div>
+      {props.children}
     </div>
   );
 }

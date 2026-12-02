@@ -143,4 +143,39 @@ describe('邮件报告多维度统计、补贴与隐私明细开关', () => {
     expect(html).not.toContain('生鲜水果');
     expect(html).toContain('隐私明细隐藏已开启');
   });
+
+  it('可独立于金额脱敏单独开启隐藏商户、地点、标签、账户与交易标题', () => {
+    const prefs = parseUserNotificationPreferences({ privacyMode: false, privacyMaskDetails: true });
+    expect(prefs.privacyMode).toBe(false);
+    expect(prefs.privacyMaskDetails).toBe(true);
+
+    const digest = buildLedgerReportDigest({
+      kind: 'monthly',
+      period: { key: '2026-12', label: '2026-12 月报', from: '2026-12-01', to: '2026-12-31', mode: 'calendar' },
+      previousPeriod: { key: '2026-11', label: '上月', from: '2026-11-01', to: '2026-11-30', mode: 'calendar' },
+      transactions: txs,
+      categories: [cat],
+      assets: [cny],
+      payees: [payee],
+      tags: [tag],
+      locations: [loc],
+      accounts: [acc],
+      privacyMode: false,
+      privacyMaskDetails: true,
+    });
+
+    const { text } = renderReportPlainText(digest);
+    const html = renderReportHtml(digest);
+    expect(text).toContain('¥15.00');
+    expect(text).not.toContain('****');
+    expect(text).not.toContain('山姆会员商店');
+    expect(text).not.toContain('周末采购');
+    expect(text).not.toContain('高新店');
+    expect(text).not.toContain('招行卡');
+    expect(text).not.toContain('生鲜水果');
+    expect(html).toContain('¥15.00');
+    expect(html).not.toContain('山姆会员商店');
+    expect(html).not.toContain('高新店');
+    expect(html).toContain('隐私明细隐藏已开启');
+  });
 });

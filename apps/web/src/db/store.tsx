@@ -63,9 +63,9 @@ import {
   clearRuntimeLocalPassphrase,
   forgetLocalDevicePassphrase,
   hasRememberedLocalDevice,
-  readRememberedLocalDevicePassphrase,
   rememberLocalDevicePassphrase,
   setRuntimeLocalPassphrase,
+  unlockRememberedLocalDevice,
 } from '../offline-access.js';
 import { ACCOUNT_EXIT_KEY, ACCOUNT_LOCK_REQUEST_EVENT, exitBrowserAccount, setAccountCloseHandlerMounted } from '../browser-account-exit.js';
 import { clearSyncConfiguration, hasSavedSyncConnection, loadSyncConnections, saveSyncConnections } from '../sync-config.js';
@@ -258,53 +258,71 @@ function DeviceStorageGate(props: {
   busy: boolean;
   error: string;
   onUnlock: (password: string) => Promise<void>;
+  onFastUnlock: (password: string) => Promise<void>;
   onReset: () => Promise<void>;
 }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [biometricCandidate, setBiometricCandidate] = useState(false);
+  const creating = !props.state.initialized;
+  const [checkingBiometric, setCheckingBiometric] = useState(() => Boolean(
+    isTauriRuntime() && !creating && readDevicePreferences().biometricLock,
+  ));
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [biometricError, setBiometricError] = useState('');
   const [usePasswordFallback, setUsePasswordFallback] = useState(false);
+  const biometricBusyRef = useRef(false);
   const autoPrompted = useRef(false);
-  const creating = !props.state.initialized;
   const canSubmit = password.length >= 8 && (!creating || password === confirmation);
 
   const unlockWithBiometric = useCallback(async () => {
-    if (biometricBusy || props.busy) return;
+    if (biometricBusyRef.current || props.busy) return;
+    biometricBusyRef.current = true;
     setBiometricBusy(true);
     setBiometricError('');
     try {
       await authenticateBiometric('使用指纹或人脸解锁有本账本');
-      const remembered = await readRememberedLocalDevicePassphrase();
+      const remembered = await unlockRememberedLocalDevice();
       if (!remembered) {
         setBiometricError('本机快捷解锁已过期，请使用账本密码解锁一次以续期。');
         setUsePasswordFallback(true);
         return;
       }
-      await props.onUnlock(remembered);
+      if (remembered.kind === 'fast') await props.onFastUnlock(remembered.passphrase);
+      else await props.onUnlock(remembered.passphrase);
     } catch (reason) {
       setBiometricError(reason instanceof Error ? reason.message : String(reason));
     } finally {
+      biometricBusyRef.current = false;
       setBiometricBusy(false);
     }
-  }, [biometricBusy, props]);
+  }, [props.busy, props.onFastUnlock, props.onUnlock]);
 
   useEffect(() => {
-    if (!isTauriRuntime() || creating || !readDevicePreferences().biometricLock) return;
+    if (!isTauriRuntime() || creating || !readDevicePreferences().biometricLock) {
+      setCheckingBiometric(false);
+      return;
+    }
     let active = true;
     void hasRememberedLocalDevice().then((ok) => {
-      if (!active || !ok) return;
+      if (!active) return;
+      setCheckingBiometric(false);
+      if (!ok) return;
       setBiometricCandidate(true);
       if (!autoPrompted.current) {
         autoPrompted.current = true;
         queueMicrotask(() => void unlockWithBiometric());
       }
+    }).catch(() => {
+      if (active) setCheckingBiometric(false);
     });
     return () => { active = false; };
   }, [creating, unlockWithBiometric]);
 
+  if (!creating && checkingBiometric && !usePasswordFallback) {
+    return <Splash label="正在准备生物识别解锁…" />;
+  }
   if (!creating && biometricCandidate && !usePasswordFallback) {
     return (
       <main className="zc-auth-page" style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom))', boxSizing: 'border-box', background: 'var(--bg)', color: 'var(--text-primary)' }}>
@@ -669,7 +687,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (passphrase) {
           try {
             if (browserLocalRecovery) await unlockExistingLedgerKeyForRecovery(s, passphrase);
-            else await ensureLedgerKeyForStore(s, passphrase);
+            else {
+              await ensureLedgerKeyForStore(s, passphrase);
+              if (isTauriRuntime() && firstUseMode === 'local' && readDevicePreferences().biometricLock) {
+                void rememberLocalDevicePassphrase(passphrase).catch(() => undefined);
+              }
+            }
           } catch (ledgerKeyError) {
             const message = ledgerKeyError instanceof Error ? ledgerKeyError.message : String(ledgerKeyError);
             log.warn('ledger backup key was not unlocked with the device passphrase', { error: message });
@@ -1026,6 +1049,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         busy={unlockBusy || resetting}
         error={unlockError}
         onUnlock={unlockStorage}
+        onFastUnlock={async (passphrase) => {
+          storagePassphrase.current = passphrase;
+          markAppRecentlyUnlocked();
+          setStorageProtection(await refreshDeviceStorageState());
+        }}
         onReset={() => resetDevelopmentData(false)}
       />
       </>

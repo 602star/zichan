@@ -831,7 +831,7 @@ export function buildLedgerReportDigest(input: BuildReportDigestInput): LedgerRe
     period,
     previousPeriod,
     privacyMode,
-    privacyMaskDetails: privacyMode && privacyMaskDetails,
+    privacyMaskDetails: Boolean(privacyMaskDetails),
     isEmpty: totalTransactionCount === 0,
     totalTransactionCount,
     primaryCurrency,
