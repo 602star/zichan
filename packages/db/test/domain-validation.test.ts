@@ -376,4 +376,45 @@ describe('unified domain validation', () => {
       .toMatchObject({ state: 'invalid', error: expect.stringContaining('missing-asset') });
     await store.close();
   });
+
+  it('allows soft-deleted attachments and transactions through preflight and fresh import while rejecting active dangling attachments', async () => {
+    const source = await openLedger({ deviceId: 'source' });
+    const fresh = await openLedger({ deviceId: 'fresh' });
+    try {
+      const refs = await seed(source);
+      const savedTx = await source.transactions.put({
+        ...expense(refs, '42'),
+        id: 'tx-with-receipt',
+        date: '2026-07-24',
+      });
+      const attachment = await source.attachments.put({
+        ...base('att-receipt'),
+        entityType: 'transaction',
+        entityId: savedTx.id,
+        fileName: 'receipt.png',
+        mimeType: 'image/png',
+        sizeBytes: 128,
+        sha256: 'a'.repeat(64),
+      } as never);
+
+      await source.attachments.remove(attachment.id, attachment.version);
+      await source.transactions.remove(savedTx.id, savedTx.version);
+
+      const backup = await exportLedger(source);
+      expect(preflightImport(backup)).toMatchObject({ ok: true, issues: [] });
+      await expect(importLedger(fresh, backup)).resolves.toMatchObject({ entities: expect.any(Number) });
+
+      const dangling = structuredClone(backup);
+      dangling.attachments.find((row) => row.id === attachment.id)!.isDeleted = false;
+      expect(preflightImport(dangling)).toMatchObject({ ok: false });
+      expect(preflightImport(dangling).issues).toContainEqual(expect.objectContaining({
+        code: 'missing_attachment_ref',
+        entityType: 'attachment',
+        entityId: attachment.id,
+      }));
+    } finally {
+      await source.close();
+      await fresh.close();
+    }
+  });
 });

@@ -3532,6 +3532,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   const assetIds = referenceIds['asset'] ?? new Set<string>();
   for (const row of rows(dataObj, 'costBasisOpenings')) {
     const opening = row as import('@zichan/core').CostBasisOpening;
+    if (opening?.isDeleted) continue;
     try {
       assertCostBasisOpening(opening);
       requireRef(issues, assetIds, opening.baseCurrencyAssetId, 'missing_asset', '成本起点核算币种不存在', 'cost_basis_opening', opening.id);
@@ -3613,6 +3614,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   const seasonGame = new Map(rows(dataObj, 'gameSeasons').map(asObj).filter((row): row is Record<string, unknown> => !!row).map((row) => [String(row['id']), String(row['gameId'])]));
   for (const row of rows(dataObj, 'settings')) {
     const setting = asObj(row); const id = rowId(row);
+    if (!setting || setting['isDeleted'] === true) continue;
     for (const field of ['baseCurrencyAssetId', 'transactionDefaultAssetId', 'investmentCostAssetId', 'fixedAssetDefaultCurrencyAssetId', 'gameDefaultSettlementAssetId']) {
       requireRef(issues, assetIds, setting?.[field], 'missing_asset_ref', `设置 ${field} 引用了不存在的资产`, 'setting', id);
     }
@@ -3620,6 +3622,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   const dcaPlanRows = rows(dataObj, 'dcaPlans').map(asObj).filter((row): row is Record<string, unknown> => !!row);
   const dcaPlanById = new Map(dcaPlanRows.map((row) => [String(row['id']), row]));
   for (const row of dcaPlanRows) {
+    if (row['isDeleted'] === true) continue;
     const id = rowId(row);
     try {
       assertDcaPlanShape(row as unknown as DcaPlan);
@@ -3631,6 +3634,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   const dcaOccurrences = new Set<string>();
   for (const row of rows(dataObj, 'dcaExecutions').map(asObj).filter((item): item is Record<string, unknown> => !!item)) {
+    if (row['isDeleted'] === true) continue;
     const id = rowId(row);
     const planId = typeof row['planId'] === 'string' ? row['planId'] : '';
     const plan = dcaPlanById.get(planId);
@@ -3654,6 +3658,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   for (const item of Array.isArray(dataObj.chains) ? dataObj.chains : []) {
     const wrapper = asObj(item);
     const chain = asObj(wrapper?.['chain']);
+    if (!chain || chain['isDeleted'] === true) continue;
     const id = typeof chain?.['id'] === 'string' ? chain['id'] : undefined;
     checkOccurrenceSnapshot(issues, chain, 'conversion_chain', id);
     requireRef(issues, assetIds, chain?.['baseCurrencyAssetId'], 'missing_asset_ref', '转换链路引用了不存在的结算资产', 'conversion_chain', id);
@@ -3685,32 +3690,38 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of rows(dataObj, 'lots')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, assetIds, r?.['assetId'], 'missing_asset_ref', '批次引用了不存在的资产', 'lot', id);
     requireRef(issues, referenceChainIds, r?.['sourceChainId'], 'missing_chain_ref', '批次引用了不存在的来源链路', 'lot', id);
   }
   for (const row of rows(dataObj, 'lotConsumptions')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, lotIds, r?.['lotId'], 'missing_lot_ref', '批次消耗引用了不存在的 lot', 'lot_consumption', id);
     requireRef(issues, referenceChainIds, r?.['sellChainId'], 'missing_chain_ref', '批次消耗引用了不存在的卖出链路', 'lot_consumption', id);
   }
   for (const row of rows(dataObj, 'priceMarks')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, assetIds, r?.['assetId'], 'missing_asset_ref', '价格引用了不存在的资产', 'price_mark', id);
     requireRef(issues, assetIds, r?.['quoteAssetId'], 'missing_asset_ref', '价格引用了不存在的计价资产', 'price_mark', id);
   }
   for (const row of rows(dataObj, 'dcaPlans')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, assetIds, r?.['targetAssetId'], 'missing_asset_ref', '定投计划引用了不存在的目标资产', 'dca_plan', id);
     requireRef(issues, assetIds, r?.['baseCurrencyAssetId'], 'missing_asset_ref', '定投计划引用了不存在的投入资产', 'dca_plan', id);
   }
   const dcaPlanIds = referenceIds['dca_plan'] ?? new Set<string>();
   for (const row of rows(dataObj, 'dcaExecutions')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, dcaPlanIds, r?.['planId'], 'missing_dca_plan_ref', '定投执行引用了不存在的计划', 'dca_execution', id);
     requireRef(issues, referenceChainIds, r?.['chainId'], 'missing_chain_ref', '定投执行引用了不存在的链路', 'dca_execution', id);
   }
   for (const row of rows(dataObj, 'transactions')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     if (r) {
       try {
         assertTransactionShape(r as unknown as Transaction);
@@ -3774,6 +3785,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of rows(dataObj, 'transactionTemplates')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, categoryIds, r?.['category'], 'missing_category_ref', '交易模板引用了不存在的分类', 'transaction_template', id);
     requireRef(issues, assetIds, r?.['assetId'], 'missing_asset_ref', '交易模板引用了不存在的资产', 'transaction_template', id);
     requireRef(issues, accountIds, r?.['accountId'], 'missing_account_ref', '交易模板引用了不存在的账户', 'transaction_template', id);
@@ -3783,17 +3795,20 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of splitRows) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, transactionIds, r?.['transactionId'], 'missing_transaction_ref', '拆分明细引用了不存在的流水', 'transaction_split', id);
     requireRef(issues, categoryIds, r?.['category'], 'missing_category_ref', '拆分明细引用了不存在的分类', 'transaction_split', id);
   }
   for (const row of rows(dataObj, 'budgetCategories')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, categoryIds, r?.['category'], 'missing_category_ref', '预算引用了不存在的分类', 'budget_category', id);
     if (typeof r?.['assetId'] !== 'string' || !r['assetId']) pushIssue(issues, 'error', 'required_field_missing', '预算缺少币种', 'budget_category', id);
     requireRef(issues, assetIds, r?.['assetId'], 'missing_asset_ref', '预算引用了不存在的币种', 'budget_category', id);
   }
   for (const row of rows(dataObj, 'scheduledTransactions')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, assetIds, r?.['assetId'], 'missing_asset_ref', '定期交易引用了不存在的资产', 'scheduled_transaction', id);
     requireRef(issues, assetIds, r?.['transferAssetId'], 'missing_asset_ref', '定期转账引用了不存在的目标资产', 'scheduled_transaction', id);
     requireRef(issues, accountIds, r?.['accountId'], 'missing_account_ref', '定期交易引用了不存在的账户', 'scheduled_transaction', id);
@@ -3803,10 +3818,12 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of rows(dataObj, 'scheduledExecutions')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, scheduleIds, r?.['scheduleId'], 'missing_schedule_ref', '定期执行引用了不存在的计划', 'scheduled_execution', id);
     requireRef(issues, transactionIds, r?.['transactionId'], 'missing_transaction_ref', '定期执行引用了不存在的流水', 'scheduled_execution', id);
   }
   for (const r of reconciliationRows) {
+    if (r['isDeleted'] === true) continue;
     const id = rowId(r);
     requireRef(issues, accountIds, r?.['accountId'], 'missing_account_ref', '对账会话引用了不存在的账户', 'reconciliation_session', id);
     requireRef(issues, assetIds, r?.['assetId'], 'missing_asset_ref', '对账会话引用了不存在的资产', 'reconciliation_session', id);
@@ -3819,12 +3836,12 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   const reconciliationItemKeys = new Set<string>();
   for (const r of reconciliationItemRows) {
+    if (r['isDeleted'] === true) continue;
     const id = rowId(r);
     requireRef(issues, reconciliationIds, r?.['reconciliationId'], 'missing_reconciliation_ref', '对账项目引用了不存在的批次', 'reconciliation_item', id);
     requireRef(issues, transactionIds, r?.['transactionId'], 'missing_transaction_ref', '对账项目引用了不存在的流水', 'reconciliation_item', id);
     requireRef(issues, accountIds, r?.['accountId'], 'missing_account_ref', '对账项目引用了不存在的账户', 'reconciliation_item', id);
     requireRef(issues, assetIds, r?.['assetId'], 'missing_asset_ref', '对账项目引用了不存在的币种', 'reconciliation_item', id);
-    if (r['isDeleted'] === true) continue;
     if (r['previousStatus'] !== 'pending' && r['previousStatus'] !== 'cleared') {
       pushIssue(issues, 'error', 'invalid_reconciliation_previous_status', '对账项目的原流水状态无效', 'reconciliation_item', id);
     }
@@ -3891,14 +3908,17 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of rows(dataObj, 'gameAccounts')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, gameIds, r?.['gameId'], 'missing_game_ref', '游戏账号引用了不存在的游戏', 'game_account', id);
   }
   for (const row of rows(dataObj, 'gameSeasons')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, gameIds, r?.['gameId'], 'missing_game_ref', '赛季引用了不存在的游戏', 'game_season', id);
   }
   for (const row of rows(dataObj, 'gameRecords')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, gameIds, r?.['gameId'], 'missing_game_ref', '游戏记录引用了不存在的游戏', 'game_record', id);
     requireRef(issues, seasonIds, r?.['seasonId'], 'missing_season_ref', '游戏记录引用了不存在的赛季', 'game_record', id);
     requireRef(issues, gameAccountIds, r?.['gameAccountId'], 'missing_game_account_ref', '游戏记录引用了不存在的账号', 'game_record', id);
@@ -3914,6 +3934,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   const gameCashflowKeys = new Set<string>();
   for (const row of rows(dataObj, 'gameCashflowLinks')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, gameRecordIds, r?.['gameRecordId'], 'missing_game_record_ref', '游戏资金关联引用了不存在的游戏记录', 'game_cashflow_link', id);
     requireRef(issues, transactionIds, r?.['transactionId'], 'missing_transaction_ref', '游戏资金关联引用了不存在的流水', 'game_cashflow_link', id);
     requireRef(issues, assetIds, r?.['sourceAssetId'], 'missing_asset_ref', '游戏资金关联引用了不存在的币种', 'game_cashflow_link', id);
@@ -3926,6 +3947,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of rows(dataObj, 'fixedAssets')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, assetIds, r?.['baseCurrencyAssetId'], 'missing_asset_ref', '固定资产引用了不存在的结算资产', 'fixed_asset', id);
     requireRef(issues, fixedCategoryIds, r?.['categoryId'], 'missing_fixed_category_ref', '物品资产引用了不存在的分类', 'fixed_asset', id);
     if (r?.['bundledFromAssetId']) requireRef(issues, fixedAssetIds, r['bundledFromAssetId'], 'missing_fixed_asset_ref', '原配件所属物品不存在', 'fixed_asset', id);
@@ -3941,6 +3963,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of rows(dataObj, 'fixedAssetEvents')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, fixedAssetIds, r?.['fixedAssetId'], 'missing_fixed_asset_ref', '固定资产事件引用了不存在的资产', 'fixed_asset_event', id);
     if (r?.['hostAssetId']) requireRef(issues, fixedAssetIds, r['hostAssetId'], 'missing_fixed_asset_ref', '配件安装目标不存在', 'fixed_asset_event', id);
     if (r?.['parentSaleEventId']) requireRef(issues, new Set(fixedEventById.keys()), r['parentSaleEventId'], 'missing_fixed_event_ref', '配件随售关联的整机出售事件不存在', 'fixed_asset_event', id);
@@ -3967,16 +3990,19 @@ export function preflightImport(data: unknown): BackupPreflight {
   }
   for (const row of rows(dataObj, 'fixedAssetUsageMetrics')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, fixedAssetIds, r?.['fixedAssetId'], 'missing_fixed_asset_ref', '用量指标引用了不存在的物品资产', 'fixed_asset_usage_metric', id);
   }
   for (const row of rows(dataObj, 'fixedAssetUsageLogs')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     requireRef(issues, fixedAssetIds, r?.['fixedAssetId'], 'missing_fixed_asset_ref', '用量记录引用了不存在的物品资产', 'fixed_asset_usage_log', id);
     requireRef(issues, fixedMetricIds, r?.['metricId'], 'missing_usage_metric_ref', '用量记录引用了不存在的指标', 'fixed_asset_usage_log', id);
   }
   for (const key of ['fixedAssetConsumables', 'fixedAssetGoals'] as const) {
     for (const row of rows(dataObj, key)) {
       const r = asObj(row); const id = rowId(row);
+      if (!r || r['isDeleted'] === true) continue;
       requireRef(issues, fixedAssetIds, r?.['fixedAssetId'], 'missing_fixed_asset_ref', '物品附属记录引用了不存在的物品资产', key === 'fixedAssetConsumables' ? 'fixed_asset_consumable' : 'fixed_asset_goal', id);
       requireRef(issues, fixedMetricIds, r?.['usageMetricId'] ?? r?.['metricId'], 'missing_usage_metric_ref', '物品附属记录引用了不存在的用量指标', key === 'fixedAssetConsumables' ? 'fixed_asset_consumable' : 'fixed_asset_goal', id);
       if (key === 'fixedAssetConsumables' && !['record_only', 'linked_transaction', 'create_transaction'].includes(String(r?.['cashflowMode']))) {
@@ -4146,6 +4172,7 @@ export function preflightImport(data: unknown): BackupPreflight {
   };
   for (const row of rows(dataObj, 'attachments')) {
     const r = asObj(row); const id = rowId(row);
+    if (!r || r['isDeleted'] === true) continue;
     const entityType = typeof r?.['entityType'] === 'string' ? r['entityType'] : '';
     const target = attachmentTargets[entityType];
     if (!target) pushIssue(issues, 'error', 'unknown_attachment_entity', `附件使用了未知关联类型 ${entityType || '空'}`, 'attachment', id);

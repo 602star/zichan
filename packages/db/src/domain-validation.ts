@@ -1201,8 +1201,10 @@ export async function validateEntityWrite<T extends BaseEntity>(
   options: { allowReferencedChanges?: boolean; allowInactiveReferences?: boolean } = {},
 ): Promise<void> {
   if (!candidate.id) fail('实体 ID 不能为空', 'id');
-  if (candidate.isDeleted && current && !current.isDeleted) {
-    if (!options.allowReferencedChanges) await validateEntityDelete(driver, entityType, current);
+  if (candidate.isDeleted) {
+    if (current && !current.isDeleted && !options.allowReferencedChanges) {
+      await validateEntityDelete(driver, entityType, current);
+    }
     return;
   }
   if (!options.allowReferencedChanges && !candidate.isDeleted) {

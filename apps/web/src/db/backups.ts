@@ -559,6 +559,26 @@ export function saveLedgerBackup(
   return withSharedBrowserTaskLock('backup', () => saveLedgerBackupNow(store, reason, label, kind, options));
 }
 
+export class BackupPreflightError extends Error {
+  readonly preflight: BackupPreflight;
+
+  constructor(message: string, preflight: BackupPreflight) {
+    super(message);
+    this.name = 'BackupPreflightError';
+    this.preflight = preflight;
+  }
+}
+
+export function formatBackupPreflightIssues(issues: BackupPreflight['issues'], maxItems = 5): string {
+  const errors = issues.filter((issue) => issue.level === 'error');
+  if (!errors.length) return '';
+  const shown = errors.slice(0, maxItems).map((issue) => {
+    const ref = [issue.entityType, issue.entityId].filter(Boolean).join(': ');
+    return ref ? `${issue.message}（${ref}）` : issue.message;
+  });
+  return errors.length > maxItems ? `${shown.join('；')} 等共 ${errors.length} 项` : shown.join('；');
+}
+
 async function saveLedgerBackupNow(
   store: SqlLedgerStore,
   reason: SavedBackup['reason'],
@@ -572,7 +592,13 @@ async function saveLedgerBackupNow(
   };
   const ledger = await exportPortableLedger(store);
   const preflight = await preflightPortableBackup(ledger);
-  if (!preflight.ok) throw new Error('当前账本未通过备份预检，已停止写入');
+  if (!preflight.ok) {
+    const detail = formatBackupPreflightIssues(preflight.issues);
+    throw new BackupPreflightError(
+      detail ? `当前账本未通过备份预检，已停止写入：${detail}` : '当前账本未通过备份预检，已停止写入',
+      preflight,
+    );
+  }
   const payload: BackupPayload = {
     version: 2,
     kind,

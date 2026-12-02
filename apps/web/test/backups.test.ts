@@ -9,6 +9,7 @@ import {
   createEncryptedBackupContainer,
   downloadBackup,
   externalBackupStatus,
+  formatBackupPreflightIssues,
   maybeAutoBackup,
   openBackupContainer,
   openVerifiedSavedBackup,
@@ -750,5 +751,14 @@ describe('encrypted backup archives', () => {
       new Date().toISOString(),
       { signal: controller.signal },
     )).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('formats backup preflight errors with entity details and truncation summary', () => {
+    expect(formatBackupPreflightIssues([
+      { level: 'warning', code: 'warn', message: '忽略警告' },
+      { level: 'error', code: 'missing_asset', message: '币种不存在', entityType: 'transaction', entityId: 'tx-1' },
+      { level: 'error', code: 'attachment_content_invalid', message: '附件无法读取', entityType: 'attachment' },
+      { level: 'error', code: 'invalid_json', message: '格式无效' },
+    ], 2)).toBe('币种不存在（transaction: tx-1）；附件无法读取（attachment） 等共 3 项');
   });
 });

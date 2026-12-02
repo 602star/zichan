@@ -530,13 +530,14 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
   async function quickSafetyCheck() {
     setBackupBusy('safety');
     try {
-      const entry = await saveLedgerBackup(store, 'manual', '安全检查备份');
       const next = [...await checkConsistency(store), ...await checkAttachmentFiles()];
       setIssues(next);
-      setLastCheck({ at: new Date().toISOString(), count: next.length });
+      const checkedAt = new Date().toISOString();
+      setLastCheck({ at: checkedAt, count: next.length });
+      const entry = await saveLedgerBackup(store, 'manual', '安全检查备份');
       await saveSafetyState({
         ...successfulBackupSafetyPatch(entry),
-        lastCheckAt: new Date().toISOString(),
+        lastCheckAt: checkedAt,
         lastCheckCount: next.length,
       });
       setBackupNote(`已完成安全检查：${entry.label} · 自检${next.length === 0 ? '通过' : `发现 ${next.length} 个问题`}`);
