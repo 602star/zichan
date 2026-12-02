@@ -61,7 +61,19 @@ test('two browser tabs can write the same ledger and see each other’s records'
       const report = JSON.parse(sessionStorage.getItem('zichan.startup-timing.v1') || '{}');
       return report.stages?.some(stage => stage.name === 'background.syncCaughtUp') ?? false;
     }), { timeout: 30_000 }).toBe(true);
-    await page.waitForTimeout(2_500);
+    // Startup completion can precede queued write/credential sync in either tab.
+    // Require both tabs to settle before measuring idle traffic; a sync loop
+    // must fail this bounded wait rather than being excluded from the count.
+    let lastSyncRequestAt = Date.now();
+    const trackSettlingSync = (request) => {
+      if (request.url().includes('/api/v3/commits?')) lastSyncRequestAt = Date.now();
+    };
+    context.on('request', trackSettlingSync);
+    try {
+      await expect.poll(() => Date.now() - lastSyncRequestAt, { timeout: 30_000 }).toBeGreaterThanOrEqual(4_000);
+    } finally {
+      context.off('request', trackSettlingSync);
+    }
     let idleSyncRequests = 0;
     const countSync = (request) => {
       if (request.url().includes('/api/v3/commits?')) idleSyncRequests += 1;
