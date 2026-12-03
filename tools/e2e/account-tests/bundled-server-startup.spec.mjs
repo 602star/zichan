@@ -28,6 +28,7 @@ test('standalone ESM server bundle starts without repository dependencies', asyn
     env: { ...process.env, DATA_DIR: join(temporary, 'data'), HOST: '127.0.0.1', PORT: String(port),
       ENABLE_WEB: '0', CONTROL_STDIN: '1' },
   });
+  const closed = new Promise((resolve) => child.once('close', resolve));
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
   child.stderr.on('data', (chunk) => { output += chunk; });
@@ -46,12 +47,12 @@ test('standalone ESM server bundle starts without repository dependencies', asyn
     const mode = (await reading.json()).mode;
     expect(process.platform === 'win32' ? ['windows'] : process.platform === 'linux' ? ['linux', 'docker'] : ['other']).toContain(mode);
   } finally {
-    if (child.exitCode === null) {
-      const exited = new Promise((resolve) => child.once('exit', resolve));
+    if (child.exitCode === null && child.signalCode === null) {
       child.stdin.write('shutdown\n');
       const timer = setTimeout(() => child.kill(), 10_000);
-      try { await exited; } finally { clearTimeout(timer); }
+      try { await closed; } finally { clearTimeout(timer); }
     }
-    rmSync(temporary, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    await closed;
+    rmSync(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

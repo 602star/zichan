@@ -101,17 +101,17 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   expect(new URL(page.url()).searchParams.has('until')).toBe(false);
   await preset.selectOption('custom');
   await chooseDate(page, '起始日期', '2026-11-10');
-  await range.getByLabel('起始时分').fill('09:15');
+  await range.getByLabel('起始时分', { exact: true }).fill('09:15');
   await chooseDate(page, '结束日期', '2026-11-12');
-  await range.getByLabel('结束时分').fill('18:45');
+  await range.getByLabel('结束时分', { exact: true }).fill('18:45');
   const unappliedUrl = page.url();
   await range.getByRole('button', { name: '应用', exact: true }).click();
   await expect(page).not.toHaveURL(unappliedUrl);
   expect(new URL(page.url()).searchParams.get('from')).toBe('2026-11-10T01:15:00.000Z');
   expect(new URL(page.url()).searchParams.get('until')).toBe('2026-11-12T10:45:00.000Z');
   await chooseDate(page, '起始日期', '2026-11-11');
-  await expect(range.getByLabel('起始时分')).toHaveValue('09:15');
-  await expect(range.getByLabel('结束时分')).toHaveValue('18:45');
+  await expect(range.getByLabel('起始时分', { exact: true })).toHaveValue('09:15');
+  await expect(range.getByLabel('结束时分', { exact: true })).toHaveValue('18:45');
   await chooseDate(page, '起始日期', '2026-11-15');
   await expect(range.getByRole('button', { name: '应用', exact: true })).toBeDisabled();
   await expect(range.getByText('起始时间晚于结束时间', { exact: false })).toBeVisible();
@@ -124,8 +124,8 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await preset.selectOption('all');
-  await expect(range.getByLabel('起始时分')).toBeDisabled();
-  await expect(range.getByLabel('结束时分')).toBeDisabled();
+  await expect(range.getByLabel('起始时分', { exact: true })).toBeDisabled();
+  await expect(range.getByLabel('结束时分', { exact: true })).toBeDisabled();
   await expect(page).toHaveURL(url => !url.searchParams.has('from') && !url.searchParams.has('until'));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/e2e-private-entry/admin/monitor');
@@ -156,9 +156,9 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   await expect(page.getByRole('button', { name: '起始日期', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '快捷时间范围', exact: true })).toHaveCount(0);
   await chooseDate(page, '起始日期', '2026-11-10');
-  await page.getByLabel('起始时分').fill('09:15');
+  await page.getByLabel('起始时分', { exact: true }).fill('09:15');
   await chooseDate(page, '结束日期', '2026-11-11');
-  await page.getByLabel('结束时分').fill('10:30');
+  await page.getByLabel('结束时分', { exact: true }).fill('10:30');
   const logWindow = page.waitForResponse(response => response.url().includes('/api/admin/log-workspace/system?') && response.url().includes('from='));
   await page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: '应用', exact: true }).click();
   const logResult = await logWindow; expect(logResult.status()).toBe(200);
