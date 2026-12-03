@@ -2,7 +2,7 @@ import { resolveTransactionTags } from '../transaction-tags.js';
 import { PayeeDirectory } from '../ui/PayeeDirectory.js';
 import { AttachmentManagerSection } from '../ui/AttachmentManagerSection.js';
 import { withRememberedPayee } from '../payee-recording.js';
-import { CategoryMark, EntityIcon } from '../ui/EntityIcon.js';
+import { CategoryMark, EntityIcon, categoryIconValue } from '../ui/EntityIcon.js';
 import { accountSessionStorage } from '../account-storage.js';
 import { readOnboarding, updateOnboarding } from '../onboarding.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -937,7 +937,7 @@ function FixedCategorySection({ snap, store, bump }: {
           return (
             <details key={parent.id} open={open} onToggle={(event) => { if (!forceOpen) toggleExpanded(parent.id, event.currentTarget.open); }} style={{ borderTop: '1px solid var(--border)' }}>
               <summary className="zc-category-group-summary">
-                <span style={{ width: 10, height: 10, borderRadius: 'var(--r-sm)', background: parent.color ?? 'var(--accent)' }} />
+                <EntityIcon icon={categoryIconValue(parent.id, categories)} color={parent.color ?? 'var(--accent)'} />
                 <b className="zc-category-group-name" title={parent.name}>{parent.name}</b><span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{shown.length}/{children.length} 项</span>
                 <span className="zc-category-summary-spacer" style={{ flex: 1 }} />
                 <span className="zc-category-summary-actions">
@@ -948,7 +948,7 @@ function FixedCategorySection({ snap, store, bump }: {
               {compactView ? <div className="zc-manage-category-list">
                 {shown.map((category) => <article className="zc-manage-category-item" key={category.id}>
                   <div className="zc-manage-category-head">
-                    <strong>{category.name}</strong>
+                    <span className="zc-entity-name"><EntityIcon icon={categoryIconValue(category.id, categories)} color={category.color ?? parent.color} /><strong>{category.name}</strong></span>
                     {!category.isActive ? <span style={stateBadge('inactive')}>停用</span> : category.isHidden ? <span style={stateBadge('hidden')}>隐藏</span> : <span style={stateBadge('frequent')}>高频</span>}
                   </div>
                   <details className="zc-manage-category-more">
@@ -967,7 +967,7 @@ function FixedCategorySection({ snap, store, bump }: {
                 <thead><tr><th style={thStyle}>二级分类</th><th style={thStyle}>显示</th><th style={thStyle}>排序</th><th style={{ ...thStyle, textAlign: 'right' }}>操作</th></tr></thead>
                 <tbody>
                   {shown.map((category) => <tr key={category.id}>
-                    <td style={tdStyle}><b>{category.name}</b><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{category.id}</div></td>
+                    <td style={tdStyle}><span className="zc-entity-name"><EntityIcon icon={categoryIconValue(category.id, categories)} color={category.color ?? parent.color} /><b>{category.name}</b></span><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{category.id}</div></td>
                     <td style={tdStyle}>{!category.isActive ? <span style={stateBadge('inactive')}>停用</span> : category.isHidden ? <span style={stateBadge('hidden')}>隐藏</span> : <span style={stateBadge('frequent')}>高频</span>}</td>
                     <td style={tdStyle}>{category.sortOrder ?? 100}</td>
                     <td style={{ ...tdStyle, textAlign: 'right' }}><button onClick={() => void toggleHidden(category)} style={editLinkButton}>{category.isHidden ? '设为高频' : '设为隐藏'}</button><button onClick={() => setLifecycle(category)} style={{ ...editLinkButton, marginLeft: 12 }}>归档/合并</button><button onClick={() => setEditing(category)} style={{ ...editLinkButton, marginLeft: 12 }}>编辑</button></td>

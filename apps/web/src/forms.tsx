@@ -84,14 +84,20 @@ const fixedCategoryOpts = (s: Snapshot, parentsOnly = false) => {
   return active
     .filter((category) => parentsOnly ? !category.parentId : !!category.parentId)
     .map((category) => {
-      const parentName = category.parentId ? parentById.get(category.parentId)?.name : undefined;
+      const parent = category.parentId ? parentById.get(category.parentId) : undefined;
+      const parentName = parent?.name;
       return {
         value: category.id,
         label: category.parentId ? `${parentName ?? '父级缺失'} / ${category.name}` : category.name,
         // 选择器分栏用结构字段；这里跟着 label 一起带上「父级缺失」占位符，
         // 两处口径才不会分叉。
         name: category.name,
+        parentId: category.parentId,
         parentName: category.parentId ? parentName ?? '父级缺失' : undefined,
+        icon: category.icon,
+        color: category.color ?? parent?.color,
+        parentIcon: parent?.icon,
+        parentColor: parent?.color,
         hidden: category.isHidden,
       };
     });
@@ -1388,19 +1394,20 @@ export function fixedAssetCategoryForm(snap: Snapshot): EntityFormSpec<FixedAsse
     fields: [
       { key: 'name', label: '名称', type: 'text', half: true, required: true },
       { key: 'parentId', label: '一级分类', type: 'select', half: true, options: fixedCategoryOpts(snap, true), allowEmpty: true },
-      { key: 'color', label: '颜色', type: 'text', half: true, placeholder: '#0f766e' },
+      { key: 'color', label: '颜色', type: 'color', half: true, placeholder: '#0f766e' },
       { key: 'sortOrder', label: '排序', type: 'number', half: true, defaultValue: '100' },
       { key: 'isHidden', label: '默认隐藏', type: 'checkbox', half: true },
       { key: 'isActive', label: '启用', type: 'checkbox', half: true, defaultValue: 'true' },
+      { key: 'icon', label: '图标', type: 'icon', iconCategories: snap.fixedAssetCategories },
       { key: 'note', label: '备注', type: 'text' },
     ],
     toValues: (category) => ({
-      name: category.name, parentId: category.parentId ?? '', color: category.color ?? '',
+      icon: category.icon ?? '', name: category.name, parentId: category.parentId ?? '', color: category.color ?? '',
       sortOrder: String(category.sortOrder ?? 100), isHidden: category.isHidden ? 'true' : 'false',
       isActive: category.isActive ? 'true' : 'false', note: category.note ?? '',
     }),
     fromValues: (v, existing) => ({
-      ...base(existing), name: v.name, parentId: S(v.parentId), color: S(v.color),
+      ...base(existing), icon: v.icon || '', name: v.name, parentId: S(v.parentId), color: S(v.color),
       sortOrder: Number(v.sortOrder || 100), isHidden: v.isHidden === 'true',
       isActive: v.isActive !== 'false', note: S(v.note),
     }) as FixedAssetCategory,
@@ -1419,17 +1426,32 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
   const expenseCategories = categoryOptions(snap.categories, 'expense', { leafOnly: true, includeHidden: true });
   const suggestedExpenseCategory = (fixedCategoryId: string): string => {
     const fixedCategory = snap.fixedAssetCategories.find((row) => row.id === fixedCategoryId);
-    const preferred = fixedCategory?.id === 'fixed-electronics-component' ? 'computer_accessories'
+    const preferred = fixedCategory?.id === 'fixed-electronics-component' || fixedCategory?.id === 'fixed-electronics-peripheral' ? 'computer_accessories'
+      : fixedCategory?.id === 'fixed-electronics-camera' || fixedCategory?.id === 'fixed-electronics-drone' ? 'camera_equipment'
+      : fixedCategory?.id === 'fixed-work-book' ? 'books'
+      : fixedCategory?.id === 'fixed-home-pet' ? 'pet_supplies'
+      : fixedCategory?.id === 'fixed-home-baby' ? 'mother_baby'
+      : fixedCategory?.id === 'fixed-home-outdoor' ? 'outdoor_equipment'
+      : fixedCategory?.id === 'fixed-home-cookware' ? 'kitchenware'
+      : fixedCategory?.id === 'fixed-home-bedding' ? 'bedding'
       : fixedCategory?.parentId === 'fixed-electronics' || fixedCategory?.parentId === 'fixed-work'
       ? 'digital_goods'
       : fixedCategory?.parentId === 'fixed-appliance' || fixedCategory?.parentId === 'fixed-home'
         ? 'furniture_appliance'
-        : fixedCategory?.parentId === 'fixed-vehicle' && fixedCategory.id === 'fixed-vehicle-accessory'
+        : fixedCategory?.parentId === 'fixed-vehicle' && (fixedCategory.id === 'fixed-vehicle-accessory' || fixedCategory.id === 'fixed-vehicle-charger')
           ? 'car_accessories'
           : fixedCategory?.parentId === 'fixed-personal' && fixedCategory.id === 'fixed-personal-sport'
             ? 'sports_equipment'
-            : fixedCategory?.parentId === 'fixed-personal' && fixedCategory.id === 'fixed-personal-bag'
+            : fixedCategory?.parentId === 'fixed-personal' && (fixedCategory.id === 'fixed-personal-bag' || fixedCategory.id === 'fixed-personal-luggage')
               ? 'luggage_bags'
+              : fixedCategory?.id === 'fixed-personal-clothing' || fixedCategory?.id === 'fixed-personal-shoes' ? 'clothing'
+              : fixedCategory?.id === 'fixed-personal-beauty' ? 'beauty'
+              : fixedCategory?.id === 'fixed-personal-eyewear' ? 'glasses_contacts'
+              : fixedCategory?.id === 'fixed-personal-jewelry' || fixedCategory?.id === 'fixed-personal-watch' ? 'jewelry'
+              : fixedCategory?.id === 'fixed-personal-toy' ? 'designer_toys'
+              : fixedCategory?.id === 'fixed-work-stationery' ? 'stationery'
+              : fixedCategory?.parentId === 'fixed-health' ? 'rehab_equipment'
+              : fixedCategory?.parentId === 'fixed-property' ? 'housing'
               : 'other_shopping';
     return expenseCategories.find((row) => row.value === preferred)?.value
       ?? expenseCategories.find((row) => row.value === 'other_shopping')?.value

@@ -94,10 +94,16 @@ export async function runLedgerMaintenance(store: SqlLedgerStore): Promise<boole
       categoryWrites.push(next);
     }
   }
-  const fixedCategoryIds = new Set(fixedCategories.map((category) => category.id));
-  const newFixedCategories = DEFAULT_FIXED_ASSET_CATEGORIES
-    .filter((category) => !fixedCategoryIds.has(category.id))
-    .map((category) => ({ ...baseFields(), ...category } as FixedAssetCategory));
+  const fixedCategoryById = new Map(fixedCategories.map((category) => [category.id, category]));
+  const newFixedCategories: FixedAssetCategory[] = [];
+  for (const category of DEFAULT_FIXED_ASSET_CATEGORIES) {
+    const current = fixedCategoryById.get(category.id);
+    if (!current) {
+      newFixedCategories.push({ ...baseFields(), ...category } as FixedAssetCategory);
+    } else if (!current.isDeleted && !current.color && category.color) {
+      newFixedCategories.push({ ...current, color: category.color });
+    }
+  }
   const newTags: TransactionTag[] = [];
   const ensureTag = (name: string, groupName: string, color: string, sortOrder: number): TransactionTag => {
     const existing = tagByName.get(keyOf(name));

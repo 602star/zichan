@@ -11,15 +11,9 @@ import { money } from '../format.js';
 import { Card, CardAlert, CardEmpty, CardMetric } from './Card.js';
 import { CategoryPicker, EntityFormModal, type EntityFormSpec } from './EntityFormModal.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { categoryIconValue } from './EntityIcon.js';
 import { FixedInventoryCard } from './FixedInventoryCard.js';
 import { useCompactView } from './useCompactView.js';
-
-const categoryIcons: Record<string, string> = {
-  'fixed-electronics': 'phone', 'fixed-appliance': 'house', 'fixed-vehicle': 'car',
-  'fixed-home': 'house', 'fixed-personal': 'shopping', 'fixed-work': 'work',
-  'fixed-electronics-game': 'game', 'fixed-electronics-audio': 'music',
-  'fixed-personal-instrument': 'music', 'fixed-vehicle-bike': 'bike', 'fixed-vehicle-ebike': 'bike',
-};
 
 export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFromExpense, onLocations, onUsage, initialAttention = false }: {
   items: FixedCardVM[]; snap: Snapshot; preferences: FixedWorkspacePreferences;
@@ -50,6 +44,21 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
   const selectedAssets = selected.map((item) => ({ id: item.id, version: item.raw.version }));
   const years = [...new Set((showArchived ? items.filter((item) => item.raw.archivedAt) : roots).map((item) => item.raw.purchaseDate.slice(0, 4)))].sort().reverse();
   const categories = snap.fixedAssetCategories.filter((category) => category.isActive && category.parentId);
+  const categoryOptions = categories.map((category) => {
+    const parent = snap.fixedAssetCategories.find((row) => row.id === category.parentId);
+    return {
+      value: category.id,
+      label: category.name,
+      name: category.name,
+      parentId: category.parentId,
+      parentName: parent?.name,
+      icon: category.icon,
+      color: category.color ?? parent?.color,
+      parentIcon: parent?.icon,
+      parentColor: parent?.color,
+      hidden: category.isHidden,
+    };
+  });
   const choose = (id: string) => setSelection((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const run = async (action: () => Promise<void>) => { setError(''); try { await action(); } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } };
   const restore = (item: FixedCardVM) => {
@@ -73,7 +82,7 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
     title: batch === 'location' ? '批量移动物品' : '批量修改分类',
     fields: [{ key: 'value', label: batch === 'location' ? '目标位置' : '物品分类', type: batch === 'location' ? 'select' : 'category', allowEmpty: batch === 'location',
       options: batch === 'location' ? preferences.locations.filter((row) => !row.archived).map((row) => ({ value: row.id, label: fixedLocationPath(preferences.locations, row.id) }))
-        : categories.map((row) => ({ value: row.id, label: row.name, parentId: row.parentId, parentName: snap.fixedAssetCategories.find((parent) => parent.id === row.parentId)?.name })), required: batch === 'category' }],
+        : categoryOptions, required: batch === 'category' }],
     toValues: (value) => value, fromValues: (value) => ({ value: value.value ?? '' }),
   };
   const locationControls = <><label className="zc-fixed-check"><input type="checkbox" checked={filters.attentionOnly} onChange={(event) => update({ attentionOnly: event.target.checked })} />只看待处理</label><button type="button" className="zc-btn" onClick={onLocations}>管理位置</button></>;
@@ -90,8 +99,8 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
         <summary>筛选：分类、年份与位置{filters.year !== 'all' ? ` · ${filters.year} 年` : ''}{filters.locationId !== 'all' ? ` · ${filters.locationId === 'unset' ? '未设置位置' : fixedLocationPath(preferences.locations, filters.locationId)}` : ''}{filters.attentionOnly ? ' · 待处理' : ''}</summary>
         <div className="zc-fixed-filter-fields">
       {compact && <label>物品状态<select className="zc-select" aria-label="物品状态筛选" value={filters.status} onChange={(event) => update({ status: event.target.value as FixedInventoryFilters['status'] })}><option value="all">全部状态</option><option value="active">使用中</option><option value="stored">闲置</option><option value="terminal">已处置</option></select></label>}
-      <label>物品分类<CategoryPicker fieldId="fixed-filter-category" name="fixedCategory" ariaLabel="物品分类" value={filters.categoryId === 'all' ? '' : filters.categoryId} allowEmpty allowParentSelection emptyLabel="全部分类" placeholder="全部分类" defaultShowHidden
-        options={categories.map((category) => ({ value: category.id, label: category.name, name: category.name, parentId: category.parentId, parentName: snap.fixedAssetCategories.find((row) => row.id === category.parentId)?.name }))} onChange={(value) => update({ categoryId: value || 'all' })} /></label>
+      <label>物品分类<CategoryPicker fieldId="fixed-filter-category" name="fixedCategory" ariaLabel="物品分类" value={filters.categoryId === 'all' ? '' : filters.categoryId} allowEmpty allowParentSelection emptyLabel="全部分类" placeholder="全部分类" defaultShowHidden={snap.setting?.categoryPickerDefaultScope === 'all'}
+        options={categoryOptions} onChange={(value) => update({ categoryId: value || 'all' })} /></label>
       <label>购置年份<select className="zc-select" aria-label="购置年份" value={filters.year} onChange={(event) => update({ year: event.target.value })}><option value="all">全部年份</option>{years.map((year) => <option key={year} value={year}>{year} 年</option>)}</select></label>
       <label>存放位置<select className="zc-select" aria-label="存放位置" value={filters.locationId} onChange={(event) => update({ locationId: event.target.value })}><option value="all">全部位置（含下级）</option>{preferences.locations.filter((row) => !row.archived).map((row) => <option key={row.id} value={row.id}>{fixedLocationPath(preferences.locations, row.id)}</option>)}<option value="unset">未设置位置</option></select></label>
       </div>{compact && <div className="zc-fixed-actions">{locationControls}{hasFilters && <button type="button" className="zc-btn" onClick={() => update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort })}>清除筛选</button>}</div>}</details>
@@ -116,8 +125,7 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
     {!!selected.length && !showArchived && <div className="zc-fixed-actions"><button type="button" className="zc-btn" onClick={() => setBatch('location')}>批量移动位置</button><button type="button" className="zc-btn" onClick={() => setBatch('category')}>批量修改分类</button><button type="button" className="zc-btn" onClick={() => setBatch('archive')}>归档所选档案</button><button type="button" className="zc-btn" onClick={() => setSelection([])}>取消选择</button></div>}
     {!rows.length ? <Card><CardEmpty>没有符合条件的物品，可调整筛选或新增一件。</CardEmpty></Card> : filters.display === 'cards' ? <div className="zc-fixed-photo-grid">{rows.map((item) => {
       const category = snap.fixedAssetCategories.find((row) => row.id === item.raw.categoryId);
-      const icon = category?.icon || snap.fixedAssetCategories.find((row) => row.id === category?.parentId)?.icon
-        || `lucide:${categoryIcons[category?.id ?? ''] ?? categoryIcons[category?.parentId ?? ''] ?? 'package'}`;
+      const icon = category ? categoryIconValue(category.id, snap.fixedAssetCategories) : 'lucide:package';
       return <FixedInventoryCard key={item.id} item={item} icon={icon} selected={selection.includes(item.id)} onChoose={() => choose(item.id)} onOpen={() => onOpen(item)} onUsage={() => onUsage(item)} onRestore={() => restore(item)} />;
     })}</div>
       : <Card variant="flush"><table className="zc-fixed-inventory-table"><thead><tr><th scope="col" className="is-select"><span className="zc-sr-only">选择</span></th><th scope="col">物品</th><th scope="col">累计净投入</th><th scope="col">参考现值</th><th scope="col">使用成本</th><th scope="col">状态与提醒</th><th scope="col" className="is-actions">操作</th></tr></thead><tbody>{rows.map((item) => <FixedInventoryRows key={item.id} item={item} parts={showParts ? items.filter((part) => part.costOwnerId === item.id) : []} selected={selection.includes(item.id)} onChoose={() => choose(item.id)} onOpen={onOpen} action={actions(item)} unitCost={unitCost(item)} purchase={purchase(item)} />)}</tbody></table></Card>}

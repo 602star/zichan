@@ -46,6 +46,7 @@ export interface FieldDef {
   relatedValueKeys?: string[];
   payees?: Payee[];
   categories?: Category[];
+  iconCategories?: Array<Pick<Category, 'id' | 'icon' | 'parentId'>>;
   iconKind?: 'payee';
   payeeBinding?: { nameKey: string; categoryKey?: string; typeKey?: string; type?: string | ((values: Record<string, string>) => string); textOnly?: boolean };
   type: FieldType;
@@ -149,7 +150,7 @@ export function FormField(props: {
         ]} />
       ) : f.type === 'icon' ? (
         <EntityIconEditor disabled={props.iconDisabled} id={fieldId} value={value} platformId={f.iconKind === 'payee' ? props.entityId : undefined} platformName={f.iconKind === 'payee' ? values.name : undefined}
-          defaultIcon={f.iconKind === 'payee' ? undefined : categoryIconValue(props.entityId ?? values.parentId ?? '', (f.categories ?? []).map((row) => row.id === props.entityId ? { ...row, icon: undefined, parentId: values.parentId } : row))}
+          defaultIcon={f.iconKind === 'payee' ? undefined : categoryIconValue(props.entityId ?? values.parentId ?? '', (f.iconCategories ?? f.categories ?? []).map((row) => row.id === props.entityId ? { ...row, icon: undefined, parentId: values.parentId } : row))}
           onChange={(next) => set(f.key, next)} onBusyChange={props.onIconBusyChange} />
       ) : f.type === 'category' ? (
         <CategoryPicker
