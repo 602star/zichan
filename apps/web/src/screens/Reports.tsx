@@ -40,6 +40,7 @@ import { createReportCurrency } from '../reportCurrency.js';
 import { ledgerAsOfDate } from '../as-of.js';
 import { DateRangeBar, dateRangeValue, type DateRangeValue } from '../ui/DateRangeBar.js';
 import { downloadReportPdf } from '../report-pdf.js';
+import { downloadText, downloadTextChunks } from '../download-text.js';
 import {
   buildBudgetVariance,
   buildTransactionComparison,
@@ -776,18 +777,6 @@ export function Reports() {
   );
 }
 
-function downloadText(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 function mergeTransactionSlices(
   current: Pick<Snapshot, 'transactions' | 'transactionSplits' | 'refundAllocations'> | null,
   page: TransactionReportPage,
@@ -812,53 +801,6 @@ function detailRowsToCsv(rows: TransactionDetailRow[]): string {
       row.payee, row.description, row.amount, row.baseAmount,
     ].map(csvCell).join(','))
     .join('\n');
-}
-
-type FileWriter = {
-  write(data: string): Promise<void>;
-  close(): Promise<void>;
-  abort?(reason?: unknown): Promise<void>;
-};
-
-type FilePickerWindow = Window & {
-  showSaveFilePicker?: (options: {
-    suggestedName: string;
-    types: { description: string; accept: Record<string, string[]> }[];
-  }) => Promise<{ createWritable(): Promise<FileWriter> }>;
-};
-
-async function downloadTextChunks(
-  filename: string,
-  chunks: AsyncIterable<string>,
-  mime: string,
-): Promise<void> {
-  const picker = (window as FilePickerWindow).showSaveFilePicker;
-  if (picker) {
-    const handle = await picker({
-      suggestedName: filename,
-      types: [{ description: 'CSV', accept: { [mime.split(';')[0] || 'text/plain']: ['.csv'] } }],
-    });
-    const writer = await handle.createWritable();
-    try {
-      for await (const chunk of chunks) await writer.write(chunk);
-      await writer.close();
-    } catch (error) {
-      await writer.abort?.(error);
-      throw error;
-    }
-    return;
-  }
-  const parts: string[] = [];
-  for await (const chunk of chunks) parts.push(chunk);
-  const blob = new Blob(parts, { type: mime });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 function rangeLabel(range: DateRangeValue): string {

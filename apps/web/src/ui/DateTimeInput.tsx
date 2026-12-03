@@ -21,28 +21,37 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onC
   onChange: (value: string) => void;
 };
 
-/** Touch opens a button-only picker; a fine pointer keeps native keyboard editing. */
+/** Both pointer modes open our picker; desktop inputs also allow keyboard editing. */
 export function DateTimeInput({ type, value, displayValue, onChange, ...props }: Props) {
   const touch = useSyncExternalStore(subscribe, () => window.matchMedia(touchQuery).matches, () => false);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const label = props['aria-label'] ?? (type === 'date' ? '日期' : '时间');
   const Icon = type === 'date' ? CalendarDays : Clock3;
-  if (!touch && !open) return <input {...props} type={type} value={value} onChange={(event) => onChange(event.target.value)} />;
+  const openPicker = () => {
+    // End text entry before mounting the picker. Touch returns focus only to its button.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    (touch ? trigger.current : input.current)?.focus({ preventScroll: true });
+    setOpen(true);
+  };
   const choose = (next: string) => { onChange(next); setOpen(false); };
   return <>
-    <button ref={trigger} id={props.id} name={props.name} type="button" className={`${props.className ?? 'zc-input'} zc-datetime-trigger`}
+    {!touch ? <input {...props} ref={input} type={type} value={value} aria-label={label}
+      aria-haspopup="dialog" aria-expanded={open} onChange={(event) => onChange(event.target.value)}
+      onClick={(event) => { props.onClick?.(event); if (!event.defaultPrevented) { event.preventDefault(); openPicker(); } }}
+      onKeyDown={(event) => {
+        props.onKeyDown?.(event);
+        if (!event.defaultPrevented && ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4' || event.key === ' ')) {
+          event.preventDefault(); openPicker();
+        }
+      }} /> : <button ref={trigger} id={props.id} name={props.name} type="button" className={`${props.className ?? 'zc-input'} zc-datetime-trigger`}
       style={props.style} aria-label={label} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
       aria-haspopup="dialog" aria-expanded={open} disabled={props.disabled}
-      onClick={() => {
-        // Explicitly end text entry before mounting a picker. Focus returns only to this button.
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        trigger.current?.focus({ preventScroll: true });
-        setOpen(true);
-      }}>
+      onClick={openPicker}>
       <span>{displayValue || value || (type === 'date' ? '选择日期' : '选择时间')}</span><Icon size={18} aria-hidden="true" />
-    </button>
+    </button>}
     {open && <DialogShell labelledBy={titleId} onDismiss={() => setOpen(false)} panelClassName="zc-datetime-panel" backdropClassName="zc-backdrop zc-datetime-backdrop"
       header={<> <div className="zc-datetime-heading"><h2 id={titleId}>选择{label}</h2><button type="button" className="zc-btn" data-dialog-initial-focus onClick={() => setOpen(false)}>取消</button></div> </>}
     >
@@ -52,6 +61,20 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
         : <TimeSelection value={value} onChoose={choose} required={props.required} seconds={String(props.step) === '1'} />}
     </DialogShell>}
   </>;
+}
+
+/** Split local date/time fields retain seconds without converting the ledger's time zone. */
+export function LocalDateTimeInput({ label, dateLabel, timeLabel, value, onChange, required = false, disabled = false }: {
+  label: string; dateLabel: string; timeLabel: string; value: string; onChange: (value: string) => void; required?: boolean; disabled?: boolean;
+}) {
+  const [date = '', time = ''] = value.split('T');
+  return <fieldset className="zc-form-task-group zc-account-balance-time" disabled={disabled}>
+    <legend>{label}</legend>
+    <DateTimeInput className="zc-input" aria-label={dateLabel} type="date" value={date} required={required}
+      onChange={(next) => onChange(next ? `${next}T${time || '00:00:00'}` : '')} />
+    <DateTimeInput className="zc-input" aria-label={timeLabel} type="time" step="1" value={time} required={required}
+      disabled={disabled || !date} onChange={(next) => onChange(next ? `${date}T${next}` : '')} />
+  </fieldset>;
 }
 
 function DateSelection({ value, onChoose, required, min, max }: {

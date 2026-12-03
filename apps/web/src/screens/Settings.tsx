@@ -1,6 +1,7 @@
 import { ArrowUp, ArrowDown } from 'lucide-react';
 import { NavigationIcon } from '../ui/NavigationIcon.js';
 import { CalendarSettings } from '../ui/CalendarSettings.js';
+import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
 import { CategoryDefaultSettings } from '../ui/CategoryDefaultSettings.js';
 import { DraftSettings } from '../ui/DraftSettings.js';
 
@@ -751,13 +752,12 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
               </div>)}
               <div className="zc-field">
                 <label className="zc-label" htmlFor="zc-setting-asof-date">账本日 · 报表算到哪一天</label>
-                <input
+                <CalendarDatePicker
                   id="zc-setting-asof-date"
-                  aria-label="账本日"
-                  className="zc-input"
-                  type="date"
+                  label="账本日"
+                  required
                   value={setting?.asOfDate ?? todayDate()}
-                  onChange={(e) => changeAsOf(e.target.value)}
+                  onChange={changeAsOf}
                 />
                 <select
                   aria-label="账本日维护方式"

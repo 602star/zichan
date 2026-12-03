@@ -20,6 +20,7 @@ import { categoryLabel, TYPE_LABEL } from '../transactionMeta.js';
 import { DateRangeBar, localDateOfInstant, localDateRangeToUtc, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
 import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
+import { downloadText } from '../download-text.js';
 
 type EventKind = 'batch' | 'operation' | 'resolution';
 type SourceFilter = 'user' | 'all' | 'local' | 'remote_sync' | 'import' | 'system' | 'conflict_resolution';
@@ -910,16 +911,4 @@ function eventsToCsv(events: HistoryEvent[]): string {
     rows.push([formatTime(event.at), eventKindLabel(event), eventObjectLabel(event), eventSummary(event), eventChangedKeys(event).map(fieldLabel).join('|')]);
   }
   return rows.map((row) => row.map(csvEscape).join(',')).join('\n');
-}
-
-function downloadText(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }

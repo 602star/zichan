@@ -74,10 +74,28 @@ describe('run log export', () => {
       const csv = await f.api('/logs/export?format=csv');
       expect(csv.status).toBe(200);
       expect(csv.headers.get('content-type')).toContain('text/csv');
-      const text = await csv.text();
+      const bytes = new Uint8Array(await csv.arrayBuffer());
+      expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      const text = new TextDecoder().decode(bytes);
       // Header-only comparison: the data rows are quoted, the header is not.
       expect(text.split('\n')[0]).toBe('at,level,action,message,ip,username,status,requestId,detail');
       expect(text).toContain('register_success');
+    } finally { await f.server.close(); rmSync(f.dir, { recursive: true, force: true }); }
+  });
+
+  it('marks audit CSV as UTF-8 and preserves Chinese text', async () => {
+    const f = await fixture();
+    try {
+      const driver = new NodeSqliteDriver(join(f.dataDir, 'server.sqlite'));
+      try {
+        await driver.run('INSERT INTO server_admin_audit (at, actor_account_id, action, before_json, after_json, reason) VALUES (?, ?, ?, ?, ?, ?)',
+          [new Date().toISOString(), f.owner.accountId, 'role', '{}', '{}', '中文导出检查']);
+      } finally { await driver.close(); }
+      const response = await f.api('/audit/export?format=csv&action=role');
+      expect(response.status).toBe(200);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      expect(new TextDecoder().decode(bytes)).toContain('中文导出检查');
     } finally { await f.server.close(); rmSync(f.dir, { recursive: true, force: true }); }
   });
 

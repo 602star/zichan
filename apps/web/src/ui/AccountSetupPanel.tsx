@@ -5,7 +5,7 @@ import { D, newId, dayOfInstant, normalizeOccurrence, type Account, type Asset, 
 import { createFundAccount, saveAccountDetails, type SqlLedgerStore } from '@zichan/db';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { DateTimeInput } from './DateTimeInput.js';
+import { DateTimeInput, LocalDateTimeInput } from './DateTimeInput.js';
 import { ValuePicker } from './ValuePicker.js';
 import { useCompactView } from './useCompactView.js';
 export function AccountSetupPanel({ store, assets, accounts = [], setting, initial, onSaved, onClose }: {
@@ -85,10 +85,7 @@ export function AccountSetupPanel({ store, assets, accounts = [], setting, initi
       {kind === 'credit_card' && <div className="zc-account-credit-dates"><label className="zc-field">账单日<input className="zc-input" type="number" min="1" max="31" value={statementDay} onChange={(e) => setStatementDay(e.target.value)} /></label><label className="zc-field">还款日<input className="zc-input" type="number" min="1" max="31" value={paymentDay} onChange={(e) => setPaymentDay(e.target.value)} /></label></div>}
       {!initial && <>
       <div className="zc-field"><label htmlFor={`${title}-currency`}>币种</label><ValuePicker id={`${title}-currency`} label="币种" value={assetId} options={assets.filter((asset) => asset.isActive && !asset.isDeleted).map((asset) => ({ value: asset.id, label: asset.code }))} onChange={setAssetId} /></div>
-      {compact ? <fieldset className="zc-form-task-group zc-account-balance-time"><legend>余额截至</legend>
-        <DateTimeInput className="zc-input" aria-label="余额日期" type="date" value={at.split('T')[0] ?? ''} onChange={(day) => setAt(`${day}T${at.split('T')[1] || '00:00:00'}`)} required />
-        <DateTimeInput className="zc-input" aria-label="余额时间" type="time" step="1" value={at.split('T')[1] ?? ''} onChange={(time) => setAt(`${at.split('T')[0]}T${time}`)} required />
-      </fieldset> : <label className="zc-field">余额截至<input className="zc-input" type="datetime-local" step="1" value={at} onChange={(e) => setAt(e.target.value)} required /></label>}
+      <LocalDateTimeInput label="余额截至" dateLabel="余额日期" timeLabel="余额时间" value={at} onChange={setAt} required />
       <p className="zc-meta">这笔余额作为计算起点，不算收入。时间按账本时区 {setting?.timezone ?? '当前设备时区'} 记录。</p>
       </>}
       </div>

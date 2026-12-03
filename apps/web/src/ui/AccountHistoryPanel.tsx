@@ -4,6 +4,7 @@ import { assignTransactionAccounts, previewAccountAssignment, saveTransactionAgg
 import { categoryLabel, rootCategoryId } from '../transactionMeta.js';
 import { CategoryPicker } from './EntityFormModal.js';
 import { DialogShell } from './DialogShell.js';
+import { CalendarDatePicker } from './CalendarDatePicker.js';
 export function AccountHistoryPanel({ store, accounts, assets, categories, timeZone, initialAccountId, onChanged, onClose }: {
   store: SqlLedgerStore; accounts: Account[]; assets: Asset[]; categories: Category[]; timeZone?: string; initialAccountId?: string; onChanged: () => void; onClose: () => void;
 }) {
@@ -51,7 +52,7 @@ export function AccountHistoryPanel({ store, accounts, assets, categories, timeZ
     <p className="zc-meta">选择确定来自这个账户的记录。余额起点之前只补归属，之后正常计算余额；收支总额不会重复增加。</p>
     <label>归入账户<select className="zc-select" value={target} onChange={(e) => { setTarget(e.target.value); setTiming({}); setPreview(null); }}>{funds.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
     {account?.balanceStartAt && <p>余额起点：{new Date(account.balanceStartAt).toLocaleString('zh-CN', { timeZone })} · {account.openingBalance} {assets.find((a) => a.id === account.openingAssetId)?.code}</p>}
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}><input aria-label="筛选历史记录" className="zc-input" placeholder="备注、分类或金额" value={filter} onChange={(e) => setFilter(e.target.value)} /><input aria-label="开始日期" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><input aria-label="结束日期" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}><input aria-label="筛选历史记录" className="zc-input" placeholder="备注、分类或金额" value={filter} onChange={(e) => setFilter(e.target.value)} /><CalendarDatePicker label="开始日期" value={from} onChange={setFrom} /><CalendarDatePicker label="结束日期" value={to} onChange={setTo} /></div>
     <CategoryPicker fieldId={`${title}-category`} name="historyCategory" ariaLabel="历史记录分类" value={category}
       allowEmpty allowParentSelection emptyLabel="全部分类" placeholder="全部分类" defaultShowHidden
       options={[...new Set(rows.map((t) => t.category))].map((id) => {

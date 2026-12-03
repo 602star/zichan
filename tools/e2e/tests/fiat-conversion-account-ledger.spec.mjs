@@ -31,7 +31,8 @@ test('fiat conversion appears in account ledger without becoming daily income or
     date.setDate(date.getDate() - 1);
     return date.toLocaleDateString('sv-SE');
   });
-  await setup.getByLabel('余额截至').fill(`${yesterday}T00:00`);
+  await setup.getByLabel('余额日期', { exact: true }).fill(yesterday);
+  await setup.getByLabel('余额时间', { exact: true }).fill('00:00');
   await setup.getByRole('button', { name: '保存并开始使用' }).click();
   await expect(setup).toBeHidden();
 

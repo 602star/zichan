@@ -49,6 +49,8 @@ export interface FieldDef {
   iconKind?: 'payee';
   payeeBinding?: { nameKey: string; categoryKey?: string; typeKey?: string; type?: string | ((values: Record<string, string>) => string); textOnly?: boolean };
   type: FieldType;
+  /** Use the shared calendar on both mouse and touch devices. */
+  datePicker?: 'calendar';
   options?: FieldOption[] | ((values: Record<string, string>) => FieldOption[]);
   allowEmpty?: boolean; // for select: offer a "（无）" option
   accept?: string;
@@ -173,10 +175,10 @@ export function FormField(props: {
           describedBy={describedBy}
           onChange={(next) => set(f.key, next)}
         />
-      ) : f.type === 'month' ? (
+      ) : f.type === 'month' || (f.type === 'date' && f.datePicker === 'calendar') ? (
         <CalendarDatePicker
           id={fieldId}
-          granularity="month"
+          granularity={f.type === 'month' ? 'month' : 'day'}
           label={f.label}
           value={value}
           required={f.required}

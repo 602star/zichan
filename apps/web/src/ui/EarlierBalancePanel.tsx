@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { D, normalizeOccurrence, type Account, type Setting } from '@zichan/core';
 import { applyEarlierBalance, previewEarlierBalance, type SqlLedgerStore, type EarlierBalanceInput } from '@zichan/db';
 import { DialogShell } from './DialogShell.js';
+import { LocalDateTimeInput } from './DateTimeInput.js';
 export function EarlierBalancePanel({ store, account, setting, onSaved, onClose }: {
   store: SqlLedgerStore; account: Account; setting?: Setting; onSaved: () => void; onClose: () => void;
 }) {
@@ -30,7 +31,8 @@ export function EarlierBalancePanel({ store, account, setting, onSaved, onClose 
 
     <p>{account.name} · 现有余额起点 {account.balanceStartDate}，余额 {account.openingBalance}。</p>
     <p className="zc-meta">先补齐两个起点之间的收支、转账和账户归属，再填写可靠的更早余额。核对一致后才能前移；原余额会保留为核对参照，不会重复累加。</p>
-    <label className="zc-field">更早的余额截至时间<input className="zc-input" type="datetime-local" step="1" value={at} onChange={(e) => { setAt(e.target.value); setPreview(null); }} /></label>
+    <LocalDateTimeInput label="更早的余额截至时间" dateLabel="更早的余额日期" timeLabel="更早的余额时间" value={at} disabled={busy}
+      onChange={(next) => { setAt(next); setPreview(null); }} />
     <label className="zc-field">当时实际余额<input className="zc-input" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setPreview(null); }} /></label>
     {preview && <div role="status"><p>按已录入记录推算原起点余额：{preview.reconstructed}</p><p>与原已知余额的差额：{preview.difference}</p>{!D(preview.difference).isZero() && <p>请先补齐漏记、核实账户归属或更早余额，再重新预览。</p>}</div>}
     {error && <p role="alert">{error}</p>}

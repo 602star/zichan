@@ -1366,7 +1366,7 @@ export function createAdminRouter(deps: AdminRouterDeps) {
       try {
         await writeExportChunk(res, format === 'json'
           ? `{"exportedAt":${JSON.stringify(new Date().toISOString())},"rows":[`
-          : `${headers.join(',')}\n`);
+          : `\ufeff${headers.join(',')}\n`);
         let cursor: string | undefined;
         let written = 0;
         for (;;) {
@@ -1537,7 +1537,7 @@ export function createAdminRouter(deps: AdminRouterDeps) {
       try {
         await writeExportChunk(res, format === 'json'
           ? `{"exportedAt":${JSON.stringify(new Date().toISOString())},"redaction":${JSON.stringify(redaction)},"rows":[`
-          : `${headers.join(',')}\n`);
+          : `\ufeff${headers.join(',')}\n`);
         let cursor: string | undefined;
         let written = 0;
         for (;;) {

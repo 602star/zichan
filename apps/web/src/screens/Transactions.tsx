@@ -78,6 +78,7 @@ import { optionalTransactionFields } from '../transactionFormPrefs.js';
 import { ledgerAsOfDate } from '../as-of.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
 import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
+import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { DATE_PRESETS, DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
 import {
   abortPreparedAttachments,
@@ -2662,7 +2663,8 @@ function ConditionValueInput(props: { snap: Snapshot; field: AdvancedQueryField;
       </select>
     );
   }
-  const type = field === 'date' ? 'date' : field === 'time' ? 'time' : field === 'amount' ? 'number' : 'text';
+  if (field === 'date' || field === 'time') return <DateTimeInput aria-label="高级查询值" className="zc-input" type={field} value={value} onChange={onChange} />;
+  const type = field === 'amount' ? 'number' : 'text';
   return <input aria-label="高级查询值" className="zc-input" type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder="条件值" />;
 }
 
