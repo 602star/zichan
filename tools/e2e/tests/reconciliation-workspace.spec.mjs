@@ -15,7 +15,8 @@ async function ownAccount(page, name, kind = 'bank') {
   await setup.getByLabel('账户类型', { exact: true }).selectOption(kind);
   await setup.getByLabel('账户名称', { exact: true }).fill(name);
   await setup.getByLabel('当前余额', { exact: true }).fill('0');
-  await setup.getByLabel('余额截至', { exact: true }).fill('2026-11-15T08:00');
+  await setup.getByLabel('余额日期', { exact: true }).fill('2026-11-15');
+  await setup.getByLabel('余额时间', { exact: true }).fill('08:00');
   await setup.getByLabel('今后支出默认使用这个账户', { exact: true }).check();
   await setup.getByLabel('今后收入默认使用这个账户', { exact: true }).check();
   await setup.getByRole('button', { name: '保存并开始使用', exact: true }).click();
@@ -88,7 +89,8 @@ test('reconciliation explains outstanding postings, resets adjustment consent an
   const setup = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
   await setup.getByLabel('账户名称', { exact: true }).fill('核对用钱包');
   await setup.getByLabel('当前余额', { exact: true }).fill('1000');
-  await setup.getByLabel('余额截至', { exact: true }).fill('2026-11-15T08:00');
+  await setup.getByLabel('余额日期', { exact: true }).fill('2026-11-15');
+  await setup.getByLabel('余额时间', { exact: true }).fill('08:00');
   await setup.getByLabel('今后支出默认使用这个账户', { exact: true }).check();
   await setup.getByRole('button', { name: '保存并开始使用', exact: true }).click();
   await expect(setup).toBeHidden();
