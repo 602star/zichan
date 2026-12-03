@@ -114,10 +114,16 @@ describe('game record ownership', () => {
     expect(form.validate?.({ ...item, itemTradeMode: 'cash', settlementAssetId: '', settlementAmount: '' })).toEqual({ settlementAssetId: '请选择实际收支币种' });
     expect(form.validate?.({ ...item, itemTradeMode: 'cash', settlementAssetId: snap.ids.gbp, settlementAmount: '' })).toEqual({ settlementAmount: '请输入实际收支金额' });
     const currency = { recordType: 'buy_currency', gameId: snap.ids.game, gameCurrencyChoice: '通货', gameCurrencyAmount: '100', priceKnowledge: 'unknown' };
-    expect(form.validate?.({ ...currency, settlementAssetId: snap.ids.gbp })).toEqual({ settlementAmount: '请输入实际收支金额' });
+    expect(form.validate?.({ ...currency, settlementAssetId: snap.ids.gbp })).toBeUndefined();
     expect(form.validate?.({ ...currency, settlementAmount: '20' })).toEqual({ settlementAssetId: '请选择实际收支币种' });
     expect(form.validate?.({ ...currency, feeAmount: '1' })).toEqual({ feeAssetId: '请选择现实手续费币种' });
-    expect(form.validate?.({ ...currency, feeAssetId: snap.ids.gbp })).toEqual({ feeAmount: '请输入现实手续费金额' });
+    expect(form.validate?.({ ...currency, feeAssetId: snap.ids.gbp })).toBeUndefined();
+    expect(form.fromValues({ ...currency, settlementAssetId: snap.ids.gbp, feeAssetId: snap.ids.gbp })).toMatchObject({
+      settlementAssetId: undefined,
+      feeAssetId: undefined,
+    });
+    expect(form.validate?.({ recordType: 'withdraw', gameId: snap.ids.game, settlementAssetId: snap.ids.gbp, settlementAmount: '' })).toEqual({ settlementAmount: '请输入实际收支金额' });
+    expect(form.validate?.({ recordType: 'withdraw', gameId: snap.ids.game, settlementAssetId: snap.ids.gbp, settlementAmount: '80.74', feeAssetId: snap.ids.gbp, feeAmount: '' })).toBeUndefined();
   });
 
   it('shows separate reference balances for different game currency names', () => {
@@ -252,5 +258,25 @@ describe('game record ownership', () => {
     const contextual = gameSeasonForm(snap, snap.ids.game);
     expect(contextual.fields.map((f) => ({ ...f, defaultValue: undefined }))).toEqual(managed.fields.map((f) => ({ ...f, defaultValue: undefined })));
     expect(gameAccountForm(snap, snap.ids.game).fields.find((f) => f.key === 'gameId')?.defaultValue).toBe(snap.ids.game);
+  });
+
+  it('defaults game record currency fields and clamps default date into ended or upcoming seasons', () => {
+    const snap = makeSnapshot();
+    const endedSeason = { ...snap.seasons[0]!, id: 'season-ended', status: 'ended' as const, startDate: '2024-03-01', endDate: '2024-05-31' };
+    const upcomingSeason = { ...snap.seasons[0]!, id: 'season-upcoming', status: 'upcoming' as const, startDate: '2099-03-01', endDate: '2099-05-31' };
+    snap.seasons.push(endedSeason, upcomingSeason);
+
+    const endedForm = gameRecordForm(snap, { gameId: snap.ids.game, seasonId: endedSeason.id });
+    expect(endedForm.fields.find((f) => f.key === 'date')?.defaultValue).toBe('2024-05-31');
+    expect(endedForm.fields.find((f) => f.key === 'settlementAssetId')?.defaultValue).toBe(snap.ids.gbp);
+    expect(endedForm.fields.find((f) => f.key === 'feeAssetId')?.defaultValue).toBe(snap.ids.gbp);
+
+    const upcomingForm = gameRecordForm(snap, { gameId: snap.ids.game, seasonId: upcomingSeason.id });
+    expect(upcomingForm.fields.find((f) => f.key === 'date')?.defaultValue).toBe('2099-03-01');
+
+    const switched = endedForm.onFieldChange?.({ date: '2024-05-31', seasonId: upcomingSeason.id }, 'seasonId', new Set(['seasonId']));
+    expect(switched?.date).toBe('2099-03-01');
+    const keptManual = endedForm.onFieldChange?.({ date: '2024-04-15', seasonId: upcomingSeason.id }, 'seasonId', new Set(['date', 'seasonId']));
+    expect(keptManual?.date).toBe('2024-04-15');
   });
 });

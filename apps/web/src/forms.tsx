@@ -469,7 +469,7 @@ export function transactionTemplateForm(snap: Snapshot, options: LedgerFormOptio
       { key: 'type', label: '类型', type: 'select', half: true, options: usesAccounts ? TX_TYPES_STANDARD : TX_TYPES_STANDARD.filter((t) => t.value !== 'transfer'), required: true },
       { key: 'category', label: '二级分类', type: 'category', half: true, options: (v) => categoryOptions(snap.categories, v.type === 'income' ? 'income' : 'expense', { leafOnly: true, includeHidden: true }), ...categoryPickerPreference(snap), required: true },
       { key: 'amount', label: '常用金额', type: 'number', half: true },
-      { key: 'assetId', label: '币种', type: 'select', half: true, options: settlementOpts(snap), allowEmpty: true },
+      { key: 'assetId', label: '币种', type: 'select', half: true, defaultValue: defaultSettlementAssetId(snap), options: settlementOpts(snap), allowEmpty: true },
       ...accountFields,
       ...payeeFields(snap),
       { key: 'tagIds', label: '标签', type: 'tags', options: snap.transactionTags.filter((t) => !t.isDeleted).map((t) => ({ value: t.id, label: t.groupName ? `${t.groupName} / ${t.name}` : t.name, name: t.name, groupName: t.groupName, inactive: !t.isActive })) },
@@ -555,7 +555,7 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
       visibleWhen: (v) => { const a = snap.accounts.find((a) => a.id === v.accountId); return !!a?.balanceStartAt && a.openingAssetId === v.assetId && accountBalanceTiming(a, { date: v.date ?? '', time: v.time || undefined, timezone: v.timezone || undefined }) === 'unknown'; },
       hint: '旧记录时间不够精确时，请确认是否已经包含在填写的余额中。', lockedVisible: true },
     { key: 'transferAccountId', label: '转入账户', type: 'select', half: true, options: snap.accounts.filter((a) => !isLegacyExternalAccount(a) && a.isActive !== false).map((a) => ({ value: a.id, label: a.name })), allowEmpty: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
-    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, options: settlementOpts(snap), allowEmpty: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
+    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap), allowEmpty: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
     { key: 'transferAmount', label: '转入金额', type: 'number', half: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
   ] : [];
   const accountOptionalFields: FieldDef[] = usesAccounts ? [
@@ -738,7 +738,7 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
       accountId: usesAccounts ? S(v.accountId) : e?.accountId,
       balanceTiming: v.balanceTiming ? v.balanceTiming as Transaction['balanceTiming'] : undefined,
       balanceTimingAccountId: v.balanceTiming ? S(v.accountId) : undefined,
-      transferAssetId: usesAccounts ? S(v.transferAssetId) : undefined,
+      transferAssetId: v.type === 'transfer' && usesAccounts ? S(v.transferAssetId) : undefined,
       transferAccountId: usesAccounts ? S(v.transferAccountId) : undefined,
       transferAmount: usesAccounts ? S(v.transferAmount) : undefined,
       status: usesAccounts ? ((v.status as Transaction['status']) || e?.status || 'cleared') : e?.status ?? 'cleared',
@@ -868,7 +868,7 @@ export function scheduledTransactionForm(snap: Snapshot, options: LedgerFormOpti
   const accountFields: FieldDef[] = usesAccounts ? [
     { key: 'linkAccount', label: '关联资金账户（可选）', type: 'checkbox', half: true, defaultValue: 'false', visibleWhen: (v) => v.type !== 'transfer', hint: '不使用账户系统也可以保存和处理账单。' },
     { key: 'accountId', label: '账户', type: 'select', half: true, resetWhen: ['type'], options: (v) => directionAccountOpts(snap, v.type ?? 'expense'), allowEmpty: true, visibleWhen: (v) => v.linkAccount === 'true' || v.type === 'transfer' },
-    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, options: settlementOpts(snap), allowEmpty: true, visibleWhen: (v) => v.type === 'transfer' },
+    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap), allowEmpty: true, visibleWhen: (v) => v.type === 'transfer' },
     { key: 'transferAccountId', label: '转入账户', type: 'select', half: true, options: directionAccountOpts(snap, 'transfer'), allowEmpty: true, visibleWhen: (v) => v.type === 'transfer' },
     { key: 'transferAmount', label: '转入金额', type: 'number', half: true, visibleWhen: (v) => v.type === 'transfer' },
   ] : [];
@@ -921,7 +921,7 @@ export function scheduledTransactionForm(snap: Snapshot, options: LedgerFormOpti
       ...base(e), name: v.name, type: v.type as ScheduledTransaction['type'], category: v.category,
       amount: D(v.amount || '0').abs().toString(), assetId: v.assetId || defaultAssetId,
       accountId: usesAccounts && (v.linkAccount !== 'false' || v.type === 'transfer') ? S(v.accountId) : undefined,
-      transferAssetId: usesAccounts ? S(v.transferAssetId) : undefined,
+      transferAssetId: v.type === 'transfer' && usesAccounts ? S(v.transferAssetId) : undefined,
       transferAccountId: usesAccounts ? S(v.transferAccountId) : undefined,
       transferAmount: usesAccounts ? S(v.transferAmount) : undefined,
       payeeId: S(v.payeeId), merchant: S(v.merchant), description: S(v.description),
@@ -1031,9 +1031,9 @@ const gameUsesCurrency = (v: Record<string, string>) => GAME_CURRENCY_TYPES.has(
   || (GAME_ITEM_TRADE_TYPES.has(v.recordType ?? '') && v.itemTradeMode !== 'cash');
 const gameHasSettlement = (v: Record<string, string>) => (GAME_EXPENSE_TYPES.has(v.recordType ?? '') || GAME_INCOME_TYPES.has(v.recordType ?? ''))
   && (!GAME_ITEM_TRADE_TYPES.has(v.recordType ?? '') || v.itemTradeMode === 'cash');
-const gameShowsSettlement = (v: Record<string, string>) => gameHasSettlement(v) || !!v.settlementAssetId || !!v.settlementAmount;
+const gameShowsSettlement = (v: Record<string, string>) => gameHasSettlement(v) || !!v.settlementAmount;
 const gameHasSettlementMoney = (v: Record<string, string>) => !!v.settlementAssetId && !!v.settlementAmount;
-const gameShowsAttachedFee = (v: Record<string, string>) => v.recordType !== 'fee' || !!v.feeAssetId || !!v.feeAmount;
+const gameShowsAttachedFee = (v: Record<string, string>) => v.recordType !== 'fee' || !!v.feeAmount;
 const gameHasCashFee = (v: Record<string, string>) => !!v.feeAssetId && !!v.feeAmount;
 const gameCanPrice = (v: Record<string, string>) => ['buy_currency', 'sell_currency'].includes(v.recordType ?? '')
   || (GAME_ITEM_TRADE_TYPES.has(v.recordType ?? '') && v.itemTradeMode !== 'cash');
@@ -1111,9 +1111,30 @@ function gameCashflowFormValues(snap: Snapshot, record: GameRecord, role: GameCa
   };
 }
 
+function defaultGameRecordDate(snap: Snapshot, season: GameSeason | undefined, fallback: string): string {
+  if (!season) return fallback;
+  const start = season.startDate && isValidDay(season.startDate) ? season.startDate : undefined;
+  const end = season.endDate && isValidDay(season.endDate) ? season.endDate : undefined;
+  if (end && fallback > end) return start && end < start ? start : end;
+  if (start && fallback < start) return start;
+  if (season.status === 'ended' && !end) {
+    const latestRecordDate = snap.gameRecords
+      .filter((row) => !row.isDeleted && row.seasonId === season.id && isValidDay(row.date))
+      .map((row) => row.date)
+      .sort()
+      .at(-1);
+    if (latestRecordDate) return latestRecordDate;
+    if (start) return start;
+  }
+  return fallback;
+}
+
 export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seasonId?: string; gameAccountId?: string } = {}): EntityFormSpec<GameRecordFormValue> {
   const asOf = currentDate();
   const usesAccounts = (snap.setting?.ledgerMode ?? 'spending') !== 'spending';
+  const defaultCurrencyId = moduleCurrencyId(snap.setting, 'game') || settlementOpts(snap)[0]?.value || '';
+  const initialSeason = context.seasonId ? snap.seasons.find((row) => row.id === context.seasonId) : undefined;
+  const defaultDate = defaultGameRecordDate(snap, initialSeason, asOf);
   const currencyNames = (gameId?: string) => {
     const names = new Map<string, string>();
     for (const record of snap.gameRecords.filter((row) => !row.isDeleted && row.gameId === gameId)) {
@@ -1154,12 +1175,17 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         const choice = currencyNames(values.gameId)[0] ?? NEW_GAME_CURRENCY;
         return { ...values, gameCurrencyChoice: choice, gameCurrencyName: choice === NEW_GAME_CURRENCY ? '' : choice };
       }
+      if (key === 'seasonId') {
+        if (manual.has('date')) return values;
+        const nextSeason = values.seasonId ? snap.seasons.find((row) => row.id === values.seasonId) : undefined;
+        return { ...values, date: defaultGameRecordDate(snap, nextSeason, asOf) };
+      }
       if (key === 'gameCurrencyChoice') return { ...values, gameCurrencyName: values.gameCurrencyChoice === NEW_GAME_CURRENCY ? '' : values.gameCurrencyChoice ?? '' };
       if (key === 'priceKnowledge') return values.priceKnowledge === 'unknown'
         ? { ...values, manualRate: '', rateAssetId: '' } : values;
       if (key === 'itemTradeMode') {
         return values.itemTradeMode === 'cash'
-          ? { ...values, gameCurrencyName: '', gameCurrencyAmount: '', gameCurrencyFeeAmount: '', manualRate: '', rateAssetId: '', priceKnowledge: 'known' }
+          ? { ...values, settlementAssetId: values.settlementAssetId || defaultCurrencyId, gameCurrencyName: '', gameCurrencyAmount: '', gameCurrencyFeeAmount: '', manualRate: '', rateAssetId: '', priceKnowledge: 'known' }
           : { ...values, settlementAssetId: '', settlementAmount: '', settlementTransactionId: '' };
       }
       if (key !== 'recordType') return values;
@@ -1169,9 +1195,13 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       }
       if (!gameHasSettlement(values)) {
         next = { ...next, settlementAssetId: '', settlementAmount: '', settlementTransactionId: '' };
+      } else if (!next.settlementAssetId && defaultCurrencyId) {
+        next = { ...next, settlementAssetId: defaultCurrencyId };
       }
       if (values.recordType === 'fee') {
         next = { ...next, feeAssetId: '', feeAmount: '', feeTransactionId: '' };
+      } else if (!next.feeAssetId && defaultCurrencyId) {
+        next = { ...next, feeAssetId: defaultCurrencyId };
       }
       if (values.recordType !== 'sell_currency') next = { ...next, sellCurrencyFeeMode: '' };
       const options = categoryOptions(snap.categories, GAME_INCOME_TYPES.has(values.recordType ?? '') ? 'income' : 'expense', { leafOnly: true, includeHidden: true });
@@ -1181,7 +1211,7 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       return { ...next, settlementCategoryId: options.some((option) => option.value === suggested) ? suggested : '' };
     },
     fields: [
-      { key: 'date', label: '日期', type: 'date', half: true, defaultValue: asOf, required: true },
+      { key: 'date', label: '日期', type: 'date', half: true, defaultValue: defaultDate, required: true },
       { key: 'recordType', label: '记录类型', type: 'select', half: true, options: REC_TYPES, required: true },
       { key: 'gameId', label: '游戏', type: 'select', half: true, options: gameOpts(snap), defaultValue: context.gameId, required: true },
       { key: 'seasonId', defaultValue: context.seasonId, resetWhen: ['gameId'], hint: '留空的记录可在“未分配赛季”中查看和补归属。', label: '赛季', type: 'select', half: true, options: (v) => seasonOpts(snap, v.gameId), allowEmpty: true },
@@ -1201,8 +1231,8 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         options: [{ value: 'known', label: '填写当时汇率' }, { value: 'unknown', label: '仅补记数量，价格未知' }],
         visibleWhen: gameUsesManualRate },
       { key: 'manualRate', label: '当时汇率：1 计价币种可换游戏币', type: 'number', half: true, required: true, hint: '例如 1 元＝2 通货、100 通货估值 50 元。估值不产生现实资金流水。', visibleWhen: (v) => gameUsesManualRate(v) && v.priceKnowledge !== 'unknown' },
-      { key: 'rateAssetId', label: '汇率计价币种', type: 'select', half: true, required: true, allowEmpty: true, defaultValue: moduleCurrencyId(snap.setting, 'game') || settlementOpts(snap)[0]?.value, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), visibleWhen: (v) => gameUsesManualRate(v) && v.priceKnowledge !== 'unknown' },
-      { key: 'settlementAssetId', label: '实际收支币种', type: 'select', half: true, allowEmpty: true, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), visibleWhen: gameShowsSettlement },
+      { key: 'rateAssetId', label: '汇率计价币种', type: 'select', half: true, required: true, allowEmpty: true, defaultValue: defaultCurrencyId, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), visibleWhen: (v) => gameUsesManualRate(v) && v.priceKnowledge !== 'unknown' },
+      { key: 'settlementAssetId', label: '实际收支币种', type: 'select', half: true, allowEmpty: true, defaultValue: defaultCurrencyId, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), visibleWhen: gameShowsSettlement },
       { key: 'settlementAmount', label: '实际收支金额', type: 'number', half: true, visibleWhen: gameShowsSettlement },
       { key: 'settlementCashflowMode', label: '收支资金处理', type: 'select', half: true, options: GAME_CASHFLOW_MODES, defaultValue: 'create_transaction', visibleWhen: (v) => gameShowsSettlement(v) && gameHasSettlementMoney(v) },
       {
@@ -1222,7 +1252,7 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         visibleWhen: (values) => usesAccounts && gameHasSettlementMoney(values) && values.settlementCashflowMode === 'create_transaction',
       },
       ...payeeFields(snap, 'settlementPayeeId', 'settlementMerchant', { label: '结算商家 / 平台', section: 'more', payeeBinding: { nameKey: 'settlementMerchant', categoryKey: 'settlementCategoryId', type: (v) => GAME_INCOME_TYPES.has(v.recordType ?? '') ? 'income' : 'expense' }, visibleWhen: (values) => gameHasSettlementMoney(values) && values.settlementCashflowMode === 'create_transaction' }),
-      { key: 'feeAssetId', label: '现实手续费币种（可选）', type: 'select', half: true, options: assetOpts(snap), allowEmpty: true, visibleWhen: gameShowsAttachedFee },
+      { key: 'feeAssetId', label: '现实手续费币种（可选）', type: 'select', half: true, defaultValue: defaultCurrencyId, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), allowEmpty: true, visibleWhen: gameShowsAttachedFee },
       { key: 'feeAmount', label: '现实手续费金额（可选）', type: 'number', half: true, visibleWhen: gameShowsAttachedFee },
       { key: 'feeCashflowMode', label: '手续费资金处理', type: 'select', half: true, options: GAME_CASHFLOW_MODES, defaultValue: 'create_transaction', visibleWhen: (v) => gameShowsAttachedFee(v) && gameHasCashFee(v) },
       {
@@ -1247,23 +1277,24 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
     toValues: (record) => {
       const settlement = gameCashflowFormValues(snap, record, 'settlement');
       const fee = gameCashflowFormValues(snap, record, 'fee');
+      const itemTradeMode = GAME_ITEM_TRADE_TYPES.has(record.recordType) && record.settlementAmount && !record.gameCurrencyAmount ? 'cash' : 'game_currency';
       return {
         date: record.date, recordType: record.recordType, gameId: record.gameId,
         seasonId: record.seasonId ?? '', gameAccountId: record.gameAccountId ?? '',
-        itemTradeMode: GAME_ITEM_TRADE_TYPES.has(record.recordType) && record.settlementAmount && !record.gameCurrencyAmount ? 'cash' : 'game_currency',
+        itemTradeMode,
         gameCurrencyChoice: currencyNames(record.gameId).find((name) => name.toLocaleLowerCase() === record.gameCurrencyName?.trim().normalize('NFKC').toLocaleLowerCase()) ?? NEW_GAME_CURRENCY,
         gameCurrencyName: record.gameCurrencyName ?? '', gameCurrencyAmount: record.gameCurrencyAmount ?? '', gameCurrencyFeeAmount: record.gameCurrencyFeeAmount ?? '',
         sellCurrencyFeeMode: record.sellCurrencyFeeMode ?? (record.recordType === 'sell_currency' && record.gameCurrencyFeeAmount ? 'extra' : 'included'),
         priceKnowledge: record.manualRate || (record.settlementAmount && record.gameCurrencyAmount) ? 'known' : 'unknown',
-        manualRate: record.manualRate ?? '', rateAssetId: record.rateAssetId ?? '',
-        settlementAssetId: record.settlementAssetId ?? '', settlementAmount: record.settlementAmount ?? '',
+        manualRate: record.manualRate ?? '', rateAssetId: record.rateAssetId ?? defaultCurrencyId,
+        settlementAssetId: record.settlementAssetId ?? (gameHasSettlement({ recordType: record.recordType, itemTradeMode }) ? defaultCurrencyId : ''), settlementAmount: record.settlementAmount ?? '',
         settlementCashflowMode: record.settlementCashflowMode ?? settlement.mode,
         settlementTransactionId: record.settlementTransactionId ?? settlement.transactionId,
         settlementCategoryId: record.settlementCategoryId ?? settlement.categoryId,
         settlementAccountId: record.settlementAccountId ?? settlement.accountId,
         settlementMerchant: record.settlementMerchant ?? settlement.merchant,
         settlementPayeeId: record.settlementPayeeId ?? settlement.payeeId,
-        feeAssetId: record.feeAssetId ?? '', feeAmount: record.feeAmount ?? '',
+        feeAssetId: record.feeAssetId ?? (record.recordType !== 'fee' ? defaultCurrencyId : ''), feeAmount: record.feeAmount ?? '',
         feeCashflowMode: record.feeCashflowMode ?? fee.mode,
         feeTransactionId: record.feeTransactionId ?? fee.transactionId,
         feeCategoryId: record.feeCategoryId ?? fee.categoryId,
@@ -1276,7 +1307,8 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
     fromValues: (v, e) => ({
       ...base(e), date: v.date, recordType: v.recordType as GameRecord['recordType'], gameId: v.gameId,
       seasonId: v.seasonId || '', gameAccountId: v.gameAccountId || '', gameCurrencyName: gameUsesCurrency(v) ? S(gameCurrencyNameOf(v).normalize('NFKC')) : undefined,
-      gameCurrencyAmount: S(v.gameCurrencyAmount), gameCurrencyFeeAmount: S(v.gameCurrencyFeeAmount), settlementAssetId: S(v.settlementAssetId), settlementAmount: S(v.settlementAmount),
+      gameCurrencyAmount: S(v.gameCurrencyAmount), gameCurrencyFeeAmount: S(v.gameCurrencyFeeAmount),
+      settlementAssetId: S(v.settlementAmount) ? S(v.settlementAssetId) : undefined, settlementAmount: S(v.settlementAmount),
       sellCurrencyFeeMode: v.recordType === 'sell_currency' && v.gameCurrencyFeeAmount
         ? (v.sellCurrencyFeeMode as GameRecord['sellCurrencyFeeMode']) || 'included' : undefined,
       manualRate: gameUsesManualRate(v) ? v.priceKnowledge === 'unknown' ? undefined : S(v.manualRate) : gameCanPrice(v) && v.gameCurrencyAmount && v.settlementAmount
@@ -1286,7 +1318,7 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       settlementCashflowMode: (v.settlementCashflowMode as GameCashflowMode) || 'record_only',
       settlementTransactionId: S(v.settlementTransactionId), settlementCategoryId: S(v.settlementCategoryId),
       settlementAccountId: S(v.settlementAccountId), settlementMerchant: S(v.settlementMerchant), settlementPayeeId: S(v.settlementPayeeId),
-      feeAssetId: S(v.feeAssetId), feeAmount: S(v.feeAmount),
+      feeAssetId: S(v.feeAmount) ? S(v.feeAssetId) : undefined, feeAmount: S(v.feeAmount),
       feeCashflowMode: (v.feeCashflowMode as GameCashflowMode) || 'record_only',
       feeTransactionId: S(v.feeTransactionId), feeCategoryId: S(v.feeCategoryId),
       feeAccountId: S(v.feeAccountId), feeMerchant: S(v.feeMerchant), feePayeeId: S(v.feePayeeId), note: S(v.note),
@@ -1311,10 +1343,10 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       if (v.gameCurrencyFeeAmount && !D(v.gameCurrencyFeeAmount).gt(0)) return { gameCurrencyFeeAmount: '游戏币手续费必须大于 0' };
       if (v.gameCurrencyFeeAmount && v.gameCurrencyAmount && (v.recordType === 'buy_currency' || (v.recordType === 'sell_currency' && v.sellCurrencyFeeMode === 'included')) && D(v.gameCurrencyFeeAmount).gte(v.gameCurrencyAmount)) return { gameCurrencyFeeAmount: '游戏币手续费必须小于交易数量' };
       if (v.settlementAmount && !D(v.settlementAmount).gt(0)) return { settlementAmount: '实际收支金额必须大于 0' };
-      if (gameHasSettlement(v) && !!v.settlementAssetId !== !!v.settlementAmount) {
-        return v.settlementAssetId ? { settlementAmount: '请输入实际收支金额' } : { settlementAssetId: '请选择实际收支币种' };
+      if (v.settlementAmount && !v.settlementAssetId) {
+        return { settlementAssetId: '请选择实际收支币种' };
       }
-      if (GAME_ITEM_TRADE_TYPES.has(v.recordType ?? '') && v.itemTradeMode === 'cash') {
+      if (gameHasSettlement(v) && !gameUsesCurrency(v)) {
         if (!v.settlementAssetId) return { settlementAssetId: '请选择实际收支币种' };
         if (!v.settlementAmount) return { settlementAmount: '请输入实际收支金额' };
       }
@@ -1322,8 +1354,9 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         if (!v.manualRate || !D(v.manualRate).gt(0)) return { manualRate: '当时汇率必须大于 0；价格未知时请选择“仅补记数量”' };
         if (!v.rateAssetId) return { rateAssetId: '请选择汇率计价币种' };
       }
-      if (!!v.feeAssetId !== !!v.feeAmount) {
-        return v.feeAssetId ? { feeAmount: '请输入现实手续费金额' } : { feeAssetId: '请选择现实手续费币种' };
+      if (v.feeAmount) {
+        if (!D(v.feeAmount).gt(0)) return { feeAmount: '现实手续费金额必须大于 0' };
+        if (!v.feeAssetId) return { feeAssetId: '请选择现实手续费币种' };
       }
       const settlementHasMoney = !!v.settlementAssetId && D(v.settlementAmount || 0).gt(0);
       if (settlementHasMoney && v.settlementCashflowMode === 'linked_transaction' && !v.settlementTransactionId) return { settlementTransactionId: '请选择已有流水' };
@@ -1341,7 +1374,7 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         if (usesAccounts && !v.feeAccountId) errors.feeAccountId = '请选择手续费账户';
         if (Object.keys(errors).length) return errors;
       }
-      if (v.recordType === 'fee' && !!v.feeAssetId) {
+      if (v.recordType === 'fee' && !!v.feeAmount) {
         return { feeAmount: '独立手续费记录的费用请填写在结算金额字段，不要重复填写手续费' } as Record<string, string>;
       }
       return undefined;

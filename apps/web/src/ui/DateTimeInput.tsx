@@ -21,7 +21,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onC
   onChange: (value: string) => void;
 };
 
-/** Both pointer modes open our picker; desktop inputs also allow keyboard editing. */
+/** Touch opens our picker directly; desktop lets users type directly in the input or click the trailing icon button to open the picker. */
 export function DateTimeInput({ type, value, displayValue, onChange, ...props }: Props) {
   const touch = useSyncExternalStore(subscribe, () => window.matchMedia(touchQuery).matches, () => false);
   const [open, setOpen] = useState(false);
@@ -38,15 +38,30 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
   };
   const choose = (next: string) => { onChange(next); setOpen(false); };
   return <>
-    {!touch ? <input {...props} ref={input} type={type} value={value} aria-label={label}
-      aria-haspopup="dialog" aria-expanded={open} onChange={(event) => onChange(event.target.value)}
-      onClick={(event) => { props.onClick?.(event); if (!event.defaultPrevented) { event.preventDefault(); openPicker(); } }}
-      onKeyDown={(event) => {
-        props.onKeyDown?.(event);
-        if (!event.defaultPrevented && ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4' || event.key === ' ')) {
-          event.preventDefault(); openPicker();
-        }
-      }} /> : <button ref={trigger} id={props.id} name={props.name} type="button" className={`${props.className ?? 'zc-input'} zc-datetime-trigger`}
+    {!touch ? <span
+      className={`${props.className ?? 'zc-input'} zc-datetime-field zc-datetime-field--${type}`}
+      data-invalid={props['aria-invalid'] ? 'true' : undefined}
+      data-disabled={props.disabled ? 'true' : undefined}
+      style={props.style}
+    >
+      <input {...props} style={undefined} ref={input} type={type} value={value} aria-label={label}
+        min={type === 'date' ? (props.min ?? '0001-01-01') : props.min}
+        max={type === 'date' ? (props.max ?? '9999-12-31') : props.max}
+        className="zc-datetime-input"
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          props.onKeyDown?.(event);
+          if (!event.defaultPrevented && ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4')) {
+            event.preventDefault(); openPicker();
+          }
+        }} />
+      <button type="button" className="zc-datetime-picker-btn" aria-label={`选择${label}`}
+        title={type === 'date' ? '打开日历选择' : '打开时间选择'}
+        aria-haspopup="dialog" aria-expanded={open} disabled={props.disabled}
+        onClick={openPicker}>
+        <Icon size={18} aria-hidden="true" />
+      </button>
+    </span> : <button ref={trigger} id={props.id} name={props.name} type="button" className={`${props.className ?? 'zc-input'} zc-datetime-trigger`}
       style={props.style} aria-label={label} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
       aria-haspopup="dialog" aria-expanded={open} disabled={props.disabled}
       onClick={openPicker}>

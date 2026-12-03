@@ -174,7 +174,7 @@ describe('required means "required when shown"', () => {
     expect(optionsOf(currency, defaultsOf(spec.fields)).length).toBeGreaterThan(0);
 
     const values = { ...defaultsOf(spec.fields), recordType: 'produce', gameCurrencyChoice: '__new_game_currency__', gameCurrencyName: '通货', gameCurrencyAmount: '100' };
-    expect(values.settlementAssetId).toBe('');
+    expect(values.settlementAssetId).toBe(snap.ids.gbp);
     expect(requiredFieldErrors(spec.fields, values)).toEqual({});
     expect(spec.validate?.(values)).toBeUndefined();
   });
