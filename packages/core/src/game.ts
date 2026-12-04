@@ -5,12 +5,14 @@
  */
 import { D, safeDiv } from './decimal.js';
 import { daysBetween, localToday } from './dates.js';
-import type { GameRecord, GameRecordType, GameSeason } from './types.js';
+import type { GameAccount, GameRecord, GameRecordType, GameSeason } from './types.js';
 
 const INCOME_TYPES = new Set<GameRecordType>([
   'sell_currency',
   'sell_equipment',
   'sell_material',
+  'sell_account',
+  'boosting_income',
   'withdraw',
   'other_income',
 ]);
@@ -19,6 +21,7 @@ const EXPENSE_TYPES = new Set<GameRecordType>([
   'buy_equipment',
   'buy_material',
   'topup',
+  'season_pass',
   'account_cost',
   'boosting_cost',
   'fee',
@@ -158,16 +161,25 @@ export function seasonSummary(
 
 /** Non-financial activity, independent of settlement/fee currency selection. */
 export function seasonActivitySummary(
-  records: GameRecord[], season: GameSeason | undefined, asOf?: string,
+  records: GameRecord[], season: GameSeason | undefined, asOf?: string, opts?: { accountServerById?: ReadonlyMap<string, string> },
 ): Pick<SeasonSummary, 'days' | 'hours' | 'referenceBalance' | 'referenceBalances'> {
-  const balances = new Map<string, { currencyName: string; amount: ReturnType<typeof D> }>();
+  const serverBuckets = new Set<string>();
+  const activeCurrencyRecords: { record: GameRecord; quantity: ReturnType<typeof D>; fee: ReturnType<typeof D>; server: string }[] = [];
   for (const record of records) {
     if (record.isDeleted) continue;
     const quantity = D(record.gameCurrencyAmount ?? 0).abs();
     const fee = D(record.gameCurrencyFeeAmount ?? 0).abs();
     if (quantity.isZero() && fee.isZero()) continue;
-    const currencyName = record.gameCurrencyName?.trim().normalize('NFKC') || '未命名游戏币';
-    const key = currencyName.toLocaleLowerCase();
+    const server = (record.gameAccountId ? opts?.accountServerById?.get(record.gameAccountId) : undefined)?.trim() ?? '';
+    serverBuckets.add(server);
+    activeCurrencyRecords.push({ record, quantity, fee, server });
+  }
+  const splitByServer = Boolean(opts?.accountServerById) && serverBuckets.size > 1;
+  const balances = new Map<string, { currencyName: string; amount: ReturnType<typeof D> }>();
+  for (const { record, quantity, fee, server } of activeCurrencyRecords) {
+    const rawCurrencyName = record.gameCurrencyName?.trim().normalize('NFKC') || '未命名游戏币';
+    const currencyName = splitByServer ? `${server || '未分区服'} · ${rawCurrencyName}` : rawCurrencyName;
+    const key = splitByServer ? `${server.toLocaleLowerCase()}::${rawCurrencyName.toLocaleLowerCase()}` : rawCurrencyName.toLocaleLowerCase();
     const current = balances.get(key) ?? { currencyName, amount: D(0) };
     let delta = D(0);
     if (REF_ADD.has(record.recordType)) delta = delta.plus(quantity);
@@ -191,4 +203,44 @@ export function seasonDays(season: GameSeason | undefined, asOf?: string): numbe
   if (!season?.startDate) return 0;
   const end = season.endDate ?? asOf ?? localToday();
   return Math.max(1, daysBetween(season.startDate, end) + 1);
+}
+
+/** Display label combining optional seasonNo (e.g. S12 / SS12) and season name without duplicating prefix. */
+export function formatGameSeasonLabel(season: Pick<GameSeason, 'name' | 'seasonNo'>): string {
+  const name = season.name.trim();
+  const seasonNo = season.seasonNo?.trim();
+  if (!seasonNo) return name;
+  if (!name) return seasonNo;
+  const lowerName = name.toLocaleLowerCase();
+  const lowerNo = seasonNo.toLocaleLowerCase();
+  if (lowerName === lowerNo) return name;
+  if (lowerName.startsWith(lowerNo)) {
+    const nextChar = name.charAt(seasonNo.length);
+    if (!/[a-z0-9]/i.test(nextChar)) return name;
+  }
+  return `${seasonNo} · ${name}`;
+}
+
+/** Display label combining optional serverName and accountName without duplicating prefix. */
+export function formatGameAccountLabel(account: Pick<GameAccount, 'accountName' | 'serverName'>): string {
+  const name = account.accountName.trim();
+  const server = account.serverName?.trim();
+  if (!server) return name;
+  if (!name) return server;
+  const lowerName = name.toLocaleLowerCase();
+  const lowerServer = server.toLocaleLowerCase();
+  if (lowerName === lowerServer) return name;
+  if (lowerName.startsWith(lowerServer)) {
+    const nextChar = name.charAt(server.length);
+    if (!/[a-z0-9]/i.test(nextChar)) return name;
+  }
+  return `${server} · ${name}`;
+}
+
+/** Compact header summary for a game's accounts (avoids long slash-separated lists). */
+export function formatGameAccountSummary(accounts: Pick<GameAccount, 'accountName' | 'serverName'>[]): string {
+  if (accounts.length === 0) return '—';
+  if (accounts.length <= 2) return accounts.map(formatGameAccountLabel).join(' / ');
+  const servers = new Set(accounts.map((account) => account.serverName?.trim()).filter(Boolean));
+  return servers.size > 0 ? `${servers.size} 个区服 · ${accounts.length} 个账号` : `${accounts.length} 个账号`;
 }

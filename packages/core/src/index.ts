@@ -189,6 +189,9 @@ export {
   seasonActivitySummary,
   seasonDays,
   gameRecordExchangeRate,
+  formatGameSeasonLabel,
+  formatGameAccountLabel,
+  formatGameAccountSummary,
 } from './game.js';
 
 export {

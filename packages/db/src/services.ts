@@ -1364,7 +1364,7 @@ export async function previewMasterDataChange(
     const source = await store.gameSeasons.get(sourceId);
     const target = targetId ? await store.gameSeasons.get(targetId) : null;
     if (!source || source.isDeleted) blockedReasons.push('原赛季不存在');
-    if (targetId && (!target || target.isDeleted || target.status === 'ended')) blockedReasons.push('目标赛季不存在或已结束');
+    if (targetId && (!target || target.isDeleted || !!target.archivedAt || !!target.mergedIntoId)) blockedReasons.push('目标赛季不存在或已归档');
     if (source && target && source.gameId !== target.gameId) blockedReasons.push('只能合并同一游戏下的赛季');
     references.records = await store.gameRecords.count({ where: { seasonId: sourceId } });
   } else {
@@ -2904,10 +2904,10 @@ export async function retryScheduledExecution(
 // ─────────────────────────── game cash-flow normalization ───────────────────────────
 
 const GAME_INCOME_RECORD_TYPES = new Set<GameRecordType>([
-  'sell_currency', 'sell_equipment', 'sell_material', 'withdraw', 'other_income',
+  'sell_currency', 'sell_equipment', 'sell_material', 'sell_account', 'boosting_income', 'withdraw', 'other_income',
 ]);
 const GAME_EXPENSE_RECORD_TYPES = new Set<GameRecordType>([
-  'buy_currency', 'buy_equipment', 'buy_material', 'topup', 'fee', 'account_cost', 'boosting_cost', 'other_expense',
+  'buy_currency', 'buy_equipment', 'buy_material', 'topup', 'season_pass', 'fee', 'account_cost', 'boosting_cost', 'other_expense',
 ]);
 
 export interface GameCashflowTransactionDraft {

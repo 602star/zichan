@@ -6,6 +6,8 @@ import { useCompactView } from '../ui/useCompactView.js';
 import {
   localToday,
   D,
+  formatGameAccountLabel,
+  formatGameSeasonLabel,
   newId,
   type Game as GameEntity,
   type GameRecordType,
@@ -14,6 +16,7 @@ import {
 } from '@zichan/core';
 import {
   deleteGameRecord,
+  mergeMasterData,
   restoreDeletedGameRecord,
   saveGameRecordAggregate,
   type GameCashflowDraft,
@@ -30,16 +33,30 @@ import { DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMod
 import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { useUndo } from '../ui/UndoToast.js';
 import { CardHeader } from '../ui/CardHeader.js';
+import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 
 const REC_LABEL: Record<GameRecordType, string> = {
-  buy_currency: '买入游戏币', sell_currency: '游戏币卖出', produce: '游戏币产出', consume: '游戏币消耗',
-  buy_equipment: '装备买入', sell_equipment: '装备卖出', buy_material: '材料买入', sell_material: '材料卖出', topup: '充值', withdraw: '提现', fee: '手续费',
-  account_cost: '账号成本', boosting_cost: '代练成本', other_expense: '其他支出', other_income: '其他收入',
+  buy_currency: '游戏币买入', sell_currency: '游戏币卖出', produce: '游戏币产出', consume: '游戏币消耗',
+  buy_equipment: '装备买入', sell_equipment: '装备卖出', buy_material: '材料买入', sell_material: '材料卖出',
+  topup: '充值', season_pass: '月卡 / 战令', withdraw: '提现', fee: '手续费',
+  account_cost: '账号成本', sell_account: '账号卖出', boosting_cost: '代练成本', boosting_income: '代练 / 带车收入',
+  other_expense: '其他支出', other_income: '其他收入',
 };
+
+const REC_TYPE_GROUPS: { label: string; types: GameRecordType[] }[] = [
+  { label: '通货流转', types: ['buy_currency', 'sell_currency', 'produce', 'consume'] },
+  { label: '装备与材料', types: ['buy_equipment', 'sell_equipment', 'buy_material', 'sell_material'] },
+  { label: '账号与服务', types: ['account_cost', 'sell_account', 'boosting_cost', 'boosting_income'] },
+  { label: '充值与杂项', types: ['topup', 'season_pass', 'withdraw', 'fee', 'other_expense', 'other_income'] },
+];
+
+const EXPENSE_BADGE_TYPES = new Set<GameRecordType>([
+  'buy_currency', 'buy_equipment', 'buy_material', 'topup', 'season_pass', 'account_cost', 'boosting_cost', 'other_expense',
+]);
 
 function recBadge(type: GameRecordType) {
   const base = { padding: '3px 9px', borderRadius: 'var(--r-sm)', fontSize: 'var(--fs-meta)', fontWeight: 'var(--fw-medium)', flexShrink: 0, whiteSpace: 'nowrap' } as const;
-  if (type === 'buy_currency' || type === 'buy_equipment' || type === 'buy_material' || type === 'topup') return { ...base, background: 'var(--accent-soft)', color: 'var(--accent)' };
+  if (EXPENSE_BADGE_TYPES.has(type)) return { ...base, background: 'var(--accent-soft)', color: 'var(--accent)' };
   if (type === 'fee') return { ...base, background: 'color-mix(in srgb, var(--negative) 13%, var(--surface))', color: 'var(--negative)' };
   if (type === 'produce' || type === 'consume') return { ...base, background: 'var(--surface-2)', color: 'var(--text-tertiary)' };
   return { ...base, background: 'color-mix(in srgb, var(--positive) 13%, var(--surface))', color: 'var(--positive)' };
@@ -149,7 +166,10 @@ export function Game() {
   const [gameId, setGameId] = useState<string | null>(null);
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const [editRec, setEditRec] = useState<GameRecord | 'new' | null>(null);
-  const [addSeason, setAddSeason] = useState(false);
+  const [editSeason, setEditSeason] = useState<GameSeason | 'new' | null>(null);
+  const [endingSeason, setEndingSeason] = useState<GameSeason | null>(null);
+  const [mergingSeason, setMergingSeason] = useState<GameSeason | null>(null);
+  const [mergeTargetId, setMergeTargetId] = useState('');
   const [addAccount, setAddAccount] = useState(false);
   const [preferredAccountId, setPreferredAccountId] = useState<string>();
   const [saveNotice, setSaveNotice] = useState('');
@@ -157,6 +177,7 @@ export function Game() {
   const [view, setView] = useState<'overview' | TimelineViewMode>('overview');
   const [focusDate, setFocusDate] = useState(localToday);
   const [dateRange, setDateRange] = useState<DateRangeValue>(() => dateRangeValue('all'));
+  const [serverFilter, setServerFilter] = useState('');
   const [accountFilter, setAccountFilter] = useState('');
   const [recordTypeFilter, setRecordTypeFilter] = useState<'all' | GameRecordType>('all');
   const [newGameName, setNewGameName] = useState('');
@@ -167,8 +188,8 @@ export function Game() {
   const selectedGameId = activeGames.some((game) => game.id === gameId) ? gameId! : activeGames[0]?.id ?? '';
   const selectedGame = activeGames.find((game) => game.id === selectedGameId);
   const vm = useMemo(() => (snap && selectedGameId
-    ? buildGameSeason(snap, selectedGameId, seasonId, { dateRange, accountId: accountFilter || undefined, recordType: recordTypeFilter })
-    : null), [accountFilter, dateRange, recordTypeFilter, seasonId, selectedGameId, snap]);
+    ? buildGameSeason(snap, selectedGameId, seasonId, { dateRange, serverName: serverFilter || undefined, accountId: accountFilter || undefined, recordType: recordTypeFilter })
+    : null), [accountFilter, dateRange, recordTypeFilter, seasonId, selectedGameId, serverFilter, snap]);
   useEffect(() => {
     if (!savedRecordId) return;
     const row = document.getElementById(`game-record-${savedRecordId}`);
@@ -236,6 +257,9 @@ export function Game() {
   const usesAccounts = (snap.setting?.ledgerMode ?? 'spending') !== 'spending';
   const accountOptions = snap.gameAccounts.filter((account) =>
     !account.isDeleted && !account.archivedAt && !account.mergedIntoId && account.gameId === selectedGameId);
+  const filteredAccountOptions = serverFilter
+    ? accountOptions.filter((account) => account.serverName?.trim() === serverFilter)
+    : accountOptions;
 
   const detailRecord = mobileView.startsWith('record:') ? vm.records.find((row) => row.raw.id === mobileView.slice(7)) : undefined;
   const detailAssetCode = snap.assets.find((asset) => asset.id === detailRecord?.raw.settlementAssetId)?.code;
@@ -269,7 +293,7 @@ export function Game() {
             className="zc-select"
             aria-label="当前游戏"
             value={selectedGameId}
-            onChange={(e) => { setGameId(e.target.value); setSeasonId(null); setAccountFilter(''); setPreferredAccountId(undefined); }}
+            onChange={(e) => { setGameId(e.target.value); setSeasonId(null); setServerFilter(''); setAccountFilter(''); setPreferredAccountId(undefined); }}
             style={{ width: 180, fontWeight: 'var(--fw-bold)', fontSize: 'var(--fs-title)' }}
           >
             {activeGames.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
@@ -280,39 +304,135 @@ export function Game() {
         {vm.gameTags && <span style={tagStyle}>{vm.gameTags}</span>}
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>账号 · {vm.accountNames}</span>
         <div style={{ flex: 1 }} />
-        <div className="zc-game-season-tabs" style={{ display: 'flex', gap: 8 }}>
-          {[{ id: ALL_GAME_RECORDS, name: '全部记录', status: '' }, { id: UNASSIGNED_GAME_RECORDS, name: '未分配赛季', status: String(vm.unassignedCount) }, ...vm.tabs].map((t) => {
-            const active = t.id === vm.activeId;
-            return (
-              <button key={t.id} aria-pressed={active} onClick={() => setSeasonId(t.id)} style={{
-                padding: '9px 15px', borderRadius: 'var(--r-sm)', fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', cursor: 'pointer',
-                background: active ? 'var(--accent-soft)' : 'var(--surface)',
-                color: active ? 'var(--accent)' : 'var(--fg-muted)',
-                border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-              }}>
-                {t.name}<span style={{ fontSize: 'var(--fs-meta)', opacity: 0.7, marginLeft: 7 }}>{t.status}</span>
-              </button>
-            );
-          })}
-        </div>
         <div className="zc-game-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button onClick={() => setAddAccount(true)} className="zc-btn">+ 账号</button>
-          <button onClick={() => setAddSeason(true)} className="zc-btn">+ 赛季</button>
+          <button onClick={() => setEditSeason('new')} className="zc-btn">+ 赛季</button>
           <button onClick={() => setEditRec('new')} className="zc-btn zc-btn--primary">+ 记录</button>
         </div>
+      </div>
+
+      <div className="zc-game-season-bar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          aria-pressed={vm.activeId === ALL_GAME_RECORDS}
+          onClick={() => setSeasonId(ALL_GAME_RECORDS)}
+          className={`zc-btn${vm.activeId === ALL_GAME_RECORDS ? ' zc-btn--primary' : ''}`}
+        >
+          全部记录
+        </button>
+        <button
+          type="button"
+          aria-pressed={vm.activeId === UNASSIGNED_GAME_RECORDS}
+          onClick={() => setSeasonId(UNASSIGNED_GAME_RECORDS)}
+          className={`zc-btn${vm.activeId === UNASSIGNED_GAME_RECORDS ? ' zc-btn--primary' : ''}`}
+        >
+          未分配赛季
+          {vm.unassignedCount > 0 && <span style={{ marginLeft: 6, fontSize: 'var(--fs-meta)', opacity: 0.8 }}>{vm.unassignedCount}</span>}
+        </button>
+        {vm.tabs.length > 0 && (
+          <select
+            aria-label="选择赛季"
+            className="zc-select"
+            value={vm.activeId}
+            onChange={(event) => setSeasonId(event.target.value)}
+            style={{ minWidth: 210, maxWidth: 320, fontWeight: vm.season ? 'var(--fw-bold)' : undefined }}
+          >
+            {(['active', 'upcoming', 'ended'] as const).map((status) => {
+              const items = vm.tabs.filter((tab) => tab.rawStatus === status);
+              if (!items.length) return null;
+              const groupLabel = status === 'active' ? '进行中' : status === 'upcoming' ? '未开始' : '已结束';
+              return (
+                <optgroup key={status} label={groupLabel}>
+                  {items.map((tab) => (
+                    <option key={tab.id} value={tab.id}>{tab.name}</option>
+                  ))}
+                </optgroup>
+              );
+            })}
+            <optgroup label="汇总">
+              <option value={ALL_GAME_RECORDS}>全部记录</option>
+              <option value={UNASSIGNED_GAME_RECORDS}>未分配赛季（{vm.unassignedCount}）</option>
+            </optgroup>
+          </select>
+        )}
+        {vm.season && (
+          <>
+            <span style={{
+              ...tagStyle,
+              background: vm.season.status === 'active' ? 'var(--accent-soft)' : 'var(--surface-2)',
+              color: vm.season.status === 'active' ? 'var(--accent)' : 'var(--text-secondary)',
+            }}>
+              {vm.season.status === 'active' ? '进行中' : vm.season.status === 'upcoming' ? '未开始' : '已结束'}
+            </span>
+            <div style={{ flex: 1 }} />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button type="button" className="zc-btn zc-btn--outline" onClick={() => setEditSeason(vm.season!)}>编辑赛季</button>
+              {vm.season.status !== 'ended' && (
+                <button type="button" className="zc-btn zc-btn--outline" onClick={() => setEndingSeason(vm.season!)}>结束赛季</button>
+              )}
+              {vm.mergeTargets.length > 0 && (
+                <button
+                  type="button"
+                  className="zc-btn zc-btn--outline"
+                  onClick={() => {
+                    setMergeTargetId(vm.mergeTargets[0]?.id ?? '');
+                    setMergingSeason(vm.season!);
+                  }}
+                >
+                  合并赛季
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {(['overview', 'list', 'year', 'month', 'day'] as const).map((mode) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)} className={`zc-btn${view === mode ? ' zc-btn--primary' : ''}`}>{mode === 'overview' ? '赛季概览' : mode === 'list' ? '记录流' : mode === 'year' ? '年度' : mode === 'month' ? '月历' : '单日'}</button>)}
         <div style={{ flex: 1 }} />
-        {compactView && <button type="button" className="zc-btn zc-btn--outline" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>{filtersOpen ? '收起筛选' : accountFilter || recordTypeFilter !== 'all' ? '筛选 · 已启用' : '筛选'}</button>}
+        {compactView && <button type="button" className="zc-btn zc-btn--outline" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>{filtersOpen ? '收起筛选' : serverFilter || accountFilter || recordTypeFilter !== 'all' ? '筛选 · 已启用' : '筛选'}</button>}
         {(!compactView || filtersOpen) && <>
-        {accountOptions.length > 0 && <select aria-label="游戏账号筛选" className="zc-select" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)} style={{ width: 150 }}><option value="">全部账号</option>{accountOptions.map((account) => <option key={account.id} value={account.id}>{account.accountName}</option>)}</select>}
-        <select aria-label="游戏记录类型筛选" className="zc-select" value={recordTypeFilter} onChange={(event) => setRecordTypeFilter(event.target.value as typeof recordTypeFilter)} style={{ width: 150 }}><option value="all">全部记录类型</option>{Object.entries(REC_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        {vm.servers.length > 0 && (
+          <select
+            aria-label="游戏区服筛选"
+            className="zc-select"
+            value={serverFilter}
+            onChange={(event) => {
+              const nextServer = event.target.value;
+              setServerFilter(nextServer);
+              if (nextServer && accountFilter) {
+                const selectedAcc = accountOptions.find((account) => account.id === accountFilter);
+                if (selectedAcc?.serverName?.trim() !== nextServer) setAccountFilter('');
+              }
+            }}
+            style={{ width: 136 }}
+          >
+            <option value="">全部区服</option>
+            {vm.servers.map((server) => <option key={server} value={server}>{server}</option>)}
+          </select>
+        )}
+        {filteredAccountOptions.length > 0 && (
+          <select aria-label="游戏账号筛选" className="zc-select" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)} style={{ width: 168 }}>
+            <option value="">全部账号</option>
+            {filteredAccountOptions.map((account) => (
+              <option key={account.id} value={account.id}>
+                {serverFilter ? account.accountName : formatGameAccountLabel(account)}
+              </option>
+            ))}
+          </select>
+        )}
+        <select aria-label="游戏记录类型筛选" className="zc-select" value={recordTypeFilter} onChange={(event) => setRecordTypeFilter(event.target.value as typeof recordTypeFilter)} style={{ width: 160 }}>
+          <option value="all">全部记录类型</option>
+          {REC_TYPE_GROUPS.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.types.map((type) => <option key={type} value={type}>{REC_LABEL[type]}</option>)}
+            </optgroup>
+          ))}
+        </select>
         </>}
       </div>
       <DateRangeBar value={dateRange} onChange={setDateRange} />
-      {(accountFilter || recordTypeFilter !== 'all') && <button className="zc-btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setAccountFilter(''); setRecordTypeFilter('all'); }}>清除其他筛选</button>}
+      {(serverFilter || accountFilter || recordTypeFilter !== 'all') && <button className="zc-btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setServerFilter(''); setAccountFilter(''); setRecordTypeFilter('all'); }}>清除其他筛选</button>}
       {saveNotice && <div role="status" className="zc-meta">{saveNotice}</div>}
       {vm.activeId === UNASSIGNED_GAME_RECORDS && <p className="zc-meta">这些记录尚未分配赛季。点击记录编辑，即可选择所属赛季；不会自动改动历史归属。</p>}
 
@@ -363,7 +483,8 @@ export function Game() {
         </div>
       </div>
 
-      <MobileDisclosure title="账号效率与类型拆分"><div className="zc-game-detail-grid" style={{ gridTemplateColumns: accountOptions.length > 0 ? '1fr 1fr' : '1fr' }}>
+      <MobileDisclosure title={vm.byServer.length > 1 ? '区服、账号效率与类型拆分' : '账号效率与类型拆分'}><div className="zc-game-detail-grid" style={{ gridTemplateColumns: vm.byServer.length > 1 ? 'repeat(auto-fit, minmax(260px, 1fr))' : accountOptions.length > 0 ? '1fr 1fr' : '1fr' }}>
+        {vm.byServer.length > 1 && <EfficiencyPanel title="区服效率" rows={vm.byServer.map((r) => ({ ...r, label: r.label }))} />}
         {accountOptions.length > 0 && <EfficiencyPanel title="账号效率" rows={vm.byAccount.map((r) => ({ ...r, label: r.label }))} />}
         <EfficiencyPanel title="类型拆分" rows={vm.byType.map((r) => ({ ...r, label: REC_LABEL[r.id as GameRecordType] ?? r.label }))} />
       </div></MobileDisclosure></> : (
@@ -403,6 +524,7 @@ export function Game() {
             setGameId(saved.record.gameId);
             setSeasonId(saved.record.seasonId || UNASSIGNED_GAME_RECORDS);
             setDateRange(dateRangeValue('all'));
+            setServerFilter('');
             setAccountFilter('');
             setRecordTypeFilter('all');
             setFocusDate(saved.record.date);
@@ -431,31 +553,104 @@ export function Game() {
       )}
       {addAccount && <EntityFormModal spec={gameAccountForm(snap, selectedGameId)}
         onSave={async (value) => {
-          await store.runInAuditBatch(`新增游戏账号“${value.accountName}”`, (tx) => tx.gameAccounts.put(value));
+          await store.runInAuditBatch(`新增游戏账号“${formatGameAccountLabel(value)}”`, (tx) => tx.gameAccounts.put(value));
           setGameId(value.gameId);
+          setServerFilter('');
           setAccountFilter('');
           setPreferredAccountId(value.id);
-          setSaveNotice(`已添加账号“${value.accountName}”，新增记录时会默认选用。`);
+          setSaveNotice(`已添加账号“${formatGameAccountLabel(value)}”，新增记录时会默认选用。`);
           bump();
         }} onClose={() => setAddAccount(false)} />}
-      {addSeason && (
+      {editSeason !== null && (
         <EntityFormModal
           spec={gameSeasonForm(snap, selectedGameId)}
+          initial={editSeason === 'new' ? undefined : editSeason}
           onSave={async (e) => {
+            const label = formatGameSeasonLabel(e);
             await store.runInAuditBatch(
-              `新增游戏赛季“${e.name}”`,
+              editSeason === 'new' ? `新增游戏赛季“${label}”` : `更新游戏赛季“${label}”`,
               (transactionStore) => transactionStore.gameSeasons.put(e),
             );
             setGameId(e.gameId);
             setSeasonId(e.id);
-            setDateRange(dateRangeValue('all'));
-            setAccountFilter('');
-            setRecordTypeFilter('all');
-            setView('overview');
+            if (editSeason === 'new') {
+              setDateRange(dateRangeValue('all'));
+              setAccountFilter('');
+              setRecordTypeFilter('all');
+              setView('overview');
+            }
+            setSaveNotice(editSeason === 'new' ? `已创建赛季“${label}”。` : `已更新赛季“${label}”。`);
             bump();
           }}
-          onClose={() => setAddSeason(false)}
+          onClose={() => setEditSeason(null)}
         />
+      )}
+      {endingSeason && (
+        <ConfirmDialog
+          title={`结束赛季“${formatGameSeasonLabel(endingSeason)}”？`}
+          confirmLabel="确认结束"
+          onConfirm={async () => {
+            const previous = endingSeason;
+            const endDate = previous.endDate || localToday();
+            const label = formatGameSeasonLabel(previous);
+            const saved = await store.runInAuditBatch(`结束游戏赛季“${label}”`, (transactionStore) =>
+              transactionStore.gameSeasons.put({ ...previous, status: 'ended', endDate }));
+            setEndingSeason(null);
+            setSaveNotice(`已结束赛季“${label}”（结束日期 ${endDate}），可在赛季下拉框的“已结束”分组中查看。`);
+            bump();
+            undo.offer(`已结束赛季“${label}”`, async () => {
+              const current = await store.gameSeasons.get(saved.id);
+              if (!current) return;
+              await store.runInAuditBatch(`撤销结束游戏赛季“${label}”`, (transactionStore) =>
+                transactionStore.gameSeasons.put({ ...previous, version: current.version }));
+              bump();
+            });
+          }}
+          onCancel={() => setEndingSeason(null)}
+        >
+          <p style={{ margin: 0, lineHeight: 1.65 }}>
+            状态将改为<strong>已结束</strong>，结束日期设为 <strong>{endingSeason.endDate || localToday()}</strong>。结束后仍可查看历史统计，也可随时通过“编辑赛季”重新开启。
+          </p>
+        </ConfirmDialog>
+      )}
+      {mergingSeason && (
+        <ConfirmDialog
+          title={`合并赛季“${formatGameSeasonLabel(mergingSeason)}”`}
+          confirmLabel="确认合并"
+          confirmDisabled={!mergeTargetId}
+          onConfirm={async () => {
+            const source = mergingSeason;
+            const target = vm.mergeTargets.find((item) => item.id === mergeTargetId);
+            if (!target) return;
+            const sourceLabel = formatGameSeasonLabel(source);
+            await mergeMasterData(store, 'game_season', source.id, target.id, source.version);
+            setMergingSeason(null);
+            setSeasonId(target.id);
+            setSaveNotice(`已将“${sourceLabel}”合并到“${target.label}”，原赛季已归档隐藏。`);
+            bump();
+          }}
+          onCancel={() => setMergingSeason(null)}
+        >
+          <p style={{ margin: '0 0 12px', lineHeight: 1.65 }}>
+            将“<strong>{formatGameSeasonLabel(mergingSeason)}</strong>”下的 <strong>{vm.seasonRecordCount}</strong> 条记录全部迁移到目标赛季；原赛季会标记为已合并并从赛季列表隐藏。
+          </p>
+          <label style={{ display: 'block', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>
+            目标赛季
+            <select
+              aria-label="合并目标赛季"
+              className="zc-select"
+              value={mergeTargetId}
+              onChange={(event) => setMergeTargetId(event.target.value)}
+              style={{ display: 'block', width: '100%', marginTop: 6 }}
+            >
+              {vm.mergeTargets.map((target) => (
+                <option key={target.id} value={target.id}>
+                  {target.label}{target.status ? `（${target.status}）` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        </ConfirmDialog>
       )}
     </div>
   );

@@ -2,6 +2,28 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-04 — 0.8.8 发布准备
+
+- 同步工作区、桌面壳、安装配置与锁文件版本，整理赛季管理、新增游戏收支类型、多区服与多账号统计的发布说明。
+- 验证：版本一致性、服务与 Web 生产构建、lint（无错误，有 2 项既有警告）、全工作区类型检查通过；core 210 项、db 238 项、logger 7 项、Web 1054 项、游戏浏览器回归 4 项和启动脚本 16 项通过。Windows 发布测试 37 项通过，8 项平台跳过已在指定 Linux 测试机全部补测通过。
+- 本机服务端资源接口测试因 Windows 磁盘 I/O 计数器返回不可用而失败，同组 6 项已在指定 Linux 测试机全部通过；完整覆盖率、浏览器与多平台产物由统一发布流水线继续验收。
+
+## 2026-12-04 — 游戏赛季多区服与多账号展示及隔离统计
+
+- 原因：数据层已支持同一赛季下挂多个区服与账号，但界面各处仅显示账号名不显示区服、缺少区服筛选与区服效率统计、同名通货跨区服被混加，且多账号时顶部斜杠拼接过长。
+- 改动：
+  - `@zichan/core`：新增 `formatGameAccountLabel`（`区服 · 账号名`）与 `formatGameAccountSummary`（多账号紧凑汇总）；扩展 `seasonActivitySummary`，在多区服记录共存时按 `区服 · 游戏币名` 隔离参考余额，单区服筛选下仍保持简洁币名。
+  - `@zichan/web`：游戏赛季页新增与账号筛选联动的「区服筛选」，多区服时自动展示「区服效率」面板；记录表单账号下拉、记录流、账号效率及资料管理表格统一展示区服（多区服下拉自动按区服分组，资料管理补齐区服与角色列）。
+- 验证：`npm run build`、`npm run typecheck` 全工作区通过；`packages/core/test/game.test.ts`（20 项）、`apps/web/test/game.test.ts`（18 项）、`apps/web/test/form-validation.test.ts`（90 项）全部通过。
+
+## 2026-12-04 — 游戏赛季选择器、赛季管理与记录类型完善
+
+- 原因：赛季数量增多时平铺按钮栏容易换行拥挤；默认创建的「当前赛季」在游戏赛季页缺少编辑、结束与合并入口；表单已有赛季编号（`seasonNo`）字段但界面未展示；记录类型缺少账号卖出、代练／带车收入、月卡／战令等常见场景且下拉项未分组。
+- 改动：
+  - `@zichan/core` / `@zichan/db`：新增 `season_pass`（月卡／战令）、`sell_account`（账号卖出）、`boosting_income`（代练／带车收入）三种记录类型并同步记账过账、校验与诊断逻辑；新增 `formatGameSeasonLabel` 统一拼接编号与名称（避免重复前缀）；放宽赛季合并目标限制，允许合并到同游戏任意未归档赛季。
+  - `@zichan/web`：将游戏赛季页平铺按钮改为「全部记录 / 未分配赛季 + 按状态分组的赛季下拉选择器」，隐藏已合并／归档赛季；在选中赛季时直接提供「编辑赛季」「结束赛季」（含撤销）与「合并赛季」弹窗；全站（赛季选择器、记录表单、记录流、报表、资料管理）统一展示赛季编号；统一「游戏币买入／游戏币卖出」命名，按 4 组对记录类型分组，并为「提现」补充避免与卖币重复计入收入的提示。
+- 验证：`npm run build`、`npm run typecheck` 全工作区通过；`packages/core/test/game.test.ts`（18 项）、`apps/web/test/game.test.ts`（17 项）、`apps/web/test/form-validation.test.ts` 与 `test/reports.test.ts`（108 项）、`packages/db/test/domain-validation.test.ts` 与 `test/doctor.test.ts`（23 项）全部通过。
+
 ## 2026-12-03 — 0.8.7 正式发布
 
 - `v0.8.7` 发布提交为 `84a86de`；[完整发布流水线](https://github.com/602star/zichan/actions/runs/47102283922)最终通过，Windows 便携版、MSI／NSIS 安装与卸载验收、Linux DEB／AppImage、Android APK、签名同步更新包及 Docker 镜像全部完成。

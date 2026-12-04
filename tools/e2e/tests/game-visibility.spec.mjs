@@ -57,7 +57,7 @@ test('game records remain visible, unassigned history can be assigned, and accou
   await form.getByLabel('赛季名称').fill('第二赛季');
   await form.getByLabel('游戏时长（h）').fill('8');
   await save(form);
-  await expect(page.getByRole('button', { name: /第二赛季/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('选择赛季').locator('option:checked')).toHaveText('第二赛季');
   await page.getByRole('button', { name: '+ 记录', exact: true }).click();
   form = page.getByRole('dialog', { name: '新增 · 游戏记录', exact: true });
   const secondSeasonId = await form.getByLabel('赛季', { exact: true }).inputValue();
@@ -74,7 +74,7 @@ test('game records remain visible, unassigned history can be assigned, and accou
   await form.getByLabel('赛季', { exact: true }).selectOption(secondSeasonId);
   await save(form);
   await page.getByRole('button', { name: '返回赛季', exact: true }).click();
-  await expect(page.getByRole('button', { name: /第二赛季/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('选择赛季').locator('option:checked')).toHaveText('第二赛季');
   await expect(page.getByRole('button', { name: '查看游戏记录 未归属旧记录', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '全部记录', exact: true }).click();
   await expect(page.getByRole('button', { name: /^查看游戏记录 / })).toHaveCount(2);

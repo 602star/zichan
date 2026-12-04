@@ -279,4 +279,80 @@ describe('game record ownership', () => {
     const keptManual = endedForm.onFieldChange?.({ date: '2024-04-15', seasonId: upcomingSeason.id }, 'seasonId', new Set(['date', 'seasonId']));
     expect(keptManual?.date).toBe('2024-04-15');
   });
+
+  it('displays seasonNo in season tabs, hides merged seasons, and exposes merge targets', () => {
+    const snap = makeSnapshot();
+    const s1 = snap.seasons[0]!;
+    s1.name = '塔罗斯的困兽';
+    s1.seasonNo = 'SS12';
+    const ended = { ...s1, id: 'season-old', name: '守夜赛季', seasonNo: 'SS11', status: 'ended' as const, startDate: '2025-10-01', endDate: '2025-12-31' };
+    const merged = { ...s1, id: 'season-merged', name: '当前赛季', seasonNo: undefined, status: 'ended' as const, mergedIntoId: s1.id, archivedAt: '2026-01-02T00:00:00Z' };
+    snap.seasons = [ended, merged, s1];
+
+    const vm = buildGameSeason(snap, snap.ids.game, null)!;
+    expect(vm.tabs.map((tab) => tab.name)).toEqual(['SS12 · 塔罗斯的困兽', 'SS11 · 守夜赛季']);
+    expect(vm.scopeName).toBe('SS12 · 塔罗斯的困兽');
+    expect(vm.records[0]!.seasonName).toBe('SS12 · 塔罗斯的困兽');
+    expect(vm.mergeTargets).toEqual([{ id: 'season-old', label: 'SS11 · 守夜赛季', status: '已结束' }]);
+  });
+
+  it('groups record types and supports season_pass, sell_account, boosting_income, and withdraw guidance', () => {
+    const snap = makeSnapshot();
+    const form = gameRecordForm(snap, { gameId: snap.ids.game });
+    const typeField = form.fields.find((field) => field.key === 'recordType')!;
+    const options = Array.isArray(typeField.options) ? typeField.options : typeField.options?.({}) ?? [];
+    expect(options.find((opt) => opt.value === 'buy_currency')).toMatchObject({ label: '游戏币买入', groupName: '通货流转' });
+    expect(options.find((opt) => opt.value === 'season_pass')).toMatchObject({ label: '月卡 / 战令', groupName: '充值与杂项' });
+    expect(options.find((opt) => opt.value === 'sell_account')).toMatchObject({ label: '账号卖出', groupName: '账号与服务' });
+    expect(options.find((opt) => opt.value === 'boosting_income')).toMatchObject({ label: '代练 / 带车收入', groupName: '账号与服务' });
+    const visible = (key: string, values: Record<string, string>) => form.fields.find((field) => field.key === key)?.visibleWhen?.(values);
+    expect(visible('settlementAmount', { recordType: 'season_pass' })).toBe(true);
+    expect(visible('gameCurrencyAmount', { recordType: 'season_pass' })).toBe(false);
+    expect(visible('settlementAmount', { recordType: 'sell_account' })).toBe(true);
+    expect(visible('settlementAmount', { recordType: 'boosting_income' })).toBe(true);
+    expect(form.summary?.({ recordType: 'withdraw' })).toContain('无需重复记收入');
+  });
+
+  it('supports multi-server seasons with server filtering, server efficiency, isolated balances, and grouped account options', () => {
+    const snap = makeSnapshot();
+    const baseAccount = {
+      id: 'acc-cn-1', gameId: snap.ids.game, accountName: '主号', serverName: '国服',
+      status: 'active' as const, createdAt: '', updatedAt: '', version: 1, isDeleted: false,
+    };
+    const accCn2 = { ...baseAccount, id: 'acc-cn-2', accountName: '小号', serverName: '国服' };
+    const accIntl = { ...baseAccount, id: 'acc-intl-1', accountName: '主号', serverName: '国际服' };
+    snap.gameAccounts = [baseAccount, accCn2, accIntl];
+    const baseRec = snap.gameRecords[0]!;
+    snap.gameRecords = [
+      { ...baseRec, id: 'r-cn', gameAccountId: 'acc-cn-1', gameCurrencyName: '初火', gameCurrencyAmount: '100', recordType: 'produce', settlementAssetId: undefined, settlementAmount: undefined },
+      { ...baseRec, id: 'r-intl', gameAccountId: 'acc-intl-1', gameCurrencyName: '初火', gameCurrencyAmount: '250', recordType: 'sell_currency', settlementAmount: '60' },
+    ];
+
+    const allVm = buildGameSeason(snap, snap.ids.game, null)!;
+    expect(allVm.accountNames).toBe('2 个区服 · 3 个账号');
+    expect(allVm.servers).toEqual(['国服', '国际服']);
+    expect(allVm.currencyBalances).toEqual([
+      { currencyName: '国服 · 初火', balance: '100' },
+      { currencyName: '国际服 · 初火', balance: '-250' },
+    ]);
+    expect(allVm.byServer.map((row) => ({ label: row.label, net: row.net }))).toEqual([
+      { label: '国际服', net: 60 },
+      { label: '国服', net: 0 },
+    ]);
+    expect(allVm.records.map((row) => row.acc)).toEqual(['国服 · 主号', '国际服 · 主号']);
+
+    const cnVm = buildGameSeason(snap, snap.ids.game, null, { serverName: '国服' })!;
+    expect(cnVm.records.map((row) => row.raw.id)).toEqual(['r-cn']);
+    expect(cnVm.currencyBalances).toEqual([{ currencyName: '初火', balance: '100' }]);
+    expect(cnVm.byAccount.map((row) => row.label)).toEqual(['国服 · 主号', '国服 · 小号']);
+
+    const form = gameRecordForm(snap, { gameId: snap.ids.game });
+    const accField = form.fields.find((field) => field.key === 'gameAccountId')!;
+    const accOpts = typeof accField.options === 'function' ? accField.options({ gameId: snap.ids.game }) : accField.options ?? [];
+    expect(accOpts).toEqual([
+      { value: 'acc-cn-1', label: '国服 · 主号', groupName: '国服' },
+      { value: 'acc-cn-2', label: '国服 · 小号', groupName: '国服' },
+      { value: 'acc-intl-1', label: '国际服 · 主号', groupName: '国际服' },
+    ]);
+  });
 });

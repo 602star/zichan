@@ -52,7 +52,7 @@ const GAME_ACCOUNT_STATUSES = new Set(['active', 'inactive', 'sold', 'banned']);
 const GAME_SEASON_STATUSES = new Set(['upcoming', 'active', 'ended']);
 const GAME_RECORD_TYPES = new Set([
   'buy_currency', 'sell_currency', 'produce', 'consume', 'buy_equipment', 'buy_material', 'sell_equipment', 'sell_material',
-  'topup', 'withdraw', 'fee', 'account_cost', 'boosting_cost', 'other_expense', 'other_income',
+  'topup', 'season_pass', 'withdraw', 'fee', 'account_cost', 'sell_account', 'boosting_cost', 'boosting_income', 'other_expense', 'other_income',
 ]);
 const FIXED_ASSET_STATUSES = new Set(['active', 'stored', 'sold', 'scrapped', 'retired', 'gifted']);
 const FIXED_EVENT_TYPES = new Set([

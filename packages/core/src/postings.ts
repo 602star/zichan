@@ -75,6 +75,8 @@ const GAME_INCOME_TYPES = new Set([
   'sell_currency',
   'sell_equipment',
   'sell_material',
+  'sell_account',
+  'boosting_income',
   'withdraw',
   'other_income',
 ]);
@@ -83,6 +85,7 @@ const GAME_EXPENSE_TYPES = new Set([
   'buy_equipment',
   'buy_material',
   'topup',
+  'season_pass',
   'account_cost',
   'boosting_cost',
   'fee',

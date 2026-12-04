@@ -7,7 +7,7 @@ import { readCategoryDefaultPreferences } from './category-default-preferences.j
  * EntityFormModal. Select options that depend on existing data take the snapshot.
  */
 import {
-  D, normalizeOccurrence, parseAmountExpression, transactionCostFingerprint, isValidDay, localToday, newId, isLegacyExternalAccount, defaultTransactionAccount, accountBalanceTiming, scheduleOccurrenceDate, listScheduleOccurrences,
+  D, formatGameAccountLabel, formatGameSeasonLabel, normalizeOccurrence, parseAmountExpression, transactionCostFingerprint, isValidDay, localToday, newId, isLegacyExternalAccount, defaultTransactionAccount, accountBalanceTiming, scheduleOccurrenceDate, listScheduleOccurrences,
   parseFixedWorkspace, fixedLocationPath, FIXED_STATUS_LABELS, FIXED_EVENT_LABELS, fixedEventLabel,
   type Asset, type Account, type Attachment, type BudgetCategory, type Category, type DcaPlan,
   type PriceMark, type Game, type GameAccount, type GameSeason, type GameRecord, type GameCashflowMode, type GameCashflowRole, type FixedAsset,
@@ -76,8 +76,16 @@ const settlementOpts = (s: Snapshot, preferredId = s.setting?.baseCurrencyAssetI
     .map((a) => ({ value: a.id, label: a.code }));
 };
 const gameOpts = (s: Snapshot) => s.games.filter((g) => !g.isDeleted && g.isActive !== false && !g.mergedIntoId).map((g) => ({ value: g.id, label: g.name }));
-const seasonOpts = (s: Snapshot, gameId?: string) => s.seasons.filter((x) => !x.isDeleted && !x.archivedAt && !x.mergedIntoId && (!gameId || x.gameId === gameId)).map((x) => ({ value: x.id, label: x.name }));
-const gameAccountOpts = (s: Snapshot, gameId?: string) => s.gameAccounts.filter((a) => !a.isDeleted && !a.archivedAt && !a.mergedIntoId && a.status === 'active' && (!gameId || a.gameId === gameId)).map((a) => ({ value: a.id, label: a.accountName }));
+const seasonOpts = (s: Snapshot, gameId?: string) => s.seasons.filter((x) => !x.isDeleted && !x.archivedAt && !x.mergedIntoId && (!gameId || x.gameId === gameId)).map((x) => ({ value: x.id, label: formatGameSeasonLabel(x) }));
+const gameAccountOpts = (s: Snapshot, gameId?: string) => {
+  const rows = s.gameAccounts.filter((a) => !a.isDeleted && !a.archivedAt && !a.mergedIntoId && a.status === 'active' && (!gameId || a.gameId === gameId));
+  const multiServer = new Set(rows.map((a) => a.serverName?.trim()).filter(Boolean)).size > 1;
+  return rows.map((a) => ({
+    value: a.id,
+    label: formatGameAccountLabel(a),
+    groupName: multiServer ? (a.serverName?.trim() || '未分区服') : undefined,
+  }));
+};
 const fixedCategoryOpts = (s: Snapshot, parentsOnly = false) => {
   const active = s.fixedAssetCategories.filter((category) => !category.isDeleted && category.isActive);
   const parentById = new Map(active.filter((category) => !category.parentId).map((category) => [category.id, category]));
@@ -112,13 +120,24 @@ const ASSET_TYPES = [
 ];
 
 const REC_TYPES = [
-  { value: 'buy_currency', label: '买入游戏币' }, { value: 'sell_currency', label: '游戏币卖出' },
-  { value: 'produce', label: '游戏币产出' }, { value: 'consume', label: '游戏币消耗' },
-  { value: 'buy_equipment', label: '装备买入' }, { value: 'sell_equipment', label: '装备卖出' },
-  { value: 'buy_material', label: '材料买入' }, { value: 'sell_material', label: '材料卖出' },
-  { value: 'topup', label: '充值' }, { value: 'withdraw', label: '提现' }, { value: 'fee', label: '手续费' },
-  { value: 'account_cost', label: '账号成本' }, { value: 'boosting_cost', label: '代练成本' },
-  { value: 'other_expense', label: '其他支出' }, { value: 'other_income', label: '其他收入' },
+  { value: 'buy_currency', label: '游戏币买入', groupName: '通货流转' },
+  { value: 'sell_currency', label: '游戏币卖出', groupName: '通货流转' },
+  { value: 'produce', label: '游戏币产出', groupName: '通货流转' },
+  { value: 'consume', label: '游戏币消耗', groupName: '通货流转' },
+  { value: 'buy_equipment', label: '装备买入', groupName: '装备与材料' },
+  { value: 'sell_equipment', label: '装备卖出', groupName: '装备与材料' },
+  { value: 'buy_material', label: '材料买入', groupName: '装备与材料' },
+  { value: 'sell_material', label: '材料卖出', groupName: '装备与材料' },
+  { value: 'account_cost', label: '账号成本', groupName: '账号与服务' },
+  { value: 'sell_account', label: '账号卖出', groupName: '账号与服务' },
+  { value: 'boosting_cost', label: '代练成本', groupName: '账号与服务' },
+  { value: 'boosting_income', label: '代练 / 带车收入', groupName: '账号与服务' },
+  { value: 'topup', label: '充值', groupName: '充值与杂项' },
+  { value: 'season_pass', label: '月卡 / 战令', groupName: '充值与杂项' },
+  { value: 'withdraw', label: '提现', groupName: '充值与杂项' },
+  { value: 'fee', label: '手续费', groupName: '充值与杂项' },
+  { value: 'other_expense', label: '其他支出', groupName: '充值与杂项' },
+  { value: 'other_income', label: '其他收入', groupName: '充值与杂项' },
 ];
 const FIXED_STATUS = Object.entries(FIXED_STATUS_LABELS).map(([value, label]) => ({ value, label }));
 const FIXED_EVENTS = Object.entries(FIXED_EVENT_LABELS).map(([value, label]) => ({ value, label }));
@@ -1008,7 +1027,7 @@ export function gameSeasonForm(snap: Snapshot, gameId?: string): EntityFormSpec<
     fields: [
       { key: 'gameId', label: '游戏', type: 'select', half: true, options: gameOpts(snap), defaultValue: gameId, required: true },
       { key: 'name', label: '赛季名称', type: 'text', half: true, required: true },
-      { key: 'seasonNo', label: '赛季编号', type: 'text', half: true },
+      { key: 'seasonNo', label: '赛季编号', type: 'text', half: true, placeholder: '例如：S12 / SS12' },
       { key: 'status', label: '状态', type: 'select', half: true, options: SEASON_STATUS },
       { key: 'startDate', label: '开始日期', type: 'date', datePicker: 'calendar', half: true, defaultValue: asOf, required: true },
       { key: 'endDate', label: '结束日期', type: 'date', datePicker: 'calendar', half: true },
@@ -1026,8 +1045,8 @@ const GAME_CASHFLOW_MODES = [
   { value: 'linked_transaction', label: '关联已有流水' },
   { value: 'record_only', label: '仅登记，不影响资产' },
 ];
-const GAME_INCOME_TYPES = new Set(['sell_currency', 'sell_equipment', 'sell_material', 'withdraw', 'other_income']);
-const GAME_EXPENSE_TYPES = new Set(['buy_currency', 'buy_equipment', 'buy_material', 'topup', 'fee', 'account_cost', 'boosting_cost', 'other_expense']);
+const GAME_INCOME_TYPES = new Set(['sell_currency', 'sell_equipment', 'sell_material', 'sell_account', 'boosting_income', 'withdraw', 'other_income']);
+const GAME_EXPENSE_TYPES = new Set(['buy_currency', 'buy_equipment', 'buy_material', 'topup', 'season_pass', 'fee', 'account_cost', 'boosting_cost', 'other_expense']);
 const GAME_CURRENCY_TYPES = new Set(['buy_currency', 'sell_currency', 'produce', 'consume']);
 const GAME_ITEM_BUY_TYPES = new Set(['buy_equipment', 'buy_material']);
 const GAME_ITEM_SALE_TYPES = new Set(['sell_equipment', 'sell_material']);
@@ -1171,6 +1190,8 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       ? '游戏币数量只影响赛季参考余额，不直接计入实际收支。'
       : GAME_CURRENCY_TYPES.has(values.recordType ?? '')
         ? '游戏币数量用于参考余额；实际收支金额用于赛季收益，并可同步创建流水。'
+      : values.recordType === 'withdraw'
+        ? '仅用于记录未在“游戏币卖出”中确认的平台提现到账；若卖币时已填写实际收款金额，提现时无需重复记收入（只需记“手续费”）。'
       : gameHasSettlement(values)
         ? '填写实际收支金额即可，无需登记游戏币数量。'
         : undefined;

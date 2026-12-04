@@ -472,8 +472,8 @@ export async function checkConsistency(store: SqlLedgerStore): Promise<Consisten
       issues.push({ kind: 'game_fee_record_conflict', entityType: 'game_record', entityId: record.id, detail: '独立手续费记录同时填写了手续费字段，费用会被重复计入' });
     }
   }
-  const gameIncomeTypes = new Set(['sell_currency', 'sell_equipment', 'sell_material', 'withdraw', 'other_income']);
-  const gameExpenseTypes = new Set(['buy_currency', 'buy_equipment', 'buy_material', 'topup', 'fee', 'account_cost', 'boosting_cost', 'other_expense']);
+  const gameIncomeTypes = new Set(['sell_currency', 'sell_equipment', 'sell_material', 'sell_account', 'boosting_income', 'withdraw', 'other_income']);
+  const gameExpenseTypes = new Set(['buy_currency', 'buy_equipment', 'buy_material', 'topup', 'season_pass', 'fee', 'account_cost', 'boosting_cost', 'other_expense']);
   const linkedGameTransactions = new Set<string>();
   for (const link of gameCashflowLinks) {
     const record = gameRecordById.get(link.gameRecordId);

@@ -1,7 +1,7 @@
 import { conversionRateText } from './convert.js';
 /** Reports view-models — pure selectors over a Snapshot (unit-tested). */
 import {
-  traceChain, conversionStepAmounts, componentCostOwnerAt, fixedAssetAttributedCost, isDateInRange, gameRecordReportingPostings, D, safeDiv, sum,
+  traceChain, conversionStepAmounts, componentCostOwnerAt, fixedAssetAttributedCost, formatGameSeasonLabel, isDateInRange, gameRecordReportingPostings, D, safeDiv, sum,
   isTransactionActive, usesAssetCostState, assetCostSourceSummary,
   type Category,
   type DateRange,
@@ -534,19 +534,19 @@ function seasonTable(snap: Snapshot, options: ReportOptions): Table {
   const report = createReportCurrency(snap);
   const range = reportDateRange(options);
   const rows: Cell[][] = [];
-  for (const s of [...snap.seasons].sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''))) {
+  for (const s of [...snap.seasons].filter((row) => !row.isDeleted && !row.mergedIntoId).sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''))) {
     const recs = snap.gameRecords.filter((r) => r.seasonId === s.id && !r.isDeleted && isDateInRange(r.date, range));
     if ((range.from || range.to) && recs.length === 0) continue;
     const buy = sumSettlement(report, recs, BUY_TYPES);
     const sell = sumSettlement(report, recs, SELL_TYPES);
-    const topup = sumSettlement(report, recs, 'topup');
+    const topup = sumSettlement(report, recs, new Set<GameRecordType>(['topup', 'season_pass']));
     const fees = gameFees(report, recs);
     const net = gameNetInReport(report, recs);
     const hours = D(s.hours ?? 0);
     const perHour = safeDiv(net, hours);
     const game = snap.games.find((row) => row.id === s.gameId);
     rows.push([
-      { v: s.name, bold: true },
+      { v: formatGameSeasonLabel(s), bold: true },
       { v: game?.name ?? '—', color: 'var(--text-secondary)' },
       { v: report.formatReport(buy) },
       { v: report.formatReport(sell) },

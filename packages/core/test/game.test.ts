@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { seasonSummary, seasonActivitySummary, seasonDays, round, gameRecordExchangeRate, type GameRecord, type GameSeason } from '../src/index.js';
+import { formatGameAccountLabel, formatGameAccountSummary, formatGameSeasonLabel, seasonSummary, seasonActivitySummary, seasonDays, round, gameRecordExchangeRate, type GameRecord, type GameSeason } from '../src/index.js';
 
 // Prototype season S2 · 灰烬余烬 (see 资产记账系统.dc.html SEASONS.s2).
 const s2: GameSeason = {
@@ -156,5 +156,52 @@ describe('historical game currency exchange rates', () => {
     const activity = seasonActivitySummary(records, s2);
     expect(activity.referenceBalance).toBeNull();
     expect(activity.referenceBalances).toEqual([{ currencyName: '初火', balance: '90' }, { currencyName: '金币', balance: '25' }]);
+  });
+
+  it('counts season_pass as expense and sell_account / boosting_income as income', () => {
+    const records = [
+      rec('season_pass', '68'),
+      rec('sell_account', '300'),
+      rec('boosting_income', '120'),
+    ];
+    const result = seasonSummary(records, s2, { asOf: '2026-03-04' });
+    expect(round(result.incomeBase, 2)).toBe('420.00');
+    expect(round(result.expenseBase, 2)).toBe('68.00');
+    expect(round(result.netBase, 2)).toBe('352.00');
+  });
+
+  it('formats season labels with seasonNo without duplicating an existing prefix', () => {
+    expect(formatGameSeasonLabel({ name: '塔罗斯的困兽', seasonNo: 'SS12' })).toBe('SS12 · 塔罗斯的困兽');
+    expect(formatGameSeasonLabel({ name: 'S2 · 灰烬余烬', seasonNo: 'S2' })).toBe('S2 · 灰烬余烬');
+    expect(formatGameSeasonLabel({ name: 'S12 赛季', seasonNo: 'S1' })).toBe('S1 · S12 赛季');
+    expect(formatGameSeasonLabel({ name: '当前赛季' })).toBe('当前赛季');
+  });
+
+  it('formats game account labels with serverName and summarizes multiple accounts cleanly', () => {
+    expect(formatGameAccountLabel({ accountName: '主号', serverName: '国服' })).toBe('国服 · 主号');
+    expect(formatGameAccountLabel({ accountName: '国服 · 主号', serverName: '国服' })).toBe('国服 · 主号');
+    expect(formatGameAccountLabel({ accountName: '主号' })).toBe('主号');
+    expect(formatGameAccountSummary([])).toBe('—');
+    expect(formatGameAccountSummary([{ accountName: '主号', serverName: '国服' }])).toBe('国服 · 主号');
+    expect(formatGameAccountSummary([
+      { accountName: '主号', serverName: '国服' },
+      { accountName: '小号', serverName: '国服' },
+      { accountName: '主号', serverName: '国际服' },
+    ])).toBe('2 个区服 · 3 个账号');
+  });
+
+  it('isolates same-named game currencies across different servers when accountServerById is provided', () => {
+    const cn = { ...rec('buy_currency', '0', '初火', '1000'), gameAccountId: 'acc-cn' };
+    const intl = { ...rec('buy_currency', '0', '初火', '400'), gameAccountId: 'acc-intl' };
+    const map = new Map([['acc-cn', '国服'], ['acc-intl', '国际服']]);
+    const activity = seasonActivitySummary([cn, intl], s2, undefined, { accountServerById: map });
+    expect(activity.referenceBalance).toBeNull();
+    expect(activity.referenceBalances).toEqual([
+      { currencyName: '国服 · 初火', balance: '1000' },
+      { currencyName: '国际服 · 初火', balance: '400' },
+    ]);
+    // Single-server slice keeps plain currency name without redundant prefix.
+    const singleServer = seasonActivitySummary([cn], s2, undefined, { accountServerById: map });
+    expect(singleServer.referenceBalances).toEqual([{ currencyName: '初火', balance: '1000' }]);
   });
 });

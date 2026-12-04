@@ -385,10 +385,13 @@ export type GameRecordType =
   | 'sell_equipment' // 装备卖出（通常换得游戏通货，也可直接收款）
   | 'sell_material' // 材料卖出（通常换得游戏通货，也可直接收款）
   | 'topup' // 充值
+  | 'season_pass' // 月卡 / 战令
   | 'withdraw' // 提现
   | 'fee' // 手续费
   | 'account_cost' // 账号成本
+  | 'sell_account' // 账号卖出
   | 'boosting_cost' // 代练成本
+  | 'boosting_income' // 代练 / 带车收入
   | 'other_expense'
   | 'other_income';
 

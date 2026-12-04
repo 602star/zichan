@@ -7,7 +7,7 @@ import { accountSessionStorage } from '../account-storage.js';
 import { readOnboarding, updateOnboarding } from '../onboarding.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTabSet } from '../ui/useTabSet.js';
-import { isDateInRange, nextUnhandledScheduleOccurrence, type Category, type FixedAssetCategory } from '@zichan/core';
+import { formatGameSeasonLabel, isDateInRange, nextUnhandledScheduleOccurrence, type Category, type FixedAssetCategory } from '@zichan/core';
 import {
   archiveMasterData,
   disableSystemCategories,
@@ -478,19 +478,19 @@ export function Manage() {
             lifecycleCandidates={snap.games.filter((row) => row.isActive !== false).map((row) => ({ id: row.id, label: row.name }))}
           />
           <Section
-            title="游戏账号" headers={['游戏', '账号', '状态']} items={snap.gameAccounts}
-            row={(a) => [gameName(a.gameId), a.accountName, a.status]}
+            title="游戏账号" headers={['游戏', '区服', '账号', '角色', '状态']} items={snap.gameAccounts}
+            row={(a) => [gameName(a.gameId), a.serverName ?? '—', a.accountName, a.characterName ?? '—', a.status]}
             duplicateKey={(a) => `${a.gameId}:${norm(a.serverName)}:${norm(a.accountName)}`}
             makeSpec={() => gameAccountForm(snap)} put={(transactionStore, entity) => transactionStore.gameAccounts.put(entity)} bump={bump} masterKind="game_account"
             lifecycleCandidates={snap.gameAccounts.filter((row) => row.status === 'active').map((row) => ({ id: row.id, label: `${gameName(row.gameId)} / ${row.serverName ? row.serverName + ' / ' : ''}${row.accountName}` }))}
           />
           <Section
             title="游戏赛季" headers={['游戏', '赛季', '开始', '状态']} items={snap.seasons}
-            row={(season) => [gameName(season.gameId), season.name, season.startDate ?? '—', season.status]}
+            row={(season) => [gameName(season.gameId), formatGameSeasonLabel(season), season.startDate ?? '—', season.status]}
             dateOf={(season) => season.startDate ?? season.endDate ?? ''}
             duplicateKey={(season) => `${season.gameId}:${norm(season.name)}`}
             makeSpec={() => gameSeasonForm(snap)} put={(transactionStore, entity) => transactionStore.gameSeasons.put(entity)} bump={bump} masterKind="game_season"
-            lifecycleCandidates={snap.seasons.filter((row) => row.status !== 'ended').map((row) => ({ id: row.id, label: `${gameName(row.gameId)} / ${row.name}` }))}
+            lifecycleCandidates={snap.seasons.filter((row) => !row.archivedAt && !row.mergedIntoId).map((row) => ({ id: row.id, label: `${gameName(row.gameId)} / ${formatGameSeasonLabel(row)}` }))}
           />
           </>}
           {otherTab === 'attachments' && <AttachmentManagerSection

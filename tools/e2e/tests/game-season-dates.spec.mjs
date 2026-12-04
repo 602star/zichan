@@ -41,7 +41,7 @@ for (const device of [
       await page.screenshot({ path: testInfo.outputPath('season-form.png') });
       await form.getByRole('button', { name: '保存', exact: true }).click();
       await expect(form).toBeHidden();
-      await expect(page.getByRole('button', { name: /日历赛季/ })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByLabel('选择赛季').locator('option:checked')).toHaveText('日历赛季');
     });
   });
 }
