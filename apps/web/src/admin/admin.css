@@ -36,7 +36,7 @@
   cursor: pointer; white-space: nowrap; font-size: var(--fs-body); font-weight: var(--fw-medium);
 }
 .zc-admin-root button:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
-.zc-admin-root .zc-admin-inline-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); white-space: normal; text-align: left; text-decoration: underline; font-weight: var(--fw-regular); cursor: pointer; }
+.zc-admin-root .zc-admin-inline-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); white-space: normal; text-align: left; text-decoration: underline; font-weight: var(--fw-regular); cursor: pointer; user-select: text; }
 .zc-admin-root .zc-admin-inline-link:hover:not(:disabled) { border: 0; background: none; }
 .zc-admin-password-reset-confirm { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .zc-admin-root button:disabled { opacity: .45; cursor: not-allowed; }
@@ -287,7 +287,7 @@
 .zc-admin-resource-workspace > * { min-width: 0; }
 .zc-admin-resource-workspace > :first-child, .zc-admin-resource-workspace > :last-child { grid-column: 1 / -1; }
 .zc-admin-monitor-stats, .zc-admin-monitor-mini-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px; }
-.zc-admin-monitor-stats > button { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.zc-admin-monitor-stats > button { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; user-select: text; }
 .zc-admin-monitor-stats > button:hover .zc-admin-stat, .zc-admin-monitor-stats > button:focus-visible .zc-admin-stat { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zc-admin-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: stretch; }
 .zc-admin-monitor-grid > * { min-width: 0; }
@@ -392,7 +392,7 @@
 .zc-admin-user-select { display: grid; place-items: center; flex: none; width: 44px; height: 44px; cursor: pointer; }
 .zc-admin-user-select:has(input:disabled) { cursor: not-allowed; }
 .zc-admin-user-identity { display: grid; gap: 3px; min-width: 0; flex: 1 1 150px; }
-.zc-admin-root .zc-admin-user-name { width: fit-content; max-width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--text-primary); text-align: left; font-size: var(--fs-title); font-weight: var(--fw-bold); white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.zc-admin-root .zc-admin-user-name { width: fit-content; max-width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--text-primary); text-align: left; font-size: var(--fs-title); font-weight: var(--fw-bold); white-space: normal; overflow-wrap: anywhere; cursor: pointer; user-select: text; }
 .zc-admin-root .zc-admin-user-name:hover { background: none; color: var(--accent); text-decoration: underline; }
 .zc-admin-user-identity > span { color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
 .zc-admin-user-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

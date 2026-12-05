@@ -21,6 +21,7 @@ import {
   subscribeSystemMode,
 } from './appearance.js';
 import { installMobileViewportSync } from './ui/mobile-viewport.js';
+import { installSelectionClickGuard } from './ui/selection-click-guard.js';
 
 function syncDocumentAppearance() {
   const preference = readAppearancePreference();
@@ -34,6 +35,7 @@ syncDocumentAppearance();
 window.addEventListener(APPEARANCE_CHANGED_EVENT, syncDocumentAppearance);
 subscribeSystemMode(syncDocumentAppearance);
 installMobileViewportSync();
+installSelectionClickGuard();
 
 const AdminApp = lazy(() => import('./admin/AdminApp.js').then((module) => ({ default: module.AdminApp })));
 const LedgerApp = lazy(() => import('./LedgerApp.js').then((module) => ({ default: module.LedgerApp })));
