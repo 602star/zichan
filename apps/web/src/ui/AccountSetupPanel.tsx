@@ -37,7 +37,7 @@ export function AccountSetupPanel({ store, assets, accounts = [], setting, initi
   const dirty = fingerprint !== originalFingerprint;
   const requestClose = () => { if (!busy) { if (dirty) setDiscardOpen(true); else onClose(); } };
   const detailField = (key: keyof typeof details, label: string, type = 'text') => <label className="zc-field">{label}{type === 'date' ? <DateTimeInput className="zc-input" aria-label={label} type="date" value={details[key]} onChange={(next) => setDetails((value) => ({ ...value, [key]: next }))} /> : <input className="zc-input" inputMode={/creditLimit|loanPrincipal|annualInterestRate/.test(key) ? 'decimal' : undefined} type={type} value={details[key]} onChange={(event) => setDetails((value) => ({ ...value, [key]: event.target.value }))} />}</label>;
-  return <WorkspaceDialog labelledBy={title} onDismiss={requestClose} navigationBlocked={dirty || busy} dismissDisabled={busy} panelClassName="zc-entity-modal zc-account-setup" panelStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', width: 'min(680px, calc(100vw - 24px))', maxHeight: '90dvh', overflow: 'auto', padding: 24 }}
+  return <WorkspaceDialog labelledBy={title} onDismiss={requestClose} navigationBlocked={dirty || busy} dismissDisabled={busy} onSaveShortcut={() => { if (!busy) (document.getElementById(`${title}-form`) as HTMLFormElement | null)?.requestSubmit(); }} panelClassName="zc-entity-modal zc-account-setup" panelStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', width: 'min(680px, calc(100vw - 24px))', maxHeight: '90dvh', overflow: 'auto', padding: 24 }}
       header={<>
         <h2 id={title}>{initial ? '编辑账户' : '添加银行卡或钱包'}</h2>
       </>}

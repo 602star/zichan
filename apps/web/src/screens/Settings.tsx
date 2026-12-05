@@ -686,7 +686,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
   }, new Map<string, ConsistencyIssue[]>()).entries()] : [];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
+    <div className="zc-settings-stack">
       {section === 'ledger' && (
         <>
           <section className="zc-card" aria-label="手机总览偏好">
@@ -735,7 +735,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                         </optgroup> : null;
                       })}
                     </select>
-                    {module === 'transaction' && currencyPresetError && <div role="alert" className="zc-meta" style={{ color: 'var(--negative)' }}>{currencyPresetError}</div>}
+                    {module === 'transaction' && currencyPresetError && <div role="alert" className="zc-meta zc-settings-meta-error">{currencyPresetError}</div>}
                   </div>
                 );
               })}
@@ -762,10 +762,9 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 />
                 <select
                   aria-label="账本日维护方式"
-                  className="zc-select"
+                  className="zc-select zc-settings-select-top"
                   value={setting?.asOfMode ?? 'manual'}
                   onChange={(e) => void saveSetting({ asOfMode: e.target.value as AsOfMode }, { label: '调整账本日维护方式' })}
-                  style={{ marginTop: 'var(--sp-2)' }}
                 >
                   {AS_OF_MODE_LABELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
@@ -774,17 +773,17 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                  * nothing on screen said it never advances on its own — so the ledger
                  * froze at sign-up and later records silently left every report.
                  */}
-                <p className="zc-meta" style={{ marginTop: 6 }}>
+                <p className="zc-meta zc-settings-meta-md">
                   报表、净资产估值、物品摊销和新建记录的默认日期都算到这一天为止。它不会自动变成今天——月结与对账需要固定截止日，所以只有在你确认时才会推进。
                 </p>
                 {cutoffState.mode !== 'manual' && (
-                  <p className="zc-meta" style={{ marginTop: 4 }}>
+                  <p className="zc-meta zc-settings-meta-sm">
                     {cutoffState.mode === 'auto_today'
                       ? '当前维护方式下，上面的日期已不再生效。'
                       : '当前维护方式下，上面的日期只在没有任何流水时作为兜底。'}
                   </p>
                 )}
-                <p className="zc-meta" style={{ marginTop: 4, color: needsAsOfAttention(cutoffState) ? 'var(--warning)' : undefined }}>
+                <p className={`zc-meta zc-settings-meta-sm${needsAsOfAttention(cutoffState) ? ' zc-settings-meta-warn' : ''}`}>
                   当前生效：{cutoffState.asOf} · {asOfSummary(cutoffState)}
                 </p>
               </div>
@@ -811,7 +810,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 <p>{pendingAsOf.warning}</p>
               </ConfirmDialog>
             )}
-            <p className="zc-meta zc-settings-advanced-note" style={{ marginTop: 10 }}>
+            <p className="zc-meta zc-settings-advanced-note zc-settings-meta-lg">
               模块币种只预填新记录，不改写历史币种或金额；新预算默认使用日常记账币种并在保存后冻结。退款默认回冲原消费与原预算，也可改为按退款到账日期统计。
             </p>
           </div>
@@ -820,7 +819,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
             <div className="zc-section-head zc-responsive-header">
               <div>
                 <h2 className="zc-section-title">记账分类</h2>
-                <p className="zc-meta" style={{ marginTop: 4 }}>高频 {frequentCategoryCount} 项 · 隐藏 {hiddenCategoryCount} 项</p>
+                <p className="zc-meta zc-settings-meta-sm">高频 {frequentCategoryCount} 项 · 隐藏 {hiddenCategoryCount} 项</p>
               </div>
               <button type="button" className="zc-settings-card-action zc-btn" onClick={openCategoryCenter}>进入分类中心</button>
               <button type="button" className="zc-settings-mobile-toggle" aria-expanded={mobileSectionOpen.categories} aria-controls="zc-settings-categories-body" onClick={() => setMobileSectionOpen((open) => ({ ...open, categories: !open.categories }))}>
@@ -883,7 +882,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
             <div className="zc-section-head zc-responsive-header">
               <div>
                 <h2 className="zc-section-title">侧边栏与模块</h2>
-                <p className="zc-meta zc-settings-card-description" style={{ marginTop: 4 }}>
+                <p className="zc-meta zc-settings-card-description zc-settings-meta-sm">
                   名称与电脑侧栏一致，组内可调整顺序。“流水”固定提供流水、账户、账单与还款、计划四个入口。手机底栏保留总览、收支、记一笔、资产、更多；手机“总览”对应电脑“工作台”。隐藏只调整电脑侧栏，手机“更多”仍可进入；模块数据保留。
                 </p>
               </div>
@@ -1074,7 +1073,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
             </div>
           </section>}
 
-          {section === 'server' && <section aria-label="服务器" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
+          {section === 'server' && <section aria-label="服务器" className="zc-settings-stack">
             <div>
               <h2 className="zc-section-title">服务器</h2>
               <p className="zc-caption">这里管理日常同步和服务器副本。需要找回旧数据时，前往“恢复数据”查看本机与服务器的恢复点。</p>
@@ -1082,27 +1081,27 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
             {serverPanel}
           </section>}
 
-          {section === 'restore' && <section id="data-restore" aria-label="恢复数据" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
+          {section === 'restore' && <section id="data-restore" aria-label="恢复数据" className="zc-settings-stack">
             <div className="zc-card">
               <div className="zc-section-head zc-responsive-header">
                 <div>
                   <h2 className="zc-section-title">恢复数据</h2>
                   <p className="zc-caption">从加密 .zcbak 文件导入，或选择本机和服务器上的恢复点。恢复前会校验并演练，再显示变更范围供确认。</p>
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="zc-settings-btn-row--wrap">
                   <button type="button" onClick={onImportBackup} disabled={backupBusy !== null} className="zc-btn">从文件导入</button>
                   <button type="button" onClick={() => openRestorePicker()} disabled={backupBusy !== null} className="zc-btn zc-btn--primary">选择恢复点</button>
                 </div>
               </div>
-              {backupNote && <p role="status" className="zc-caption" style={{ color: backupNote.includes('未通过') || backupNote.includes('失败') ? 'var(--negative)' : 'var(--positive)', fontWeight: 'var(--fw-bold)' }}>{backupNote}</p>}
+              {backupNote && <p role="status" className={`zc-caption zc-settings-note${backupNote.includes('未通过') || backupNote.includes('失败') ? ' is-error' : ''}`}>{backupNote}</p>}
             </div>
             <details className="zc-card">
-              <summary style={{ cursor: 'pointer', fontWeight: 'var(--fw-bold)' }}>管理服务器备份</summary>
+              <summary className="zc-settings-summary">管理服务器备份</summary>
               <section className="zc-section">
                 <div className="zc-section-head zc-responsive-header">
                   <div>
                     <h2 className="zc-section-title">服务器备份</h2>
-                    <p className="zc-meta" style={{ marginTop: 4 }}>
+                    <p className="zc-meta zc-settings-meta-sm">
                       这里列出服务器上的恢复点。刷新列表不会下载归档；选择恢复点后才会下载并校验。
                     </p>
                   </div>
@@ -1114,8 +1113,8 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                     {backupBusy === 'remote-list' ? '读取中…' : '刷新服务器备份'}
                   </button>
                 </div>
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <div className="zc-settings-table-wrap">
+                  <table className="zc-settings-table">
                     <thead>
                       <tr>
                         <th style={thStyle}>时间</th>
@@ -1131,8 +1130,8 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                         return (
                           <tr key={`${row.profile.id}:${row.backup.archiveId}`}>
                             <td style={tdStyle}>
-                              <div style={{ fontWeight: 'var(--fw-bold)' }}>{row.backup.label}</div>
-                              <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>
+                              <div className="zc-settings-backup-label">{row.backup.label}</div>
+                              <div className="zc-settings-backup-meta">
                                 {formatDateTime(row.backup.createdAt)}
                               </div>
                             </td>
@@ -1140,7 +1139,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                             <td style={tdStyle}>{reasonLabel(row.backup.reason)} · {row.backup.kind === 'device' ? '完整设备' : '可移植账本'}</td>
                             <td style={tdStyle}>{backupSize(row.backup)}</td>
                             <td style={tdStyle}>
-                              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              <div className="zc-settings-row-actions">
                                 <button
                                   onClick={() => void prepareRemoteRestore(row, 'rehearse')}
                                   disabled={backupBusy !== null}
@@ -1163,7 +1162,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                       })}
                       {remoteBackups.length === 0 && (
                         <tr>
-                          <td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={5}>
+                          <td style={tdStyle} className="zc-settings-empty-cell" colSpan={5}>
                             {remoteLoaded ? '已连接的同步服务器上没有备份。' : '点击“刷新服务器备份”读取已连接服务器的恢复点。'}
                           </td>
                         </tr>
@@ -1175,7 +1174,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
             </details>
           </section>}
 
-          {section === 'security' && <section aria-label="解锁与安全" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
+          {section === 'security' && <section aria-label="解锁与安全" className="zc-settings-stack">
             <h2 className="zc-section-title">解锁与安全</h2>
             <DeviceSecurityPanel />
             <LedgerProtectionPanel store={store} />
@@ -1183,35 +1182,35 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
           </section>}
 
           {section === 'device' && <details className="zc-card">
-            <summary style={{ cursor: 'pointer', fontWeight: 'var(--fw-bold)' }}>检查与维护</summary>
-            <div style={{ marginTop: 'var(--sp-4)' }}>
+            <summary className="zc-settings-summary">检查与维护</summary>
+            <div className="zc-settings-details-body">
               <section className="zc-section">
                 <div className="zc-section-head zc-responsive-header">
                   <h2 className="zc-section-title">数据自检</h2>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div className="zc-settings-btn-row">
                     <button onClick={runCheck} className="zc-btn">运行自检</button>
                     <button onClick={runRecompute} className="zc-btn zc-btn--primary">重算缓存</button>
                   </div>
                 </div>
-                {note && <p className="zc-caption" style={{ color: note.includes('失败') ? 'var(--negative)' : 'var(--positive)', fontWeight: 'var(--fw-medium)' }}>{note}</p>}
+                {note && <p className={`zc-caption zc-settings-note-md${note.includes('失败') ? ' is-error' : ''}`}>{note}</p>}
                 {lastCheck && (
                   <div className="zc-section-head zc-responsive-header">
                     <div>
-                      <div className="zc-caption" style={{ fontWeight: 'var(--fw-bold)' }}>{lastCheck.count === 0 ? '自检通过' : `发现 ${lastCheck.count} 个问题`}</div>
+                      <div className="zc-caption zc-settings-backup-label">{lastCheck.count === 0 ? '自检通过' : `发现 ${lastCheck.count} 个问题`}</div>
                       <p className="zc-meta">最近检查：{formatDateTime(lastCheck.at)}</p>
                     </div>
-                    <span style={{ color: lastCheck.count === 0 ? 'var(--positive)' : 'var(--negative)', fontSize: 'var(--fs-heading)', fontWeight: 'var(--fw-bold)' }}>{lastCheck.count === 0 ? '✓' : '!'}</span>
+                    <span className={`zc-settings-check-icon${lastCheck.count === 0 ? '' : ' is-error'}`}>{lastCheck.count === 0 ? '✓' : '!'}</span>
                   </div>
                 )}
                 {issues !== null && (
                   issues.length === 0
-                    ? <p className="zc-caption" style={{ color: 'var(--positive)', fontWeight: 'var(--fw-medium)' }}>✓ 未发现不一致</p>
+                    ? <p className="zc-caption zc-settings-note-md">✓ 未发现不一致</p>
                     : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div className="zc-settings-issue-list">
                         {issueGroups.map(([kind, rows]) => (
                           <div key={kind} className="zc-section">
                             <div>
-                              <p className="zc-caption" style={{ color: 'var(--negative)', fontWeight: 'var(--fw-bold)' }}>{ISSUE_LABELS[kind] ?? kind} · {rows.length} 条</p>
+                              <p className="zc-caption zc-settings-issue-title">{ISSUE_LABELS[kind] ?? kind} · {rows.length} 条</p>
                               {kind === 'chain_cache_stale' && <p className="zc-meta">建议先点击“重算缓存”。</p>}
                             </div>
                             {rows.map((i, k) => (
@@ -1231,7 +1230,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 <p className="zc-caption">
                   重置会清空本机数据并返回首次设置，可重新选择空账本、导入备份或演示账本。加密备份文件的导出和导入分别位于“本机备份”和“恢复数据”。
                 </p>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="zc-settings-btn-row--wrap">
                   <button onClick={purgeOld} className="zc-btn">清理已确认的删除记录</button>
                   <button onClick={() => setCleanupOpen(true)} disabled={backupBusy !== null} className="zc-btn">清理测试流水</button>
                   <button onClick={() => setResetOpen(true)} className="zc-btn zc-btn--danger">重置本机账本</button>
@@ -1252,7 +1251,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
         >
           <p>选择本机或服务器上的备份。服务器列表需要联网读取；恢复操作会在下一步显示校验和演练结果。</p>
           <label className="zc-label" htmlFor="restore-source">备份来源</label>
-          <select id="restore-source" className="zc-select" value={restoreSourceKey} onChange={(event) => setRestoreSourceKey(event.target.value)} style={{ width: '100%', marginTop: 6 }}>
+          <select id="restore-source" className="zc-select zc-settings-restore-select" value={restoreSourceKey} onChange={(event) => setRestoreSourceKey(event.target.value)}>
             <option value="">请选择备份</option>
             <optgroup label="本机备份">
               {backups.map((entry) => <option key={entry.id} value={`local:${entry.id}`}>{entry.label} · {formatDateTime(entry.createdAt)}</option>)}
@@ -1263,7 +1262,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
           </select>
           {backupBusy === 'remote-list' && <p className="zc-meta">正在读取服务器备份…</p>}
           {!selectedLocalBackup && !selectedRemoteBackup && <p className="zc-meta">没有可用的恢复点时，请先创建本机备份或检查服务器连接。</p>}
-          <div role="radiogroup" aria-label="恢复方式" style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div role="radiogroup" aria-label="恢复方式" className="zc-settings-restore-modes">
             <label><input type="radio" name="restore-mode" checked={restoreMode === 'replace'} onChange={() => setRestoreMode('replace')} /> 精确恢复：账本变为备份时的状态，之后新增的数据会被标记删除并同步。</label>
             <label><input type="radio" name="restore-mode" checked={restoreMode === 'merge'} onChange={() => setRestoreMode('merge')} /> 合并导入：加入备份中的数据，保留当前独有的数据。</label>
           </div>
@@ -1284,12 +1283,11 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
           <input
             autoFocus
             aria-label="旧备份账本密码"
-            className="zc-input"
+            className="zc-input zc-settings-passphrase-input"
             type="password"
             autoComplete="off"
             value={backupPassphrase}
             onChange={(event) => setBackupPassphrase(event.target.value)}
-            style={{ marginTop: 'var(--sp-3)' }}
           />
         </ConfirmDialog>
       )}
@@ -1409,35 +1407,22 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
               );
             })}
           </div>
-          <h2 className="zc-section-title" style={{ marginTop: 22 }}>明暗</h2>
+          <h2 className="zc-section-title zc-settings-mode-title">明暗</h2>
           <p className="zc-caption">
             默认跟随系统。选择「跟随系统」时，系统切换深浅色会立即生效，无需重新打开页面。
             {mode === 'system' ? `当前系统为${resolvedMode === 'dark' ? '深色' : '浅色'}。` : ''}
           </p>
-          <div role="radiogroup" aria-label="明暗" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
+          <div role="radiogroup" aria-label="明暗" className="zc-settings-mode-group">
             {(['system', 'light', 'dark'] as ThemeModePreference[]).map((option) => (
               <button
                 key={option}
                 type="button"
                 role="radio"
-                className="zc-appearance-option"
+                className="zc-appearance-option zc-settings-mode-option"
                 aria-checked={mode === option}
                 onClick={() => setMode(option)}
-                style={{
-                  flex: '1 1 148px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '0 14px',
-                  borderRadius: 'var(--r-sm)',
-                  cursor: 'pointer',
-                  background: 'var(--surface-2)',
-                  border: mode === option ? '2px solid var(--accent)' : '1px solid var(--border)',
-                  color: 'var(--text-primary)',
-                  fontWeight: 'var(--fw-medium)',
-                }}
               >
-                <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 'var(--r-round)', border: '1px solid var(--border-strong)', background: option === 'dark' ? 'var(--fg)' : option === 'light' ? 'var(--surface)' : 'linear-gradient(120deg, var(--surface) 0 50%, var(--fg) 50% 100%)' }} />
+                <span aria-hidden="true" className={`zc-settings-mode-dot${option === 'dark' ? ' is-dark' : option === 'light' ? ' is-light' : ''}`} />
                 {THEME_MODE_NAMES[option]}
               </button>
             ))}

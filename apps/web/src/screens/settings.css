@@ -33,3 +33,25 @@
 .zc-settings-preflight-unknown { color: var(--text-secondary); }
 .zc-settings-row-actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
 .zc-settings-empty-cell { color: var(--text-tertiary); }
+
+.zc-settings-select-top { margin-top: var(--sp-2); }
+.zc-settings-summary { cursor: pointer; font-weight: var(--fw-bold); }
+.zc-settings-details-body { margin-top: var(--sp-4); }
+.zc-settings-btn-row { display: flex; gap: 8px; }
+.zc-settings-btn-row--wrap { display: flex; gap: 8px; flex-wrap: wrap; }
+.zc-settings-note-md { font-weight: var(--fw-medium); color: var(--positive); }
+.zc-settings-note-md.is-error { color: var(--negative); }
+.zc-settings-check-icon { color: var(--positive); font-size: var(--fs-heading); font-weight: var(--fw-bold); }
+.zc-settings-check-icon.is-error { color: var(--negative); }
+.zc-settings-issue-list { display: flex; flex-direction: column; gap: 10px; }
+.zc-settings-issue-title { color: var(--negative); font-weight: var(--fw-bold); }
+.zc-settings-restore-select { width: 100%; margin-top: 6px; }
+.zc-settings-restore-modes { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.zc-settings-passphrase-input { margin-top: var(--sp-3); }
+.zc-settings-mode-title { margin-top: 22px; }
+.zc-settings-mode-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.zc-settings-mode-option { flex: 1 1 148px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: var(--r-sm); cursor: pointer; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); font-weight: var(--fw-medium); }
+.zc-settings-mode-option[aria-checked="true"] { border: 2px solid var(--accent); }
+.zc-settings-mode-dot { width: 18px; height: 18px; border-radius: var(--r-round); border: 1px solid var(--border-strong); background: linear-gradient(120deg, var(--surface) 0 50%, var(--fg) 50% 100%); }
+.zc-settings-mode-dot.is-light { background: var(--surface); }
+.zc-settings-mode-dot.is-dark { background: var(--fg); }

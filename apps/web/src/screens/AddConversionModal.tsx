@@ -44,6 +44,7 @@ import { moduleCurrencyId } from '../currencyPreferences.js';
 import { useUndo } from '../ui/UndoToast.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { WorkspaceDialog } from '../ui/WorkspaceDialog.js';
+import './convert.css';
 import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { AssetIcon } from '../ui/AssetIcon.js';
 import { useConversionDraft } from '../ui/useConversionDraft.js';
@@ -778,13 +779,13 @@ export function AddConversionModal({
         </div>
       </>}
       footer={<>
-        <div className="zc-modal-footer" style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+        <div className="zc-modal-footer zc-acm-footer">
           {err && (
             <div role="alert" className="zc-modal-footer-error">{err}</div>
           )}
-          <div className="zc-modal-footer-actions" style={{ justifyContent: 'flex-end' }}>
+          <div className="zc-modal-footer-actions zc-acm-footer-actions">
             <button type="button" onClick={requestClose} disabled={saving} className="zc-btn">取消</button>
-            <button type="button" title="保存转换 (Ctrl+Enter)" onClick={() => void save()} disabled={saving || creatingAssetCode !== null || completed.current} className="zc-btn zc-btn--primary" style={{ opacity: saving || creatingAssetCode !== null ? 0.6 : 1 }}>{saving || creatingAssetCode !== null ? '处理中…' : initial ? '预览影响' : compact ? '核对转换' : '保存转换'}</button>
+            <button type="button" title="保存转换 (Ctrl+Enter)" onClick={() => void save()} disabled={saving || creatingAssetCode !== null || completed.current} className={`zc-btn zc-btn--primary zc-acm-save-btn${saving || creatingAssetCode !== null ? ' is-busy' : ''}`}>{saving || creatingAssetCode !== null ? '处理中…' : initial ? '预览影响' : compact ? '核对转换' : '保存转换'}</button>
           </div>
         </div>
       </>}
@@ -797,7 +798,7 @@ export function AddConversionModal({
           <Field label="时间"><DateTimeInput aria-label="时间" className="zc-input" type="time" value={time} onChange={setTime} /></Field>
           <Field label="类型"><select aria-label="类型" className="zc-select" value={type} onChange={(event) => setType(event.target.value as ConversionType)}>{[...TYPES, ...(snap.costState ? [['swap', '资产互换']] : [])].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
           <Field label="标题（可选）"><input aria-label="标题" className="zc-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="USD → USDT → BTC" /></Field>
-          <div style={{ fontSize: 'var(--fs-caption)', alignSelf: 'end' }}>记账币种：{code(effectiveBookCurrencyId)}</div>
+          <div className="zc-acm-book-code">记账币种：{code(effectiveBookCurrencyId)}</div>
         </div>
         <details className="zc-conversion-guidance">
           <summary>操作类型与成本口径说明</summary>
@@ -805,9 +806,9 @@ export function AddConversionModal({
             ? '买入／卖出与换汇都是资产兑换；买入强调到账资产，卖出强调转出资产，换汇用于中性记录。全部金融资产按实际转出、到账和费用追踪成本；余额或成本不足仍可保存，相关盈亏标为未完整核算。'
             : '旧成本口径下，换汇只记录余额；买入／定投为投资资产建立成本批次，卖出按批次计算盈亏。启用统一成本核算后，外币和稳定币也能追踪成本。'}标题与参考汇率均可留空。</p>
         </details>
-        <details open={!!bookValueInBase || type === 'dca'} style={{ marginBottom: 14 }}>
-          <summary style={{ cursor: 'pointer', color: 'var(--text-secondary)' }}>记账设置 · 手动折算、定投关联与时区</summary>
-          <div style={{ marginTop: 10 }}><Field label="记账币种">{assetSelect('投资成本记账币种', effectiveBookCurrencyId, setBookCurrencyId, false, !!snap.costState)}</Field></div>
+        <details open={!!bookValueInBase || type === 'dca'} className="zc-acm-details">
+          <summary className="zc-acm-summary">记账设置 · 手动折算、定投关联与时区</summary>
+          <div className="zc-acm-book-field"><Field label="记账币种">{assetSelect('投资成本记账币种', effectiveBookCurrencyId, setBookCurrencyId, false, !!snap.costState)}</Field></div>
         <div className="zc-conversion-secondary-grid">
           <Field label="账面成本 / 收入折算（按需）">
             <input aria-label="账面价值折算" className="zc-input" inputMode="decimal" value={bookValueInBase} onChange={(event) => { setBookValueInBase(event.target.value); setBookValueFingerprint(valueFingerprint); }} placeholder={`买入/卖出链路不含 ${code(effectiveBookCurrencyId)} 时填写`} />
@@ -824,7 +825,7 @@ export function AddConversionModal({
           <Field label="时区"><input aria-label="时区" className="zc-input" value={timezone} readOnly /></Field>
         </div>
         </details>
-        {presetNotice && <div style={{ color: presetNotice.includes('回退') ? 'var(--warning)' : 'var(--fg-muted)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', marginBottom: 14 }}>{presetNotice}</div>}
+        {presetNotice && <div className={`zc-acm-preset-notice${presetNotice.includes('回退') ? ' is-warning' : ''}`}>{presetNotice}</div>}
 
         {!initial && (
           <details className="zc-asset-preset-bar" open={!!assetPresetCode}>
@@ -842,13 +843,13 @@ export function AddConversionModal({
                   </div> : null;
                 })}
               </details>
-              <div style={{ marginTop: 8, fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>选择后只会补充可选资产，不会自动生成持仓、余额或交易。</div>
+              <div className="zc-acm-preset-hint">选择后只会补充可选资产，不会自动生成持仓、余额或交易。</div>
             </div>
           </details>
         )}
 
         {(type === 'sell' || snap.costState) && (
-          <div style={{ border: '1px solid var(--border)', background: 'var(--surface-2)', padding: 12, marginBottom: 14 }}>
+          <div className="zc-acm-sell-box">
             <div className="zc-conversion-sell-grid">
               <Field label="卖出成本匹配">
                 <select aria-label="成本匹配方式" className="zc-select" value={method} onChange={(event) => setMethod(event.target.value as LotMethod)}>
@@ -856,12 +857,12 @@ export function AddConversionModal({
                   <option value="average">平均成本</option><option value="manual">手动选择批次</option>
                 </select>
               </Field>
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', paddingBottom: 10 }}>来源资产手续费会一并消耗持仓批次。</div>
+              <div className="zc-acm-sell-note">来源资产手续费会一并消耗持仓批次。</div>
             </div>
             {method === 'manual' && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                {sellLots.map((lot) => <label key={lot.id} style={lotChip(selectedLotIds.includes(lot.id))}><input type="checkbox" checked={selectedLotIds.includes(lot.id)} onChange={() => toggleLot(lot.id)} />{lot.acquiredDate} · 剩 {fmtAmount(lot.remainingAmount, 8)}</label>)}
-                {sellLots.length === 0 && <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>暂无可用批次</span>}
+              <div className="zc-acm-lot-row">
+                {sellLots.map((lot) => <label key={lot.id} className={`zc-acm-lot-chip${selectedLotIds.includes(lot.id) ? ' is-active' : ''}`}><input type="checkbox" checked={selectedLotIds.includes(lot.id)} onChange={() => toggleLot(lot.id)} />{lot.acquiredDate} · 剩 {fmtAmount(lot.remainingAmount, 8)}</label>)}
+                {sellLots.length === 0 && <span className="zc-acm-lot-empty">暂无可用批次</span>}
               </div>
             )}
           </div>
@@ -875,11 +876,11 @@ export function AddConversionModal({
           return (
             <div key={stepIndex} data-conversion-step={stepIndex} className="zc-conversion-step">
               <div className="zc-conversion-step-heading">
-                <b style={{ fontSize: 'var(--fs-body)' }}>步骤 {stepIndex + 1}</b>
+                <b className="zc-acm-step-title">步骤 {stepIndex + 1}</b>
                 {drafts.length > 1 && <button type="button" onClick={() => setSteps(drafts.filter((_, index) => index !== stepIndex))} style={dangerLink}>删除步骤</button>}
               </div>
-              <div style={{ padding: 14 }}>
-                {errorField?.stepIndex === stepIndex && <p role="alert" style={{ color: 'var(--negative)' }}>{errorField.message}</p>}
+              <div className="zc-acm-step-body">
+                {errorField?.stepIndex === stepIndex && <p role="alert" className="zc-acm-step-error">{errorField.message}</p>}
                 <div className="zc-conversion-step-grid">
                   <Field label="来源资产">{assetSelect('来源资产', step.fromAssetId, (value) => update(stepIndex, { fromAssetId: value }))}</Field>
                   <Field label="来源数量">
@@ -900,9 +901,9 @@ export function AddConversionModal({
                   {usesAccounts && <Field label="来源账户">{accountSelect('来源账户', step.accountFromId, (value) => update(stepIndex, { accountFromId: value }), step.fromAssetId)}</Field>}
                   {usesAccounts && <Field label="目标账户">{accountSelect('目标账户', step.accountToId, (value) => update(stepIndex, { accountToId: value }), step.toAssetId)}</Field>}
                 </div>
-                <details open={!!step.referenceRate || !!step.platform || !!step.note} style={{ marginTop: 12 }}>
-                  <summary style={{ cursor: 'pointer', color: 'var(--text-secondary)' }}>参考汇率、平台与备注（可选）</summary>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginTop: 8 }}>
+                <details open={!!step.referenceRate || !!step.platform || !!step.note} className="zc-acm-details--step">
+                  <summary className="zc-acm-summary">参考汇率、平台与备注（可选）</summary>
+                  <div className="zc-acm-meta-grid">
                   <Field label="市场参考汇率（可选）">
                     <input aria-label="市场参考汇率" className="zc-input" inputMode="decimal" value={step.referenceRate} onChange={(event) => update(stepIndex, { referenceRate: event.target.value })} placeholder={`1 ${code(step.fromAssetId)} = ? ${code(step.toAssetId)}`} />
                   </Field>
@@ -910,8 +911,8 @@ export function AddConversionModal({
                   <Field label="备注（可选）"><input aria-label="步骤备注" className="zc-input" value={step.note} onChange={(event) => update(stepIndex, { note: event.target.value })} /></Field>
                   </div>
                 </details>
-                {gap && <div role="status" style={{ marginTop: 10, color: 'var(--warning)', fontSize: 'var(--fs-caption)' }}>{grouped ? '与上一步的净到账不一致，请核对资产、账户，并明确保留或补入数量。' : gap}</div>}
-                {grouped && stepIndex > 0 && <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+                {gap && <div role="status" className="zc-acm-gap">{grouped ? '与上一步的净到账不一致，请核对资产、账户，并明确保留或补入数量。' : gap}</div>}
+                {grouped && stepIndex > 0 && <div className="zc-acm-grouped-row">
                   <Field label="保留上一步余额"><input aria-label="保留余额" className="zc-input" inputMode="decimal" value={step.retainedBefore ?? ''} onChange={(event) => update(stepIndex, { retainedBefore: event.target.value, supplementalBefore: '0' })} /></Field>
                   <Field label="额外补入数量"><input aria-label="补入数量" className="zc-input" inputMode="decimal" value={step.supplementalBefore ?? ''} onChange={(event) => update(stepIndex, { supplementalBefore: event.target.value, retainedBefore: '0' })} /></Field>
                   {!!step.supplementalBefore && step.supplementalBefore !== '0' && <Field label="补入资金所在账户">{accountSelect('补入资金所在账户', step.supplementalAccountId ?? '', (value) => update(stepIndex, { supplementalAccountId: value }))}</Field>}
@@ -923,24 +924,24 @@ export function AddConversionModal({
                   }}>按上一步净到账更新来源</button>
                 </div>}
 
-                <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: step.fees.length ? 8 : 0 }}>
-                    <b style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>手续费</b>
+                <div className="zc-acm-fee-section">
+                  <div className={`zc-acm-fee-head${step.fees.length ? ' has-fees' : ''}`}>
+                    <b className="zc-acm-fee-label">手续费</b>
                     <button type="button" onClick={() => addFee(stepIndex)} className="zc-btn zc-btn--sm">+ 添加手续费</button>
                   </div>
                   {step.fees.map((fee) => {
                     const forcedAsset = fee.side === 'source' ? step.fromAssetId : fee.side === 'target' ? step.toAssetId : fee.assetId;
                     const suggestion = suggestFeeValue(normalized, forcedAsset, fee.amount, effectiveBookCurrencyId, snap.priceMarks, date);
                     return (
-                      <div className="zc-conversion-fee-grid" key={fee.id} data-fee-id={fee.id} style={{ display: 'grid', gridTemplateColumns: '170px 1fr 1fr 1fr 38px', gap: 8, alignItems: 'end', marginTop: 8 }}>
+                      <div className="zc-conversion-fee-grid zc-acm-fee-grid" key={fee.id} data-fee-id={fee.id}>
                         <Field label="扣费位置"><select aria-label="扣费位置" className="zc-select" value={fee.side} onChange={(event) => updateFee(stepIndex, fee.id, { side: event.target.value as FeeSide })}><option value="source">来源资产</option><option value="target">目标资产扣除</option><option value="third">第三资产另付</option></select></Field>
                         <Field label="手续费资产">{assetSelect('手续费资产', forcedAsset, (value) => updateFee(stepIndex, fee.id, { assetId: value }), true, fee.side !== 'third')}</Field>
                         <Field label="手续费数量"><input aria-label="手续费数量" className="zc-input" inputMode="decimal" value={fee.amount} onChange={(event) => updateFee(stepIndex, fee.id, { amount: event.target.value })} onBlur={(event) => { const cleaned = sanitizeNumericInput(event.target.value); if (cleaned !== event.target.value) updateFee(stepIndex, fee.id, { amount: cleaned }); }} /></Field>
                         <Field label={`折算 ${code(effectiveBookCurrencyId)}`}>{forcedAsset === effectiveBookCurrencyId ? <div>直接采用手续费数量 {fee.amount || '—'}</div> : <input aria-label="手续费折算" className="zc-input" inputMode="decimal" value={fee.valueInBase} onChange={(event) => updateFee(stepIndex, fee.id, { valueInBase: event.target.value })} onBlur={(event) => { const cleaned = sanitizeNumericInput(event.target.value); if (cleaned !== event.target.value) updateFee(stepIndex, fee.id, { valueInBase: cleaned }); }} placeholder="填写、采用建议值或保留未知" />}
                           {forcedAsset !== effectiveBookCurrencyId && fee.valueInBase && fee.confirmedFingerprint !== valueFingerprint && <div role="alert">条件已变化，请重新确认。<button type="button" className="zc-btn zc-btn--sm" onClick={() => updateFee(stepIndex, fee.id, { valueInBase: fee.valueInBase })}>确认原折算值</button><button type="button" className="zc-btn zc-btn--sm" onClick={() => updateFee(stepIndex, fee.id, { valueInBase: '' })}>清除折算值</button></div>}
-                          {forcedAsset !== effectiveBookCurrencyId && (suggestion ? <button type="button" className="zc-btn zc-btn--sm" title={suggestion.basis} onClick={() => updateFee(stepIndex, fee.id, { valueInBase: suggestion.value, valueEvidence: { source: suggestion.priceMarkIds?.length ? 'price_mark' : 'transaction', priceMarkIds: suggestion.priceMarkIds ?? [], quoteDate: suggestion.quoteDate, explanation: suggestion.basis } })}>采用折算值 {significant(suggestion.value)} · {suggestion.basis}</button> : <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>暂无可用汇率，请填写实际折算价值。</span>)}
+                          {forcedAsset !== effectiveBookCurrencyId && (suggestion ? <button type="button" className="zc-btn zc-btn--sm" title={suggestion.basis} onClick={() => updateFee(stepIndex, fee.id, { valueInBase: suggestion.value, valueEvidence: { source: suggestion.priceMarkIds?.length ? 'price_mark' : 'transaction', priceMarkIds: suggestion.priceMarkIds ?? [], quoteDate: suggestion.quoteDate, explanation: suggestion.basis } })}>采用折算值 {significant(suggestion.value)} · {suggestion.basis}</button> : <span className="zc-acm-fee-hint">暂无可用汇率，请填写实际折算价值。</span>)}
                         </Field>
-                        <button type="button" aria-label="删除手续费" title="删除手续费" onClick={() => update(stepIndex, { fees: step.fees.filter((row) => row.id !== fee.id) })} style={{ ...iconButton, color: 'var(--negative)', marginBottom: 2 }}>×</button>
+                        <button type="button" aria-label="删除手续费" title="删除手续费" onClick={() => update(stepIndex, { fees: step.fees.filter((row) => row.id !== fee.id) })} style={iconButton} className="zc-acm-fee-remove">×</button>
                         {fee.side === 'third' && <Field label="手续费扣款账户">{accountSelect('手续费扣款账户', fee.accountId, (value) => updateFee(stepIndex, fee.id, { accountId: value }), fee.assetId)}</Field>}
                         <Field label="手续费备注（可选）"><input aria-label="手续费备注" className="zc-input" value={fee.note} onChange={(event) => updateFee(stepIndex, fee.id, { note: event.target.value })} /></Field>
                       </div>
@@ -948,7 +949,7 @@ export function AddConversionModal({
                   })}
                 </div>
 
-                {snap.costState && <details style={{ marginTop: 12 }}>
+                {snap.costState && <details className="zc-acm-details--step">
                   <summary>本步成交价值与依据（可选）</summary>
                   <Field label={`本步成交价值 · ${code(effectiveBookCurrencyId)}`}><input aria-label="本步成交价值" className="zc-input" inputMode="decimal"
                     value={step.costValue?.valueInBase ?? ''} onChange={(event) => update(stepIndex, { costValue: { valueInBase: event.target.value || null, source: event.target.value ? 'manual' : 'unknown', priceMarkIds: [], explanation: '用户确认本步成交价值' }, costValueFingerprint: valueFingerprint })} /></Field>
@@ -966,15 +967,15 @@ export function AddConversionModal({
                 </details>}
 
                 {calculated && normalized && (
-                  <div style={{ marginTop: 14 }}>
-                    <div className="zc-conversion-amounts-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1, background: 'var(--border)' }}>
+                  <div className="zc-acm-calc-wrap">
+                    <div className="zc-conversion-amounts-grid zc-acm-amounts-grid">
                       <Metric label="账户实扣" value={`${quantity(step.fromAssetId, calculated.sourceDebit)} ${code(step.fromAssetId)}`} strong />
                       <Metric label="实际到账" value={`${quantity(step.toAssetId, calculated.targetCredit)} ${code(step.toAssetId)}`} strong />
                     </div>
-                    <div style={{ padding: '10px 0', fontSize: 'var(--fs-caption)', overflowWrap: 'anywhere' }}>{conversionRateText(normalized, code(step.fromAssetId), code(step.toAssetId))}</div>
-                    <details style={{ fontSize: 'var(--fs-caption)' }}><summary style={{ cursor: 'pointer' }}>成交口径与完整汇率</summary>
+                    <div className="zc-acm-rate-line">{conversionRateText(normalized, code(step.fromAssetId), code(step.toAssetId))}</div>
+                    <details className="zc-acm-rate-details"><summary className="zc-acm-rate-summary">成交口径与完整汇率</summary>
                       <div>成交本金 {quantity(step.fromAssetId, calculated.sourcePrincipal)} {code(step.fromAssetId)} · 成交毛额 {quantity(step.toAssetId, calculated.targetGross)} {code(step.toAssetId)}</div>
-                      <div style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{conversionRateText(normalized, code(step.fromAssetId), code(step.toAssetId), true)}</div>
+                      <div className="zc-acm-rate-full">{conversionRateText(normalized, code(step.fromAssetId), code(step.toAssetId), true)}</div>
                     </details>
                   </div>
                 )}
@@ -989,7 +990,7 @@ export function AddConversionModal({
           next.accountFromId = previous.accountToId;
           try { next.fromInput = conversionStepAmounts(normalizeDraft(previous)).targetCredit; } catch { next.fromInput = ''; }
           setSteps([...drafts, next]);
-        }} className="zc-btn zc-btn--sm" style={{ width: '100%', padding: 'var(--sp-2)', borderStyle: 'dashed', marginBottom: 'var(--sp-4)' }}>+ 添加转换步骤</button>
+        }} className="zc-btn zc-btn--sm zc-acm-add-step">+ 添加转换步骤</button>
         {/*
          * The refusal lives inside the fixed action area on purpose. This form is taller
          * than the panel on a phone, and the save button is pinned to the bottom, so
@@ -1100,9 +1101,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Metric({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  return <div style={{ background: 'var(--surface)', padding: '9px 10px', minWidth: 0 }}><div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>{label}</div><div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-medium)', color: strong ? 'var(--accent)' : 'var(--fg)', marginTop: 3, overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>{value}</div></div>;
+  return <div className="zc-acm-metric"><div className="zc-acm-metric-label">{label}</div><div className={`zc-acm-metric-value${strong ? ' is-strong' : ''}`}>{value}</div></div>;
 }
 
 const iconButton = iconBtn;
 const dangerLink = linkDanger;
-const lotChip = (active: boolean) => ({ display: 'inline-flex', gap: 6, alignItems: 'center', border: '1px solid var(--border)', background: active ? 'var(--accent-soft)' : 'var(--surface)', color: active ? 'var(--accent)' : 'var(--fg-muted)', padding: '6px 9px', fontSize: 'var(--fs-meta)', fontWeight: 'var(--fw-medium)', cursor: 'pointer' } as const);

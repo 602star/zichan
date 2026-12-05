@@ -24,6 +24,7 @@ import { DateRangeBar, localDateOfInstant, localDateRangeToUtc, type DateRangeVa
 import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { downloadText } from '../download-text.js';
+import { buildCsv } from '../csv-export.js';
 
 type EventKind = 'batch' | 'operation' | 'resolution';
 type SourceFilter = 'user' | 'all' | 'local' | 'remote_sync' | 'import' | 'system' | 'conflict_resolution';
@@ -272,7 +273,7 @@ export function History() {
             </div>
             {(!compactView || advancedOpen) && <div className="zc-history-export-actions">
               <button onClick={() => downloadText('zichan-audit-history.json', JSON.stringify({ exportedAt: new Date().toISOString(), events: filtered }, null, 2), 'application/json')} className="zc-btn">导出 JSON</button>
-              <button onClick={() => downloadText('zichan-audit-history.csv', eventsToCsv(filtered), 'text/csv;charset=utf-8')} className="zc-btn">导出 CSV</button>
+              <button disabled={filtered.length === 0} onClick={() => downloadText(`操作历史-${localToday()}.csv`, eventsToCsv(filtered), 'text/csv;charset=utf-8')} className="zc-btn">导出 CSV</button>
             </div>}
           </div>
           <div className="zc-history-range-wrap"><DateRangeBar value={range} onChange={setRange} view={view} onViewChange={setView} /></div>
@@ -785,14 +786,15 @@ function shortValue(value: unknown, key = '', snap: Snapshot | null = null, enti
   return text.length > 120 ? `${text.slice(0, 120)}...` : text;
 }
 
-function csvEscape(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
 function eventsToCsv(events: HistoryEvent[]): string {
-  const rows = [['time', 'kind', 'object', 'summary', 'changedKeys']];
-  for (const event of events) {
-    rows.push([formatTime(event.at), eventKindLabel(event), eventObjectLabel(event), eventSummary(event), eventChangedKeys(event).map(fieldLabel).join('|')]);
-  }
-  return rows.map((row) => row.map(csvEscape).join(',')).join('\n');
+  return buildCsv(
+    ['时间', '类型', '对象', '摘要', '变更字段'],
+    events.map((event) => [
+      formatTime(event.at),
+      eventKindLabel(event),
+      eventObjectLabel(event),
+      eventSummary(event),
+      eventChangedKeys(event).map(fieldLabel).join(' | '),
+    ]),
+  );
 }

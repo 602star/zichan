@@ -59,3 +59,46 @@
 .zc-convert-dialog-title { flex: 1; }
 .zc-convert-dialog-step { border-bottom: 1px solid var(--border); padding: 12px 0; }
 .zc-convert-dialog-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-3); }
+
+/* AddConversionModal */
+.zc-acm-footer { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.zc-acm-footer-actions { justify-content: flex-end; }
+.zc-acm-save-btn.is-busy { opacity: 0.6; }
+.zc-acm-book-code { font-size: var(--fs-caption); align-self: end; }
+.zc-acm-details { margin-bottom: 14px; }
+.zc-acm-details--step { margin-top: 12px; }
+.zc-acm-summary { cursor: pointer; color: var(--text-secondary); }
+.zc-acm-book-field { margin-top: 10px; }
+.zc-acm-preset-notice { color: var(--fg-muted); font-size: var(--fs-caption); font-weight: var(--fw-medium); margin-bottom: 14px; }
+.zc-acm-preset-notice.is-warning { color: var(--warning); }
+.zc-acm-preset-hint { margin-top: 8px; font-size: var(--fs-meta); color: var(--text-tertiary); }
+.zc-acm-sell-box { border: 1px solid var(--border); background: var(--surface-2); padding: 12px; margin-bottom: 14px; }
+.zc-acm-sell-note { font-size: var(--fs-caption); color: var(--text-tertiary); padding-bottom: 10px; }
+.zc-acm-lot-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.zc-acm-lot-empty { font-size: var(--fs-caption); color: var(--text-tertiary); }
+.zc-acm-lot-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); background: var(--surface); color: var(--fg-muted); padding: 6px 9px; font-size: var(--fs-meta); font-weight: var(--fw-medium); cursor: pointer; }
+.zc-acm-lot-chip.is-active { background: var(--accent-soft); color: var(--accent); }
+.zc-acm-step-title { font-size: var(--fs-body); }
+.zc-acm-step-body { padding: 14px; }
+.zc-acm-step-error { color: var(--negative); }
+.zc-acm-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 8px; }
+.zc-acm-gap { margin-top: 10px; color: var(--warning); font-size: var(--fs-caption); }
+.zc-acm-grouped-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.zc-acm-fee-section { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.zc-acm-fee-head { display: flex; align-items: center; justify-content: space-between; }
+.zc-acm-fee-head.has-fees { margin-bottom: 8px; }
+.zc-acm-fee-label { font-size: var(--fs-caption); color: var(--text-secondary); }
+.zc-acm-fee-grid { display: grid; grid-template-columns: 170px 1fr 1fr 1fr 38px; gap: 8px; align-items: end; margin-top: 8px; }
+.zc-acm-fee-hint { font-size: var(--fs-meta); color: var(--text-tertiary); }
+.zc-acm-fee-remove { color: var(--negative); margin-bottom: 2px; }
+.zc-acm-calc-wrap { margin-top: 14px; }
+.zc-acm-amounts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--border); }
+.zc-acm-rate-line { padding: 10px 0; font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.zc-acm-rate-details { font-size: var(--fs-caption); }
+.zc-acm-rate-summary { cursor: pointer; }
+.zc-acm-rate-full { overflow-wrap: anywhere; user-select: text; }
+.zc-acm-add-step { width: 100%; padding: var(--sp-2); border-style: dashed; margin-bottom: var(--sp-4); }
+.zc-acm-metric { background: var(--surface); padding: 9px 10px; min-width: 0; }
+.zc-acm-metric-label { font-size: var(--fs-caption); color: var(--text-secondary); }
+.zc-acm-metric-value { font-size: var(--fs-title); font-weight: var(--fw-medium); color: var(--fg); margin-top: 3px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.zc-acm-metric-value.is-strong { color: var(--accent); }

@@ -20,6 +20,7 @@ const ledgerEntry = readFileSync(new URL('../src/LedgerApp.tsx', import.meta.url
 const dialogShell = readFileSync(new URL('../src/ui/DialogShell.tsx', import.meta.url), 'utf8');
 const errorBoundary = readFileSync(new URL('../src/ui/AppErrorBoundary.tsx', import.meta.url), 'utf8');
 const store = readFileSync(new URL('../src/db/store.tsx', import.meta.url), 'utf8');
+const storeCss = readFileSync(new URL('../src/db/store.css', import.meta.url), 'utf8');
 const settings = readFileSync(new URL('../src/screens/Settings.tsx', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
 
@@ -57,7 +58,7 @@ describe('responsive shell contract', () => {
     expect(errorBoundary).toContain('返回账本首页');
     expect(errorBoundary).toContain('复制诊断信息');
     expect(store).toContain('复制诊断信息');
-    expect(store).toContain("userSelect: 'text'");
+    expect(storeCss).toContain('user-select: text');
     expect(store).toContain('aria-live="polite"');
     expect(main.indexOf('<AppErrorBoundary>')).toBeLessThan(main.indexOf('<DesktopLedgerApp />'));
     expect(main).toContain('return <LedgerApp />;');

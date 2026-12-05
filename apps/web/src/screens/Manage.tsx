@@ -277,8 +277,8 @@ export function Manage() {
       {tab === 'transactionCategories' && (
         <>
           <div className="zc-manage-mode-bar">
-            <button type="button" onClick={() => setCategoryMode('structure')} style={manageFilterButton(categoryMode === 'structure', true)}>结构管理</button>
-            <button type="button" onClick={() => setCategoryMode('quick')} style={manageFilterButton(categoryMode === 'quick', true)}>快捷显示与排序</button>
+            <button type="button" onClick={() => setCategoryMode('structure')} className={`zc-manage-filter-btn${categoryMode === 'structure' ? ' is-active' : ''}`}>结构管理</button>
+            <button type="button" onClick={() => setCategoryMode('quick')} className={`zc-manage-filter-btn${categoryMode === 'quick' ? ' is-active' : ''}`}>快捷显示与排序</button>
           </div>
           {categoryMode === 'structure'
             ? <CategorySection snap={snap} store={store} bump={bump} />
@@ -365,9 +365,9 @@ export function Manage() {
             bump={bump} masterKind="location"
             lifecycleCandidates={snap.transactionLocations.filter((row) => row.isActive).map((row) => ({ id: row.id, label: row.name }))}
           />
-          <div role="tablist" aria-label="交易对象视图" style={{ display: 'flex', gap: 'var(--sp-2)' }}>
-            <button type="button" {...payeeTabs.tabProps('mine')} style={manageFilterButton(payeeView === 'mine', true)}>我的交易对象</button>
-            <button type="button" {...payeeTabs.tabProps('catalog')} style={manageFilterButton(payeeView === 'catalog', true)}>平台目录</button>
+          <div role="tablist" aria-label="交易对象视图" className="zc-manage-mode-bar">
+            <button type="button" {...payeeTabs.tabProps('mine')} className={`zc-manage-filter-btn${payeeView === 'mine' ? ' is-active' : ''}`}>我的交易对象</button>
+            <button type="button" {...payeeTabs.tabProps('catalog')} className={`zc-manage-filter-btn${payeeView === 'catalog' ? ' is-active' : ''}`}>平台目录</button>
           </div>
           <div {...payeeTabs.panelProps}>
           {payeeView === 'catalog' ? <PayeeDirectory snap={snap} /> : <Section
@@ -645,15 +645,15 @@ function CategorySection({ snap, store, bump }: {
 
   return (
     <div className="zc-card">
-      <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 14 }}>
+      <div className="zc-responsive-header zc-manage-cat-head">
         <div>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>
-            {compact ? `共 ${categories.length} 个分类` : <>收支分类<span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginLeft: 8, fontWeight: 'var(--fw-medium)' }}>{categories.length}</span></>}
+          <div className="zc-manage-title">
+            {compact ? `共 ${categories.length} 个分类` : <>收支分类<span className="zc-manage-cat-count">{categories.length}</span></>}
           </div>
-          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 4 }}>按一级分类折叠管理；隐藏分类仍可通过搜索找到。</div>
-          {duplicateCount > 0 && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--negative)', marginTop: 3 }}>发现 {duplicateCount} 组可能重复分类。</div>}
+          <div className="zc-manage-cat-hint">按一级分类折叠管理；隐藏分类仍可通过搜索找到。</div>
+          {duplicateCount > 0 && <div className="zc-manage-cat-dup">发现 {duplicateCount} 组可能重复分类。</div>}
         </div>
-        <button onClick={() => setEditing('new')} style={{ padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--accent)', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--fs-body)', cursor: 'pointer', whiteSpace: 'nowrap' }}>+ 新增分类</button>
+        <button onClick={() => setEditing('new')} className="zc-manage-cat-add">+ 新增分类</button>
       </div>
 
       <div className="zc-category-manage-toolbar">
@@ -675,27 +675,27 @@ function CategorySection({ snap, store, bump }: {
         </select>
       </div>
 
-      <div className="zc-responsive-action-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, margin: '10px 0 4px' }}>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>找到 {groups.reduce((sum, group) => sum + group.visibleChildren.length, 0)} 个二级分类，分布在 {groups.length} 个一级分类中</div>
-        <div style={{ display: 'flex', gap: 8 }}>
+      <div className="zc-responsive-action-row zc-manage-cat-summary">
+        <div className="zc-manage-cat-summary-copy">找到 {groups.reduce((sum, group) => sum + group.visibleChildren.length, 0)} 个二级分类，分布在 {groups.length} 个一级分类中</div>
+        <div className="zc-manage-cat-summary-actions">
           <button
             onClick={() => setShowDuplicates((value) => !value)}
             disabled={duplicateCount === 0}
-            style={manageFilterButton(showDuplicates, duplicateCount > 0)}
+            className={`zc-manage-filter-btn${showDuplicates ? ' is-active' : ''}`}
           >
             {showDuplicates ? '显示全部' : '只看重复'}
           </button>
           <button
             onClick={() => setExpandedParents(allExpanded ? new Set() : new Set(groups.map(({ parent }) => parent.id)))}
-            style={manageFilterButton(allExpanded, true)}
+            className={`zc-manage-filter-btn${allExpanded ? ' is-active' : ''}`}
           >
             {allExpanded ? '全部收起' : '全部展开'}
           </button>
         </div>
       </div>
 
-      {availableError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--negative)', fontWeight: 'var(--fw-medium)', marginBottom: 8 }}>{availableError}</div>}
-      <div style={{ borderBottom: '1px solid var(--border)' }}>
+      {availableError && <div className="zc-manage-avail-err">{availableError}</div>}
+      <div className="zc-manage-group-list">
         {groups.map(({ parent, children, visibleChildren, availableChildren }) => {
           const hiddenCount = children.filter(categoryIsHidden).length;
           const inactiveCount = children.filter((category) => category.isActive === false).length;
@@ -706,20 +706,20 @@ function CategorySection({ snap, store, bump }: {
               key={parent.id}
               open={isOpen}
               onToggle={(event) => { if (!forceOpen) toggleExpanded(parent.id, event.currentTarget.open); }}
-              style={{ borderTop: '1px solid var(--border)' }}
+              className="zc-manage-group-details"
             >
               <summary className="zc-category-group-summary">
                 <CategoryMark id={parent.id} categories={snap.categories} />
-                <span className="zc-category-group-name" title={parent.name} style={{ fontWeight: 'var(--fw-bold)', color: 'var(--text-primary)' }}>{parent.name}</span>
+                <span className="zc-category-group-name zc-manage-group-name" title={parent.name}>{parent.name}</span>
                 <span style={typeBadge(parent.type)}>{parent.type === 'income' ? '收入' : '支出'}</span>
-                <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{visibleChildren.length}/{children.length} 项</span>
+                <span className="zc-manage-group-count">{visibleChildren.length}/{children.length} 项</span>
                 {hiddenCount > 0 && <span style={stateBadge('hidden')}>隐藏 {hiddenCount}</span>}
                 {inactiveCount > 0 && <span style={stateBadge('inactive')}>停用 {inactiveCount}</span>}
                 {availableChildren.length > 0 && <span style={stateBadge('available')}>可添加 {availableChildren.length}</span>}
-                <span className="zc-category-summary-spacer" style={{ flex: '1 1 auto' }} />
+                <span className="zc-category-summary-spacer zc-manage-spacer" />
                 <span className="zc-category-summary-actions">
-                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setLifecycle(parent); }} style={editLinkButton}>归档/合并</button>
-                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setEditing(parent); }} style={editLinkButton}>编辑一级分类</button>
+                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setLifecycle(parent); }} className="zc-manage-link-btn">归档/合并</button>
+                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setEditing(parent); }} className="zc-manage-link-btn">编辑一级分类</button>
                 </span>
               </summary>
               {compactView ? <div className="zc-manage-category-list">
@@ -743,19 +743,19 @@ function CategorySection({ snap, store, bump }: {
                   </details>
                 </article>)}
                 {visibleChildren.length === 0 && <div className="zc-meta">{availableChildren.length > 0 ? '该一级分类下没有匹配的已有分类' : '该一级分类下没有匹配的二级分类'}</div>}
-              </div> : <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead><tr><th style={thStyle}>二级分类</th><th style={thStyle}>显示状态</th><th style={thStyle}>预算</th><th style={thStyle}>排序</th><th style={{ ...thStyle, textAlign: 'right' }}>操作</th></tr></thead>
+              </div> : <div className="zc-manage-table-wrap">
+                <table className="zc-manage-table">
+                  <thead><tr><th style={thStyle}>二级分类</th><th style={thStyle}>显示状态</th><th style={thStyle}>预算</th><th style={thStyle}>排序</th><th style={thStyle} className="zc-manage-th-right">操作</th></tr></thead>
                   <tbody>
                     {visibleChildren.map((category) => (
                       <tr key={category.id}>
                         <td style={tdStyle}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <span className="zc-manage-name-wrap">
                             <CategoryMark id={category.id} categories={snap.categories} />
-                            <span style={{ fontWeight: 'var(--fw-bold)' }}>{category.name}</span>
+                            <span className="zc-manage-name-bold">{category.name}</span>
                             {isDuplicate(category) && <span style={stateBadge('duplicate')}>重复</span>}
                           </span>
-                          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>{category.id}</div>
+                          <div className="zc-manage-id-sub">{category.id}</div>
                         </td>
                         <td style={tdStyle}>
                           {category.isActive === false
@@ -766,35 +766,35 @@ function CategorySection({ snap, store, bump }: {
                         </td>
                         <td style={tdStyle}>{category.budgetable ? '纳入' : '不纳入'}</td>
                         <td style={tdStyle}>{category.sortOrder ?? '—'}</td>
-                        <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button type="button" onClick={() => void toggleHidden(category)} style={editLinkButton}>
+                        <td style={tdStyle} className="zc-manage-td-right">
+                          <button type="button" onClick={() => void toggleHidden(category)} className="zc-manage-link-btn">
                             {categoryIsHidden(category) ? '设为高频' : '设为隐藏'}
                           </button>
-                          <button type="button" onClick={() => setLifecycle(category)} style={{ ...editLinkButton, marginLeft: 12 }}>归档/合并</button>
-                          <button type="button" onClick={() => setEditing(category)} style={{ ...editLinkButton, marginLeft: 12 }}>编辑</button>
+                          <button type="button" onClick={() => setLifecycle(category)} className="zc-manage-link-btn zc-manage-link-btn--ml">归档/合并</button>
+                          <button type="button" onClick={() => setEditing(category)} className="zc-manage-link-btn zc-manage-link-btn--ml">编辑</button>
                         </td>
                       </tr>
                     ))}
-                    {visibleChildren.length === 0 && <tr><td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={5}>{availableChildren.length > 0 ? '该一级分类下没有匹配的已有分类' : '该一级分类下没有匹配的二级分类'}</td></tr>}
+                    {visibleChildren.length === 0 && <tr><td style={tdStyle} className="zc-manage-td-empty" colSpan={5}>{availableChildren.length > 0 ? '该一级分类下没有匹配的已有分类' : '该一级分类下没有匹配的二级分类'}</td></tr>}
                   </tbody>
                 </table>
               </div>}
               {availableChildren.length > 0 && (
-                <div style={{ padding: '0 8px 12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>
+                <div className="zc-manage-ext-box">
+                  <div className="zc-manage-ext-head">
                     <span>目录里还有 {availableChildren.length} 个细分分类未被使用，点一下即可加入：</span>
-                    <span style={{ flex: '1 1 auto' }} />
+                    <span className="zc-manage-spacer" />
                     <button
                       type="button"
                       aria-label={`全部添加${availableLabel}`}
                       disabled={Boolean(availableBusy)}
                       onClick={() => void addExtensionCategories(availableChildren.map((row) => row.id), availableLabel)}
-                      style={editLinkButton}
+                      className="zc-manage-link-btn"
                     >
                       {availableBusy === availableLabel ? '添加中…' : `全部添加（${availableChildren.length}）`}
                     </button>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  <div className="zc-manage-ext-chips">
                     {availableChildren.map((row) => {
                       // 同一个分类可能既在包里、也可以单独添加（只想要其中一项时不必开整包）。
                       // 标明归属，避免用户看到两处入口时困惑。
@@ -822,17 +822,17 @@ function CategorySection({ snap, store, bump }: {
             </details>
           );
         })}
-        {groups.length === 0 && <div style={{ borderTop: '1px solid var(--border)', padding: '22px 8px', color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>没有匹配的分类，请调整搜索或筛选条件。</div>}
+        {groups.length === 0 && <div className="zc-manage-empty-groups">没有匹配的分类，请调整搜索或筛选条件。</div>}
         {visibleOrphanRows.length > 0 && (
-          <details open={forceOpen} style={{ borderTop: '1px solid var(--border)' }}>
-            <summary className="zc-category-group-summary" style={{ color: 'var(--negative)' }}>父级缺失 · {visibleOrphanRows.length} 项</summary>
-            <div style={{ padding: '0 8px 10px' }}>
+          <details open={forceOpen} className="zc-manage-group-details">
+            <summary className="zc-category-group-summary zc-manage-orphan-summary">父级缺失 · {visibleOrphanRows.length} 项</summary>
+            <div className="zc-manage-orphan-list">
               {visibleOrphanRows.map((category) => (
-                <div key={category.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 40, borderTop: '1px solid var(--border)' }}>
-                  <span style={{ fontWeight: 'var(--fw-bold)' }}>{category.name}</span>
-                  <span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)' }}>{category.id} · 父级 {category.parentId}</span>
-                  <span style={{ flex: '1 1 auto' }} />
-                  <button type="button" onClick={() => setEditing(category)} style={editLinkButton}>修正</button>
+                <div key={category.id} className="zc-manage-orphan-row">
+                  <span className="zc-manage-name-bold">{category.name}</span>
+                  <span className="zc-manage-group-count">{category.id} · 父级 {category.parentId}</span>
+                  <span className="zc-manage-spacer" />
+                  <button type="button" onClick={() => setEditing(category)} className="zc-manage-link-btn">修正</button>
                 </div>
               ))}
             </div>
@@ -918,32 +918,32 @@ function FixedCategorySection({ snap, store, bump }: {
   };
   return (
     <div className="zc-card">
-      <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+      <div className="zc-responsive-header zc-manage-cat-head">
         <div>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>物品资产分类<span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginLeft: 8 }}>{categories.length}</span></div>
-          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 4 }}>一级分类稳定，二级分类可搜索、隐藏和排序；新建物品必须选择二级分类。</div>
+          <div className="zc-manage-title">物品资产分类<span className="zc-manage-cat-count">{categories.length}</span></div>
+          <div className="zc-manage-cat-hint">一级分类稳定，二级分类可搜索、隐藏和排序；新建物品必须选择二级分类。</div>
         </div>
-        <button onClick={() => setEditing('new')} style={{ padding: '8px 14px', border: '1px solid var(--accent)', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>+ 新增物品分类</button>
+        <button onClick={() => setEditing('new')} className="zc-manage-cat-add">+ 新增物品分类</button>
       </div>
-      <div className="zc-manage-toolbar" style={{ display: 'grid', gridTemplateColumns: '1fr 180px auto', gap: 10, marginBottom: 10 }}>
+      <div className="zc-manage-toolbar zc-manage-fixed-toolbar">
         <input aria-label="搜索物品资产分类" className="zc-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索一级或二级分类" />
         <select aria-label="物品分类显示状态" className="zc-select" value={visibility} onChange={(event) => setVisibility(event.target.value as typeof visibility)}>
           <option value="all">全部显示状态</option><option value="frequent">高频</option><option value="hidden">隐藏</option><option value="inactive">停用</option>
         </select>
-        <button onClick={() => setExpanded(allExpanded ? new Set() : new Set(groups.map((group) => group.parent.id)))} style={manageFilterButton(allExpanded, true)}>{allExpanded ? '全部收起' : '全部展开'}</button>
+        <button onClick={() => setExpanded(allExpanded ? new Set() : new Set(groups.map((group) => group.parent.id)))} className={`zc-manage-filter-btn${allExpanded ? ' is-active' : ''}`}>{allExpanded ? '全部收起' : '全部展开'}</button>
       </div>
-      <div style={{ borderBottom: '1px solid var(--border)' }}>
+      <div className="zc-manage-group-list">
         {groups.map(({ parent, children, shown }) => {
           const open = forceOpen || expanded.has(parent.id);
           return (
-            <details key={parent.id} open={open} onToggle={(event) => { if (!forceOpen) toggleExpanded(parent.id, event.currentTarget.open); }} style={{ borderTop: '1px solid var(--border)' }}>
+            <details key={parent.id} open={open} onToggle={(event) => { if (!forceOpen) toggleExpanded(parent.id, event.currentTarget.open); }} className="zc-manage-group-details">
               <summary className="zc-category-group-summary">
                 <EntityIcon icon={categoryIconValue(parent.id, categories)} color={parent.color ?? 'var(--accent)'} />
-                <b className="zc-category-group-name" title={parent.name}>{parent.name}</b><span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{shown.length}/{children.length} 项</span>
-                <span className="zc-category-summary-spacer" style={{ flex: 1 }} />
+                <b className="zc-category-group-name" title={parent.name}>{parent.name}</b><span className="zc-manage-group-count">{shown.length}/{children.length} 项</span>
+                <span className="zc-category-summary-spacer zc-manage-spacer" />
                 <span className="zc-category-summary-actions">
-                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setLifecycle(parent); }} style={editLinkButton}>归档/合并</button>
-                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setEditing(parent); }} style={editLinkButton}>编辑一级分类</button>
+                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setLifecycle(parent); }} className="zc-manage-link-btn">归档/合并</button>
+                  <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setEditing(parent); }} className="zc-manage-link-btn">编辑一级分类</button>
                 </span>
               </summary>
               {compactView ? <div className="zc-manage-category-list">
@@ -964,22 +964,22 @@ function FixedCategorySection({ snap, store, bump }: {
                   </details>
                 </article>)}
                 {shown.length === 0 && <div className="zc-meta">没有匹配的二级分类</div>}
-              </div> : <div className="zc-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead><tr><th style={thStyle}>二级分类</th><th style={thStyle}>显示</th><th style={thStyle}>排序</th><th style={{ ...thStyle, textAlign: 'right' }}>操作</th></tr></thead>
+              </div> : <div className="zc-scroll-x"><table className="zc-manage-table">
+                <thead><tr><th style={thStyle}>二级分类</th><th style={thStyle}>显示</th><th style={thStyle}>排序</th><th style={thStyle} className="zc-manage-th-right">操作</th></tr></thead>
                 <tbody>
                   {shown.map((category) => <tr key={category.id}>
-                    <td style={tdStyle}><span className="zc-entity-name"><EntityIcon icon={categoryIconValue(category.id, categories)} color={category.color ?? parent.color} /><b>{category.name}</b></span><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{category.id}</div></td>
+                    <td style={tdStyle}><span className="zc-entity-name"><EntityIcon icon={categoryIconValue(category.id, categories)} color={category.color ?? parent.color} /><b>{category.name}</b></span><div className="zc-manage-id-sub--flush">{category.id}</div></td>
                     <td style={tdStyle}>{!category.isActive ? <span style={stateBadge('inactive')}>停用</span> : category.isHidden ? <span style={stateBadge('hidden')}>隐藏</span> : <span style={stateBadge('frequent')}>高频</span>}</td>
                     <td style={tdStyle}>{category.sortOrder ?? 100}</td>
-                    <td style={{ ...tdStyle, textAlign: 'right' }}><button onClick={() => void toggleHidden(category)} style={editLinkButton}>{category.isHidden ? '设为高频' : '设为隐藏'}</button><button onClick={() => setLifecycle(category)} style={{ ...editLinkButton, marginLeft: 12 }}>归档/合并</button><button onClick={() => setEditing(category)} style={{ ...editLinkButton, marginLeft: 12 }}>编辑</button></td>
+                    <td style={tdStyle} className="zc-manage-td-right"><button onClick={() => void toggleHidden(category)} className="zc-manage-link-btn">{category.isHidden ? '设为高频' : '设为隐藏'}</button><button onClick={() => setLifecycle(category)} className="zc-manage-link-btn zc-manage-link-btn--ml">归档/合并</button><button onClick={() => setEditing(category)} className="zc-manage-link-btn zc-manage-link-btn--ml">编辑</button></td>
                   </tr>)}
-                  {shown.length === 0 && <tr><td colSpan={4} style={{ ...tdStyle, color: 'var(--text-tertiary)' }}>没有匹配的二级分类</td></tr>}
+                  {shown.length === 0 && <tr><td colSpan={4} style={tdStyle} className="zc-manage-td-empty">没有匹配的二级分类</td></tr>}
                 </tbody>
               </table></div>}
             </details>
           );
         })}
-        {groups.length === 0 && <div style={{ borderTop: '1px solid var(--border)', padding: 20, color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>没有匹配的物品分类</div>}
+        {groups.length === 0 && <div className="zc-manage-empty-groups--sm">没有匹配的物品分类</div>}
       </div>
       {editing !== null && <EntityFormModal
         spec={fixedAssetCategoryForm(snap)}
@@ -1059,37 +1059,23 @@ function MasterDataLifecycleDialog(props: {
       onCancel={props.onClose}
       onConfirm={confirm}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" onClick={() => setMode('archive')} style={manageFilterButton(mode === 'archive', true)}>仅归档</button>
-          <button type="button" onClick={() => setMode('merge')} style={manageFilterButton(mode === 'merge', props.candidates.length > 0)} disabled={!props.candidates.length}>合并并迁移</button>
+      <div className="zc-manage-lifecycle-stack">
+        <div className="zc-manage-lifecycle-tabs">
+          <button type="button" onClick={() => setMode('archive')} className={`zc-manage-filter-btn${mode === 'archive' ? ' is-active' : ''}`}>仅归档</button>
+          <button type="button" onClick={() => setMode('merge')} className={`zc-manage-filter-btn${mode === 'merge' ? ' is-active' : ''}`} disabled={!props.candidates.length}>合并并迁移</button>
         </div>
-        {mode === 'merge' && <label>目标记录<select className="zc-select" value={targetId} onChange={(event) => setTargetId(event.target.value)} style={{ marginTop: 5 }}><option value="">请选择目标</option>{props.candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}</select></label>}
-        <div style={{ padding: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+        {mode === 'merge' && <label>目标记录<select className="zc-select zc-manage-lifecycle-select" value={targetId} onChange={(event) => setTargetId(event.target.value)}><option value="">请选择目标</option>{props.candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}</select></label>}
+        <div className="zc-manage-lifecycle-box">
           {impact ? <>
             <b>{mode === 'archive' ? '历史引用全部保留' : `将迁移 ${impact.total} 项引用`}</b>
             {Object.entries(impact.references).filter(([, value]) => value > 0).map(([key, value]) => <div key={key}>{key}: {value}</div>)}
           </> : '正在检查引用…'}
         </div>
-        {impact?.blockedReasons.map((reason) => <div key={reason} style={{ color: 'var(--negative)', fontWeight: 'var(--fw-bold)' }}>{reason}</div>)}
-        {error && <div style={{ color: 'var(--negative)', fontWeight: 'var(--fw-bold)' }}>{error}</div>}
+        {impact?.blockedReasons.map((reason) => <div key={reason} className="zc-manage-lifecycle-error">{reason}</div>)}
+        {error && <div className="zc-manage-lifecycle-error">{error}</div>}
       </div>
     </ConfirmDialog>
   );
-}
-
-function manageFilterButton(active: boolean, enabled: boolean) {
-  return {
-    padding: '6px 10px',
-    borderRadius: 'var(--r-sm)',
-    border: '1px solid var(--border)',
-    background: active ? 'var(--accent-soft)' : 'var(--surface)',
-    color: active ? 'var(--accent)' : 'var(--fg-muted)',
-    fontWeight: 'var(--fw-medium)',
-    fontSize: 'var(--fs-caption)',
-    cursor: enabled ? 'pointer' : 'not-allowed',
-    opacity: enabled ? 1 : 0.5,
-  } as const;
 }
 
 const PACK_MEMBER_LABEL: Record<CategoryPackMemberState, string> = {
@@ -1142,16 +1128,6 @@ function packButton(primary: boolean) {
     cursor: 'pointer',
   } as const;
 }
-
-const editLinkButton = {
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--accent)',
-  padding: 0,
-  fontSize: 'var(--fs-caption)',
-  fontWeight: 'var(--fw-medium)',
-  cursor: 'pointer',
-} as const;
 
 function typeBadge(type: Category['type']) {
   return {
@@ -1226,22 +1202,22 @@ function Section<T extends { id: string; version: number }>(props: {
 
   return (
     <div className="zc-card">
-      <div className="zc-manage-toolbar" style={{ display: 'grid', gridTemplateColumns: '1fr minmax(180px, 280px) auto auto', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+      <div className="zc-manage-toolbar zc-manage-section-toolbar">
         <div>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>{title}<span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginLeft: 8, fontWeight: 'var(--fw-medium)' }}>{items.length}</span></div>
-          {duplicateCount > 0 && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--negative)', marginTop: 3 }}>发现 {duplicateCount} 组可能重复记录，可筛出后编辑合并或停用。</div>}
+          <div className="zc-manage-title">{title}<span className="zc-manage-cat-count">{items.length}</span></div>
+          {duplicateCount > 0 && <div className="zc-manage-cat-dup">发现 {duplicateCount} 组可能重复记录，可筛出后编辑合并或停用。</div>}
         </div>
         <input aria-label={`搜索${title}`} className="zc-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索${title}`} />
         <button
           onClick={() => setShowDuplicates((v) => !v)}
           disabled={duplicateCount === 0}
-          style={{ padding: '7px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', background: showDuplicates ? 'var(--accent-soft)' : 'var(--surface)', color: showDuplicates ? 'var(--accent)' : 'var(--fg-muted)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--fs-body)', cursor: duplicateCount ? 'pointer' : 'not-allowed', whiteSpace: 'nowrap', opacity: duplicateCount ? 1 : 0.5 }}
+          className={`zc-manage-dup-btn${showDuplicates ? ' is-active' : ''}`}
         >
           {showDuplicates ? '显示全部' : '只看重复'}
         </button>
-        <button onClick={() => props.onAdd ? props.onAdd() : setEditing('new')} style={{ padding: '7px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--accent)', background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--fs-body)', cursor: 'pointer', whiteSpace: 'nowrap' }}>+ 新增{title}</button>
+        <button onClick={() => props.onAdd ? props.onAdd() : setEditing('new')} className="zc-manage-add-btn">+ 新增{title}</button>
       </div>
-      {dateOf && <div style={{ marginBottom: 12 }}><DateRangeBar value={dateRange} onChange={setDateRange} compact /></div>}
+      {dateOf && <div className="zc-manage-range-wrap"><DateRangeBar value={dateRange} onChange={setDateRange} compact /></div>}
       {compactView ? <div className="zc-manage-mobile-list">
         {filteredItems.map((item) => {
           const cells = row(item);
@@ -1260,8 +1236,8 @@ function Section<T extends { id: string; version: number }>(props: {
           </article>;
         })}
         {filteredItems.length === 0 && <div className="zc-meta">{items.length === 0 ? '暂无数据' : '没有匹配的记录'}</div>}
-      </div> : <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      </div> : <div className="zc-manage-table-wrap">
+        <table className="zc-manage-table">
           <thead><tr>{headers.map((h) => <th key={h} style={thStyle}>{h}</th>)}<th style={thStyle}></th></tr></thead>
           <tbody>
             {filteredItems.map((t) => (
@@ -1276,16 +1252,16 @@ function Section<T extends { id: string; version: number }>(props: {
                     else setEditing(t);
                   }
                 }}
-                style={{ cursor: 'pointer' }}
+                className="zc-manage-row-clickable"
               >
                 {row(t).map((c, i) => <td key={i} style={tdStyle}>{c}</td>)}
-                <td style={{ ...tdStyle, textAlign: 'right', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
-                  {masterKind && <button type="button" onClick={(event) => { event.stopPropagation(); setLifecycle(t); }} style={{ ...editLinkButton, marginRight: 12 }}>归档/合并</button>}
-                  <button type="button" aria-label={`编辑${title} ${props.itemLabel?.(t) ?? (typeof row(t)[0] === 'string' ? row(t)[0] : t.id)}`} onClick={(event) => { event.stopPropagation(); if (props.onEdit) props.onEdit(t); else setEditing(t); }} style={editLinkButton}>编辑</button>
+                <td style={tdStyle} className="zc-manage-td-right-muted">
+                  {masterKind && <button type="button" onClick={(event) => { event.stopPropagation(); setLifecycle(t); }} className="zc-manage-link-btn zc-manage-link-btn--mr">归档/合并</button>}
+                  <button type="button" aria-label={`编辑${title} ${props.itemLabel?.(t) ?? (typeof row(t)[0] === 'string' ? row(t)[0] : t.id)}`} onClick={(event) => { event.stopPropagation(); if (props.onEdit) props.onEdit(t); else setEditing(t); }} className="zc-manage-link-btn">编辑</button>
                 </td>
               </tr>
             ))}
-            {filteredItems.length === 0 && <tr><td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={headers.length + 1}>{items.length === 0 ? '暂无数据' : '没有匹配的记录'}</td></tr>}
+            {filteredItems.length === 0 && <tr><td style={tdStyle} className="zc-manage-td-empty" colSpan={headers.length + 1}>{items.length === 0 ? '暂无数据' : '没有匹配的记录'}</td></tr>}
           </tbody>
         </table>
       </div>}

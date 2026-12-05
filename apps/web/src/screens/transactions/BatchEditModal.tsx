@@ -145,6 +145,7 @@ export function BatchEditModal(props: {
       labelledBy={titleId}
       onDismiss={onClose}
       dismissDisabled={busy}
+      onSaveShortcut={() => { if (!busy) void submit(); }}
       backdropStyle={{ background: 'var(--scrim)' }}
       panelClassName="zc-entity-modal zc-batch-modal"
       panelStyle={{ width: 'min(760px, 100%)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 18, boxShadow: 'var(--shadow-lg)' }}

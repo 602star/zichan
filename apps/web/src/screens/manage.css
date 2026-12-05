@@ -25,3 +25,47 @@
 .zc-manage-cat-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 4px; }
 .zc-manage-cat-summary-copy { font-size: var(--fs-caption); color: var(--text-tertiary); }
 .zc-manage-cat-summary-actions { display: flex; gap: 8px; }
+
+.zc-manage-avail-err { font-size: var(--fs-caption); color: var(--negative); font-weight: var(--fw-medium); margin-bottom: 8px; }
+.zc-manage-group-list { border-bottom: 1px solid var(--border); }
+.zc-manage-group-details { border-top: 1px solid var(--border); }
+.zc-manage-group-name { font-weight: var(--fw-bold); color: var(--text-primary); }
+.zc-manage-group-count { font-size: var(--fs-meta); color: var(--text-tertiary); }
+.zc-manage-spacer { flex: 1 1 auto; }
+.zc-manage-table-wrap { overflow-x: auto; }
+.zc-manage-table { width: 100%; border-collapse: collapse; }
+.zc-manage-th-right { text-align: right; }
+.zc-manage-td-right { text-align: right; white-space: nowrap; }
+.zc-manage-td-right-muted { text-align: right; color: var(--text-tertiary); white-space: nowrap; }
+.zc-manage-td-empty { color: var(--text-tertiary); }
+.zc-manage-name-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.zc-manage-name-bold { font-weight: var(--fw-bold); }
+.zc-manage-id-sub { font-size: var(--fs-meta); color: var(--text-tertiary); margin-top: 2px; }
+.zc-manage-id-sub--flush { font-size: var(--fs-meta); color: var(--text-tertiary); }
+.zc-manage-ext-box { padding: 0 8px 12px; }
+.zc-manage-ext-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-meta); color: var(--text-tertiary); }
+.zc-manage-ext-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.zc-manage-empty-groups { border-top: 1px solid var(--border); padding: 22px 8px; color: var(--text-tertiary); font-size: var(--fs-body); }
+.zc-manage-empty-groups--sm { border-top: 1px solid var(--border); padding: 20px; color: var(--text-tertiary); font-size: var(--fs-caption); }
+.zc-manage-orphan-summary { color: var(--negative); }
+.zc-manage-orphan-list { padding: 0 8px 10px; }
+.zc-manage-orphan-row { display: flex; align-items: center; gap: 10px; min-height: 40px; border-top: 1px solid var(--border); }
+.zc-manage-fixed-toolbar { display: grid; grid-template-columns: 1fr 180px auto; gap: 10px; margin-bottom: 10px; }
+.zc-manage-lifecycle-stack { display: flex; flex-direction: column; gap: 12px; }
+.zc-manage-lifecycle-tabs { display: flex; gap: 8px; }
+.zc-manage-lifecycle-select { margin-top: 5px; }
+.zc-manage-lifecycle-box { padding: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.zc-manage-lifecycle-error { color: var(--negative); font-weight: var(--fw-bold); }
+.zc-manage-section-toolbar { display: grid; grid-template-columns: 1fr minmax(180px, 280px) auto auto; align-items: center; gap: 10px; margin-bottom: 12px; }
+.zc-manage-dup-btn { padding: 7px 12px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); color: var(--fg-muted); font-weight: var(--fw-bold); font-size: var(--fs-body); cursor: pointer; white-space: nowrap; }
+.zc-manage-dup-btn.is-active { background: var(--accent-soft); color: var(--accent); }
+.zc-manage-dup-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.zc-manage-add-btn { padding: 7px 14px; border-radius: var(--r-sm); border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); font-weight: var(--fw-bold); font-size: var(--fs-body); cursor: pointer; white-space: nowrap; }
+.zc-manage-range-wrap { margin-bottom: 12px; }
+.zc-manage-row-clickable { cursor: pointer; }
+.zc-manage-link-btn { border: none; background: transparent; color: var(--accent); padding: 0; font-size: var(--fs-caption); font-weight: var(--fw-medium); cursor: pointer; }
+.zc-manage-link-btn--ml { margin-left: 12px; }
+.zc-manage-link-btn--mr { margin-right: 12px; }
+.zc-manage-filter-btn { padding: 6px 10px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); color: var(--fg-muted); font-weight: var(--fw-medium); font-size: var(--fs-caption); cursor: pointer; }
+.zc-manage-filter-btn.is-active { background: var(--accent-soft); color: var(--accent); }
+.zc-manage-filter-btn:disabled { cursor: not-allowed; opacity: 0.5; }

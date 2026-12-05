@@ -29,6 +29,7 @@ import { AttachmentPreview } from './AttachmentPreview.js';
 import { AttachmentOpenButton } from './AttachmentViewer.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { th as thStyle, td as tdStyle } from './styles.js';
+import './attachment-manager.css';
 
 type AttachmentFilter = 'all' | AttachmentHealthIssue;
 
@@ -57,26 +58,8 @@ function replicaStateLabel(state: AttachmentReplicaBlobRow['state']): string {
   return labels[state];
 }
 
-function badgeStyle(tone: 'neutral' | 'positive' | 'warning' | 'danger'): React.CSSProperties {
-  const palette = {
-    neutral: { bg: 'var(--surface-2)', fg: 'var(--text-secondary)', border: 'var(--border)' },
-    positive: { bg: 'color-mix(in srgb, var(--positive) 12%, transparent)', fg: 'var(--positive)', border: 'color-mix(in srgb, var(--positive) 30%, transparent)' },
-    warning: { bg: 'color-mix(in srgb, var(--accent) 14%, transparent)', fg: 'var(--accent)', border: 'color-mix(in srgb, var(--accent) 32%, transparent)' },
-    danger: { bg: 'color-mix(in srgb, var(--negative) 12%, transparent)', fg: 'var(--negative)', border: 'color-mix(in srgb, var(--negative) 32%, transparent)' },
-  }[tone];
-  return {
-    display: 'inline-flex',
-    alignItems: 'center',
-    fontSize: 'var(--fs-meta)',
-    fontWeight: 'var(--fw-semibold)',
-    lineHeight: 1.2,
-    padding: '2px 7px',
-    borderRadius: 'var(--r-sm)',
-    background: palette.bg,
-    color: palette.fg,
-    border: `1px solid ${palette.border}`,
-    whiteSpace: 'nowrap',
-  };
+function badgeClass(tone: 'neutral' | 'positive' | 'warning' | 'danger'): string {
+  return tone === 'neutral' ? 'zc-att-badge' : `zc-att-badge is-${tone}`;
 }
 
 export function AttachmentManagerSection({
@@ -372,21 +355,20 @@ export function AttachmentManagerSection({
   return (
     <>
     <div className="zc-card">
-      <div className="zc-manage-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
+      <div className="zc-manage-toolbar zc-att-toolbar">
         <div>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>
+          <div className="zc-att-title">
             附件
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginLeft: 8, fontWeight: 'var(--fw-medium)' }}>{items.length}</span>
+            <span className="zc-att-count">{items.length}</span>
           </div>
-          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>
+          <div className="zc-att-sub">
             点击关联记录可直达原流水或物品；支持重命名、补备注，以及按类型清理无效附件。
           </div>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <div className="zc-att-controls">
           <input
             aria-label="搜索附件"
-            className="zc-input"
-            style={{ width: 240 }}
+            className="zc-input zc-att-search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索文件名、商户、物品、日期"
@@ -394,13 +376,8 @@ export function AttachmentManagerSection({
           {!preview && (
             <button
               type="button"
-              className="zc-btn"
+              className={`zc-btn zc-att-cleanup-btn${cleanupBadgeCount > 0 ? ' has-issues' : ''}`}
               onClick={openCleanupModal}
-              style={{
-                minHeight: 36,
-                borderColor: cleanupBadgeCount > 0 ? 'var(--accent)' : undefined,
-                color: cleanupBadgeCount > 0 ? 'var(--accent)' : undefined,
-              }}
             >
               清理无效附件{counts.orphan + counts.voided + counts.missingBody > 0 ? ` (${counts.orphan + counts.voided + counts.missingBody})` : ''}
             </button>
@@ -408,7 +385,7 @@ export function AttachmentManagerSection({
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+      <div className="zc-att-filters">
         {filterButtons.map((btn) => {
           const active = filter === btn.id;
           return (
@@ -416,37 +393,28 @@ export function AttachmentManagerSection({
               key={btn.id}
               type="button"
               onClick={() => setFilter(btn.id)}
-              style={{
-                border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-                background: active ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'transparent',
-                color: active ? 'var(--accent)' : 'var(--text-secondary)',
-                borderRadius: 'var(--r-sm)',
-                padding: '4px 10px',
-                fontSize: 'var(--fs-caption)',
-                fontWeight: active ? 'var(--fw-semibold)' : 'var(--fw-medium)',
-                cursor: 'pointer',
-              }}
+              className={`zc-att-filter-btn${active ? ' is-active' : ''}`}
             >
               {btn.label}
-              {btn.count !== undefined && <span style={{ marginLeft: 5, opacity: 0.78 }}>{btn.count}</span>}
+              {btn.count !== undefined && <span className="zc-att-filter-count">{btn.count}</span>}
             </button>
           );
         })}
         {!preview && trashSummary.count > 0 && (
-          <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>
+          <span className="zc-att-trash-note">
             本机回收区：{trashSummary.count} 个文件（{formatAttachmentSize(trashSummary.totalBytes)}）
           </span>
         )}
       </div>
 
       {message && (
-        <div style={{ marginBottom: 10, fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', color: messageTone === 'negative' ? 'var(--negative)' : 'var(--positive)' }}>
+        <div className={`zc-att-msg${messageTone === 'negative' ? ' is-negative' : ''}`}>
           {message}
         </div>
       )}
 
       <div className="zc-scroll-x">
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className="zc-att-table">
           <thead>
             <tr>
               <th style={thStyle}>文件</th>
@@ -468,39 +436,25 @@ export function AttachmentManagerSection({
               return (
                 <tr key={attachment.id}>
                   <td style={tdStyle}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 220 }}>
+                    <div className="zc-att-file-cell">
                       {!preview && local === 'ready' && kind === 'image' ? (
                         <AttachmentPreview
                           attachment={attachment}
                           interactive
                           alt={attachment.fileName}
-                          style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', flexShrink: 0 }}
+                          className="zc-att-thumb"
                         />
                       ) : (
-                        <div
-                          style={{
-                            width: 44,
-                            height: 44,
-                            borderRadius: 'var(--r-sm)',
-                            border: '1px solid var(--border)',
-                            background: 'var(--surface-2)',
-                            color: 'var(--text-tertiary)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: 'var(--fs-meta)',
-                            fontWeight: 'var(--fw-semibold)',
-                            flexShrink: 0,
-                          }}
-                        >
+                        <div className="zc-att-thumb-fallback">
                           {kind === 'pdf' ? 'PDF' : kind === 'image' ? '图' : '文件'}
                         </div>
                       )}
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <b style={{ wordBreak: 'break-all' }} title={`SHA-256: ${attachment.sha256}`}>{attachment.fileName}</b>
-                          {roleLabel && <span style={badgeStyle('neutral')}>{roleLabel}</span>}
+                      <div className="zc-att-file-body">
+                        <div className="zc-att-badge-row">
+                          <b className="zc-att-file-name" title={`SHA-256: ${attachment.sha256}`}>{attachment.fileName}</b>
+                          {roleLabel && <span className={badgeClass('neutral')}>{roleLabel}</span>}
                         </div>
-                        <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>
+                        <div className="zc-att-meta">
                           {[dateLabel, formatAttachmentSize(attachment.sizeBytes), attachment.note].filter(Boolean).join(' · ')}
                         </div>
                       </div>
@@ -509,59 +463,48 @@ export function AttachmentManagerSection({
 
                   <td style={tdStyle}>
                     {target ? (
-                      <div style={{ minWidth: 200 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={badgeStyle(target.status === 'missing' ? 'danger' : target.status === 'voided' ? 'warning' : 'neutral')}>
+                      <div className="zc-att-target-cell">
+                        <div className="zc-att-badge-row">
+                          <span className={badgeClass(target.status === 'missing' ? 'danger' : target.status === 'voided' ? 'warning' : 'neutral')}>
                             {target.typeLabel}
                           </span>
-                          {target.status === 'voided' && <span style={badgeStyle('warning')}>已作废</span>}
-                          {target.status === 'missing' && <span style={badgeStyle('danger')}>关联已失效</span>}
+                          {target.status === 'voided' && <span className={badgeClass('warning')}>已作废</span>}
+                          {target.status === 'missing' && <span className={badgeClass('danger')}>关联已失效</span>}
                         </div>
-                        <div style={{ marginTop: 4 }}>
+                        <div className="zc-att-target-title-wrap">
                           {target.navTarget && target.status !== 'missing' ? (
                             <button
                               type="button"
                               onClick={() => navigateTo(target.navTarget!)}
-                              style={{
-                                border: 'none',
-                                background: 'transparent',
-                                padding: 0,
-                                color: 'var(--accent)',
-                                font: 'inherit',
-                                fontWeight: 'var(--fw-medium)',
-                                textAlign: 'left',
-                                cursor: 'pointer',
-                                textDecoration: 'underline',
-                                textUnderlineOffset: 3,
-                              }}
+                              className="zc-att-target-link"
                             >
                               {target.title}
                             </button>
                           ) : (
-                            <span style={{ color: target.status === 'missing' ? 'var(--negative)' : 'var(--text-primary)', fontWeight: 'var(--fw-medium)' }}>
+                            <span className={`zc-att-target-text${target.status === 'missing' ? ' is-missing' : ''}`}>
                               {target.title}
                             </span>
                           )}
                         </div>
                         {target.subtitle && (
-                          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>
+                          <div className="zc-att-meta--tight">
                             {target.subtitle}
                           </div>
                         )}
                       </div>
                     ) : (
-                      <span style={{ color: 'var(--text-tertiary)' }}>{attachment.entityType} · {attachment.entityId.slice(0, 8)}</span>
+                      <span className="zc-att-muted">{attachment.entityType} · {attachment.entityId.slice(0, 8)}</span>
                     )}
                   </td>
 
-                  <td style={{ ...tdStyle, fontSize: 'var(--fs-meta)', maxWidth: 220 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span style={{ color: preview ? 'var(--text-tertiary)' : local === 'ready' ? 'var(--positive)' : local === 'trash' ? 'var(--accent)' : 'var(--negative)', fontWeight: 'var(--fw-bold)' }}>
+                  <td style={tdStyle} className="zc-att-status-td">
+                    <div className="zc-att-badge-row">
+                      <span className={`zc-att-local-state${preview ? ' is-preview' : local === 'ready' ? ' is-ready' : local === 'trash' ? ' is-trash' : ''}`}>
                         {preview ? '预览模式' : local === 'ready' ? '本机可用' : local === 'trash' ? '本机回收区' : '按需下载'}
                       </span>
-                      {issues.includes('missing_body') && <span style={badgeStyle('danger')}>正文缺失</span>}
+                      {issues.includes('missing_body') && <span className={badgeClass('danger')}>正文缺失</span>}
                     </div>
-                    <div style={{ color: 'var(--text-secondary)', marginTop: 3 }}>
+                    <div className="zc-att-remote-meta">
                       {preview
                         ? '预览不显示同步状态'
                         : remote.length
@@ -570,13 +513,13 @@ export function AttachmentManagerSection({
                     </div>
                   </td>
 
-                  <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <td style={tdStyle} className="zc-att-actions-td">
                     <AttachmentOpenButton attachment={attachment} style={{ marginRight: 6 }} />
                     {!preview && (
                       <button
                         type="button"
                         onClick={() => openEditModal(attachment)}
-                        style={{ border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-secondary)', minHeight: 34, padding: '6px 10px', cursor: 'pointer', marginRight: 6 }}
+                        className="zc-att-action-btn"
                       >
                         重命名
                       </button>
@@ -586,7 +529,7 @@ export function AttachmentManagerSection({
                         type="button"
                         disabled={fetching === attachment.id}
                         onClick={() => void fetchBody(attachment)}
-                        style={{ border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-secondary)', minHeight: 34, padding: '6px 10px', cursor: 'pointer', marginRight: 6 }}
+                        className="zc-att-action-btn"
                       >
                         {fetching === attachment.id ? (preview ? '下载中…' : '取回中…') : (preview ? '下载' : '取回正文')}
                       </button>
@@ -595,7 +538,7 @@ export function AttachmentManagerSection({
                       <button
                         type="button"
                         onClick={() => setDeleting(attachment)}
-                        style={{ border: '1px solid var(--negative)', background: 'transparent', color: 'var(--negative)', minHeight: 34, padding: '6px 10px', cursor: 'pointer' }}
+                        className="zc-att-action-btn is-danger"
                       >
                         删除
                       </button>
@@ -606,7 +549,7 @@ export function AttachmentManagerSection({
             })}
             {visible.length === 0 && (
               <tr>
-                <td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={4}>没有匹配的附件</td>
+                <td style={tdStyle} className="zc-att-muted" colSpan={4}>没有匹配的附件</td>
               </tr>
             )}
           </tbody>
@@ -632,21 +575,20 @@ export function AttachmentManagerSection({
           role="dialog"
           aria-modal="true"
           aria-label="编辑附件信息"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.45)', display: 'grid', placeItems: 'center', zIndex: 1200, padding: 16 }}
+          className="zc-att-modal-backdrop"
           onClick={() => !editBusy && setEditing(null)}
         >
           <div
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 22, width: 'min(480px, 100%)', maxHeight: '90vh', overflowY: 'auto', boxShadow: 'var(--shadow-lg)' }}
+            className="zc-att-modal-panel"
             onClick={(event) => event.stopPropagation()}
           >
-            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)', marginBottom: 12 }}>编辑附件信息</div>
-            <div style={{ display: 'grid', gap: 12 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>文件名</span>
-                <div style={{ display: 'flex', gap: 8 }}>
+            <div className="zc-att-modal-title">编辑附件信息</div>
+            <div className="zc-att-modal-grid">
+              <label className="zc-att-field">
+                <span className="zc-att-field-label">文件名</span>
+                <div className="zc-att-name-row">
                   <input
-                    className="zc-input"
-                    style={{ flex: 1 }}
+                    className="zc-input zc-att-name-input"
                     value={editFileName}
                     onChange={(event) => setEditFileName(event.target.value)}
                     placeholder="输入易于辨认的文件名"
@@ -657,8 +599,8 @@ export function AttachmentManagerSection({
                 </div>
               </label>
 
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>用途标签</span>
+              <label className="zc-att-field">
+                <span className="zc-att-field-label">用途标签</span>
                 <select
                   className="zc-input"
                   value={editRole}
@@ -670,8 +612,8 @@ export function AttachmentManagerSection({
                 </select>
               </label>
 
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>备注</span>
+              <label className="zc-att-field">
+                <span className="zc-att-field-label">备注</span>
                 <input
                   className="zc-input"
                   value={editNote}
@@ -680,14 +622,14 @@ export function AttachmentManagerSection({
                 />
               </label>
 
-              <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>
+              <div className="zc-att-meta">
                 SHA-256：{editing.sha256.slice(0, 24)}…（仅修改元数据，不影响文件正文和同步去重）
               </div>
-              {editError && <div style={{ color: 'var(--negative)', fontSize: 'var(--fs-caption)' }}>{editError}</div>}
+              {editError && <div className="zc-att-error">{editError}</div>}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <div className="zc-att-modal-actions">
               <button type="button" className="zc-btn" disabled={editBusy} onClick={() => setEditing(null)}>取消</button>
-              <button type="button" className="zc-btn zc-btn-primary" disabled={editBusy} onClick={() => void saveEdit()}>
+              <button type="button" className="zc-btn zc-btn--primary" disabled={editBusy} onClick={() => void saveEdit()}>
                 {editBusy ? '保存中…' : '保存'}
               </button>
             </div>
@@ -700,50 +642,50 @@ export function AttachmentManagerSection({
           role="dialog"
           aria-modal="true"
           aria-label="清理无效附件"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.45)', display: 'grid', placeItems: 'center', zIndex: 1200, padding: 16 }}
+          className="zc-att-modal-backdrop"
           onClick={() => !cleanupBusy && setCleanupOpen(false)}
         >
           <div
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 22, width: 'min(540px, 100%)', maxHeight: '90vh', overflowY: 'auto', boxShadow: 'var(--shadow-lg)' }}
+            className="zc-att-modal-panel zc-att-modal-panel--wide"
             onClick={(event) => event.stopPropagation()}
           >
-            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>清理无效附件</div>
-            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 4, marginBottom: 14 }}>
+            <div className="zc-att-title">清理无效附件</div>
+            <div className="zc-att-modal-desc">
               勾选需要移除的账本附件记录；若同一份正文仍被其他有效记录引用，正文会自动保留。
             </div>
 
-            <div style={{ display: 'grid', gap: 10 }}>
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: 10, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', cursor: counts.orphan > 0 ? 'pointer' : 'default', opacity: counts.orphan > 0 ? 1 : 0.6 }}>
-                <input type="checkbox" checked={cleanOrphans} disabled={counts.orphan === 0 || cleanupBusy} onChange={(event) => setCleanOrphans(event.target.checked)} style={{ marginTop: 3 }} />
+            <div className="zc-att-modal-grid--sm">
+              <label className={`zc-att-check-card${counts.orphan === 0 ? ' is-disabled' : ''}`}>
+                <input type="checkbox" checked={cleanOrphans} disabled={counts.orphan === 0 || cleanupBusy} onChange={(event) => setCleanOrphans(event.target.checked)} />
                 <div>
-                  <div style={{ fontWeight: 'var(--fw-semibold)' }}>关联已失效的孤立附件（{counts.orphan} 个）</div>
-                  <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>关联的流水、物品或其他记录已不存在，建议清理。</div>
+                  <div className="zc-att-check-title">关联已失效的孤立附件（{counts.orphan} 个）</div>
+                  <div className="zc-att-meta--tight">关联的流水、物品或其他记录已不存在，建议清理。</div>
                 </div>
               </label>
 
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: 10, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', cursor: counts.voided > 0 ? 'pointer' : 'default', opacity: counts.voided > 0 ? 1 : 0.6 }}>
-                <input type="checkbox" checked={cleanVoided} disabled={counts.voided === 0 || cleanupBusy} onChange={(event) => setCleanVoided(event.target.checked)} style={{ marginTop: 3 }} />
+              <label className={`zc-att-check-card${counts.voided === 0 ? ' is-disabled' : ''}`}>
+                <input type="checkbox" checked={cleanVoided} disabled={counts.voided === 0 || cleanupBusy} onChange={(event) => setCleanVoided(event.target.checked)} />
                 <div>
-                  <div style={{ fontWeight: 'var(--fw-semibold)' }}>已作废记录的附件（{counts.voided} 个）</div>
-                  <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>关联流水或转换链路已作废。清理后若日后恢复该记录，凭证不会随之恢复。</div>
+                  <div className="zc-att-check-title">已作废记录的附件（{counts.voided} 个）</div>
+                  <div className="zc-att-meta--tight">关联流水或转换链路已作废。清理后若日后恢复该记录，凭证不会随之恢复。</div>
                 </div>
               </label>
 
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: 10, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', cursor: counts.missingBody > 0 ? 'pointer' : 'default', opacity: counts.missingBody > 0 ? 1 : 0.6 }}>
-                <input type="checkbox" checked={cleanMissingBody} disabled={counts.missingBody === 0 || cleanupBusy} onChange={(event) => setCleanMissingBody(event.target.checked)} style={{ marginTop: 3 }} />
+              <label className={`zc-att-check-card${counts.missingBody === 0 ? ' is-disabled' : ''}`}>
+                <input type="checkbox" checked={cleanMissingBody} disabled={counts.missingBody === 0 || cleanupBusy} onChange={(event) => setCleanMissingBody(event.target.checked)} />
                 <div>
-                  <div style={{ fontWeight: 'var(--fw-semibold)' }}>正文彻底丢失的空壳记录（{counts.missingBody} 个）</div>
-                  <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>本机不存在且已配置同步服务器也无可用副本，无法打开或下载。</div>
+                  <div className="zc-att-check-title">正文彻底丢失的空壳记录（{counts.missingBody} 个）</div>
+                  <div className="zc-att-meta--tight">本机不存在且已配置同步服务器也无可用副本，无法打开或下载。</div>
                 </div>
               </label>
             </div>
 
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 'var(--r-sm)', background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div className="zc-att-trash-box">
               <div>
-                <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-semibold)' }}>
+                <div className="zc-att-trash-title">
                   本机回收区：{trashSummary.count} 个文件 · {formatAttachmentSize(trashSummary.totalBytes)}
                 </div>
-                <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>
+                <div className="zc-att-meta--tight">
                   仅清理本机已无引用的缓存正文，不修改账本记录，也不影响服务器副本。
                 </div>
               </div>
@@ -757,14 +699,13 @@ export function AttachmentManagerSection({
               </button>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <div className="zc-att-modal-actions">
               <button type="button" className="zc-btn" disabled={cleanupBusy} onClick={() => setCleanupOpen(false)}>关闭</button>
               <button
                 type="button"
-                className="zc-btn"
+                className="zc-btn zc-att-danger-btn"
                 disabled={cleanupBusy || cleanupCandidates.length === 0}
                 onClick={() => void runCleanup()}
-                style={{ borderColor: 'var(--negative)', color: 'var(--negative)' }}
               >
                 {cleanupBusy ? '清理中…' : `清理所选附件 (${cleanupCandidates.length})`}
               </button>
