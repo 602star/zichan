@@ -1,4 +1,5 @@
 import { D, FIXED_OPERATING_LABELS, fixedMeterStates, isFixedMeterMode, parseFixedOperatingCost, prepareFixedOperatingEvent, todayIn, type FixedOperatingCost, type FixedOperatingMode } from '@zichan/core';
+import { amountExpressionHint, parseAmountInput } from './form-number.js';
 import { fixedEventForm, type FixedAssetEventFormValue } from './forms.js';
 import type { Snapshot } from './db/snapshot.js';
 import type { EntityFormSpec, FieldDef } from './ui/EntityFormModal.js';
@@ -25,14 +26,18 @@ export function fixedOperatingCostForm(snap: Snapshot, assetId: string, preset: 
   }));
   const makeEvent = (v: Values, current = existing): FixedAssetEventFormValue => {
     const event = legacy.fromValues({ ...v, type: 'repair', amountBase: '0' }, current);
+    const parsedBilled = billing(v) ? parseAmountInput(v.billedAmount, { allowEmpty: true }) : { ok: true as const, netAmount: '' };
+    if (!parsedBilled.ok) throw new Error(parsedBilled.error);
+    const parsedServiceFee = billing(v) ? parseAmountInput(v.serviceFee, { allowEmpty: true }) : { ok: true as const, netAmount: '' };
+    if (!parsedServiceFee.ok) throw new Error(parsedServiceFee.error);
     const data: FixedOperatingCost = {
       version: 1, mode: v.mode as FixedOperatingMode, name: v.name ?? '', unit: v.unit ?? '',
       source: v.source as FixedOperatingCost['source'], meterId: meterMode(v) ? (v.mode === 'start' ? old?.meterId ?? event.id : v.meterId) : undefined,
       reading: meterMode(v) ? optional(v.reading) : undefined,
       quantity: ['quantity', 'estimate'].includes(v.mode ?? '') ? optional(v.quantity) : undefined,
       unitPrice: billing(v) ? optional(v.unitPrice) : undefined,
-      billedAmount: billing(v) ? optional(v.billedAmount) : undefined,
-      serviceFee: billing(v) ? optional(v.serviceFee) : undefined,
+      billedAmount: billing(v) ? optional(parsedBilled.netAmount) : undefined,
+      serviceFee: billing(v) ? optional(parsedServiceFee.netAmount) : undefined,
       fromDate: v.mode === 'estimate' ? v.fromDate : undefined, toDate: v.mode === 'estimate' ? v.toDate : undefined,
       service: v.mode === 'fee' && v.service === 'true' ? { provider: optional(v.provider), fromDate: optional(v.serviceFrom), toDate: optional(v.serviceTo) } : undefined,
     };
@@ -84,9 +89,12 @@ export function fixedOperatingCostForm(snap: Snapshot, assetId: string, preset: 
       { key: 'fromDate', label: '估算开始日期', type: 'date', half: true, required: true, visibleWhen: (v) => v.mode === 'estimate' },
       { key: 'toDate', label: '估算结束日期', type: 'date', half: true, required: true, visibleWhen: (v) => v.mode === 'estimate' },
       { key: 'unitPrice', label: '本段单价', type: 'number', half: true, visibleWhen: (v) => billing(v) && v.mode !== 'fee', hint: '使用这段用量对应的单价。电价变化时先抄表分段，每段价格独立保存。' },
-      { key: 'serviceFee', label: '本次服务费', type: 'number', half: true, visibleWhen: (v) => billing(v) && v.mode !== 'fee' },
+      { key: 'serviceFee', label: '本次服务费', type: 'number', half: true, visibleWhen: (v) => billing(v) && v.mode !== 'fee',
+        placeholder: '0.00，支持如 20-5',
+        hint: (v) => amountExpressionHint(v.serviceFee) },
       { key: 'billedAmount', label: '实际总费用／金额', type: 'number', half: true, visibleWhen: billing,
-        hint: '填充电订单或账单的总金额（含服务费）。填写后替代计算金额；估算模式填写参考金额。' },
+        placeholder: '0.00，支持如 200-10-4',
+        hint: (v) => amountExpressionHint(v.billedAmount, { fallback: '填充电订单或账单的总金额（含服务费）。填写后替代计算金额；估算模式填写参考金额。' }) },
       ...legacy.fields.filter((field) => field.key.startsWith('cashflow') && field.key !== 'cashflowReportingTreatment').map((field) => ({ ...field,
         visibleWhen: (v: Values) => actual(v) && (!field.visibleWhen || field.visibleWhen({ ...v, type: 'repair' })),
       })),

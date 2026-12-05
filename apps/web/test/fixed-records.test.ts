@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, type FixedAssetEvent } from '@zichan/core';
 import { makeSnapshot } from './fixtures.js';
+import { fixedAssetForm, fixedEventForm } from '../src/forms.js';
 import { buildFixed } from '../src/selectors/fixed.js';
 import { fixedRecordMonths, fixedRecordPage, fixedRecordProject } from '../src/selectors/fixed-records.js';
 
@@ -46,5 +47,31 @@ describe('物品记录固定分页与筛选', () => {
     const yearly = { ...item, raw: { ...item.raw, purchaseDatePrecision: 'year' as const }, timeline: [...item.timeline, purchase] };
     expect(fixedRecordMonths(yearly)).not.toContain('2023-01');
     expect(fixedRecordPage(yearly, { ...all, kind: 'all', month: '2023-01' }).total).toBe(0);
+  });
+  it('supports +/- amount expressions with live breakdown preview in fixed event and purchase forms', () => {
+    const snap = makeSnapshot();
+    const asset = snap.fixedAssets[0]!;
+    const eventForm = fixedEventForm(snap, asset.id, '2026-12-05', '900');
+    const amountField = eventForm.fields.find((f) => f.key === 'amountBase')!;
+    const hintFn = typeof amountField.hint === 'function' ? amountField.hint : () => amountField.hint;
+    expect(hintFn({ type: 'part_sale', amountBase: '200-10-4' })).toBe('实收 186 · 应得 200 · 扣减 14');
+    expect(hintFn({ type: 'repair', amountBase: '200-10-4' })).toBe('实付 186 · 应付 200 · 补贴 14');
+    expect(eventForm.validate?.({ type: 'part_sale', date: '2026-12-05', amountBase: '200-10-4', cashflowMode: 'record_only', note: '原装电源' })).toBeUndefined();
+    expect(eventForm.validate?.({ type: 'part_sale', date: '2026-12-05', amountBase: '200-', cashflowMode: 'record_only' })).toEqual({ amountBase: '算式不完整，请检查 +、- 符号' });
+    const savedEvent = eventForm.fromValues({ type: 'part_sale', date: '2026-12-05', amountBase: '200-10-4', cashflowMode: 'record_only', note: '原装电源' });
+    expect(savedEvent.amountBase).toBe('186');
+    expect(savedEvent.amountExpression).toBe('200-10-4');
+    expect(eventForm.toValues(savedEvent).amountBase).toBe('200-10-4');
+
+    const purchaseForm = fixedAssetForm(snap);
+    const purchaseField = purchaseForm.fields.find((f) => f.key === 'purchaseAmount')!;
+    const purchaseHint = typeof purchaseField.hint === 'function' ? purchaseField.hint : () => purchaseField.hint;
+    expect(purchaseHint({ purchaseAmount: '1000-50-20' })).toBe('实付 930 · 应付 1000 · 补贴 70');
+    const savedAsset = purchaseForm.fromValues({
+      name: '新主机', categoryId: asset.categoryId, purchaseDatePrecision: 'day', purchaseDate: '2026-12-05',
+      purchaseAmount: '1000-50-20', baseCurrencyAssetId: asset.baseCurrencyAssetId, status: 'active', cashflowMode: 'record_only',
+    });
+    expect(savedAsset.purchaseAmount).toBe('930');
+    expect(savedAsset.purchaseAmountExpression).toBe('1000-50-20');
   });
 });

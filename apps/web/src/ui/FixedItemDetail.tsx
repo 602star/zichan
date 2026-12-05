@@ -63,7 +63,7 @@ export function FixedItemDetail({ item, items, attachments, actions, onBack, onO
   return <div className="zc-fixed-item-detail">
     <MobilePageHeader title={item.name} onBack={onBack} backLabel="返回物品" />
     {item.raw.archivedAt && <CardAlert>此档案已归档。可在物品清单勾选“查看已归档”并恢复档案；使用状态及历史成本保留。</CardAlert>}
-    <div className="zc-fixed-toolbar"><p className="zc-caption">{item.categoryParent} / {item.category} · {item.status} · {item.locationPath}</p><div className="zc-fixed-actions">
+    <div className="zc-fixed-toolbar"><p className="zc-caption">{[ `${item.categoryParent} / ${item.category}`, item.status, item.locationPath && item.locationPath !== '未设置位置' ? item.locationPath : '' ].filter(Boolean).join(' · ')}</p><div className="zc-fixed-actions">
       {canPlace && primary && <button type="button" className="zc-btn zc-btn--primary" onClick={() => actions.onUsage(primary.raw)}>记录使用</button>}
       <button type="button" className="zc-btn" onClick={() => actions.onOperating(item.id)}>记录使用费用</button>
       <button type="button" className="zc-btn" onClick={() => actions.onEdit(item.raw)}>编辑资料</button><button type="button" className="zc-btn" onClick={() => setShowEvents(true)}>记录生命周期事件</button>

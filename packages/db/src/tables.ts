@@ -174,8 +174,8 @@ export const TABLES = {
     name: 'game_records',
     cols: [
       c('date'), c('gameId'), c('seasonId'), c('gameAccountId'), c('recordType'),
-      c('gameCurrencyName'), c('gameCurrencyAmount'), c('gameCurrencyFeeAmount'), c('sellCurrencyFeeMode'), c('settlementAssetId'), c('settlementAmount'),
-      c('feeAssetId'), c('feeAmount'), c('manualRate'), c('rateAssetId'), c('counterparty'), c('note'),
+      c('gameCurrencyName'), c('gameCurrencyAmount'), c('gameCurrencyFeeAmount'), c('sellCurrencyFeeMode'), c('settlementAssetId'), c('settlementAmount'), c('settlementAmountExpression'),
+      c('feeAssetId'), c('feeAmount'), c('feeAmountExpression'), c('manualRate'), c('rateAssetId'), c('counterparty'), c('note'),
     ],
     indexes: [
       { name: 'idx_grecords_game', cols: ['game_id'] },
@@ -215,7 +215,7 @@ export const TABLES = {
   },
   fixedAssetEvents: {
     name: 'fixed_asset_events',
-    cols: [c('fixedAssetId'), c('hostAssetId'), c('parentSaleEventId'), c('date'), c('type'), c('amountBase'), c('valueMode'), c('enteredAmount'), c('operatingCostJson'), c('cashflowMode'), c('note')],
+    cols: [c('fixedAssetId'), c('hostAssetId'), c('parentSaleEventId'), c('date'), c('type'), c('amountBase'), c('amountExpression'), c('valueMode'), c('enteredAmount'), c('operatingCostJson'), c('cashflowMode'), c('note')],
     indexes: [
       { name: 'idx_fevents_asset', cols: ['fixed_asset_id'] },
       { name: 'idx_fevents_component_placement_day', cols: ['fixed_asset_id', 'date'], unique: true,
@@ -253,7 +253,7 @@ export const TABLES = {
   fixedAssetConsumables: {
     name: 'fixed_asset_consumables',
     cols: [
-      c('fixedAssetId'), c('name'), c('category'), c('purchaseMerchant'), c('amountBase'), c('cashflowMode'), c('purchaseDate'), c('installedDate'),
+      c('fixedAssetId'), c('name'), c('category'), c('purchaseMerchant'), c('amountBase'), c('amountExpression'), c('cashflowMode'), c('purchaseDate'), c('installedDate'),
       c('usageMetricId'), c('installedAtUsage'), c('targetLife'), c('reminderAtRemaining'),
       c('replacedDate'), c('status'), c('note'),
     ],

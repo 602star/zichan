@@ -3,8 +3,8 @@ import type { SqlDriver } from './driver.js';
 import { MIGRATIONS_TABLE_SQL, schemaStatements } from './schema.js';
 import { TABLES, allCols, type TableSpec } from './tables.js';
 
-export const CURRENT_SCHEMA_VERSION = 133;
-export const CURRENT_SCHEMA_NAME = 'current_schema_2026_12_01_amount_expression';
+export const CURRENT_SCHEMA_VERSION = 134;
+export const CURRENT_SCHEMA_NAME = 'current_schema_2026_12_05_module_amount_expressions';
 const FIXED_WORKSPACE_COLUMNS: Record<string, Record<string, string>> = {
   settings: { fixed_asset_workspace_json: 'TEXT' },
   fixed_assets: { purchase_date_precision: 'TEXT', storage_location_id: 'TEXT', location_moves_json: 'TEXT', return_deadline: 'TEXT',
@@ -115,6 +115,11 @@ function difference(left: Iterable<string>, right: Set<string>): string[] {
 
 export async function assertCurrentSchema(driver: SqlDriver, previousVersion = CURRENT_SCHEMA_VERSION): Promise<void> {
   const expected = expectedSchema();
+  if (previousVersion < 134) {
+    expected.set('fixed_asset_events', expected.get('fixed_asset_events')!.filter((column) => column !== 'amount_expression'));
+    expected.set('fixed_asset_consumables', expected.get('fixed_asset_consumables')!.filter((column) => column !== 'amount_expression'));
+    expected.set('game_records', expected.get('game_records')!.filter((column) => !['settlement_amount_expression', 'fee_amount_expression'].includes(column)));
+  }
   if (previousVersion < 133) expected.set('transactions', expected.get('transactions')!.filter((column) => !['amount_expression', 'gross_amount', 'subsidy_amount'].includes(column)));
   if (previousVersion < 132) expected.set('transactions', expected.get('transactions')!.filter((column) => !['invoice_number', 'invoice_code', 'invoice_date'].includes(column)));
   if (previousVersion < 131) expected.set('transactions', expected.get('transactions')!.filter((column) => !['order_number', 'tracking_number'].includes(column)));
@@ -233,7 +238,8 @@ export async function runMigrations(driver: SqlDriver, log: Logger): Promise<num
     || (applied[0]?.version === 129 && applied[0].name === 'current_schema_2026_11_16_operating_cost')
     || (applied[0]?.version === 130 && applied[0].name === 'current_schema_2026_11_16_calendar')
     || (applied[0]?.version === 131 && applied[0].name === 'current_schema_2026_11_26_order_fields')
-    || (applied[0]?.version === 132 && applied[0].name === 'current_schema_2026_11_26_invoice_fields'))) {
+    || (applied[0]?.version === 132 && applied[0].name === 'current_schema_2026_11_26_invoice_fields')
+    || (applied[0]?.version === 133 && applied[0].name === 'current_schema_2026_12_01_amount_expression'))) {
     // The immediately preceding schema gains nullable metadata only. Verify it
     // before upgrading; never reset records or accept unrelated schema drift.
     await driver.transaction(async (transaction) => {
@@ -252,9 +258,15 @@ export async function runMigrations(driver: SqlDriver, log: Logger): Promise<num
         await transaction.exec('ALTER TABLE transactions ADD COLUMN invoice_code TEXT');
         await transaction.exec('ALTER TABLE transactions ADD COLUMN invoice_date TEXT');
       }
-      await transaction.exec('ALTER TABLE transactions ADD COLUMN amount_expression TEXT');
-      await transaction.exec('ALTER TABLE transactions ADD COLUMN gross_amount TEXT');
-      await transaction.exec('ALTER TABLE transactions ADD COLUMN subsidy_amount TEXT');
+      if (applied[0]!.version < 133) {
+        await transaction.exec('ALTER TABLE transactions ADD COLUMN amount_expression TEXT');
+        await transaction.exec('ALTER TABLE transactions ADD COLUMN gross_amount TEXT');
+        await transaction.exec('ALTER TABLE transactions ADD COLUMN subsidy_amount TEXT');
+      }
+      await transaction.exec('ALTER TABLE fixed_asset_events ADD COLUMN amount_expression TEXT');
+      await transaction.exec('ALTER TABLE fixed_asset_consumables ADD COLUMN amount_expression TEXT');
+      await transaction.exec('ALTER TABLE game_records ADD COLUMN settlement_amount_expression TEXT');
+      await transaction.exec('ALTER TABLE game_records ADD COLUMN fee_amount_expression TEXT');
       for (const statement of schemaStatements()) await transaction.exec(statement);
       await assertCurrentSchema(transaction);
       await transaction.run('UPDATE schema_migrations SET version = ?, name = ?, applied_at = ?', [CURRENT_SCHEMA_VERSION, CURRENT_SCHEMA_NAME, new Date().toISOString()]);

@@ -22,6 +22,7 @@ import {
   type FixedAssetUsageMetric,
   type FixedEventType,
 } from '@zichan/core';
+import { amountExpressionSummary } from '../form-number.js';
 import type { Snapshot } from '../db/snapshot.js';
 import { amount as fmtAmount, money } from '../format.js';
 
@@ -203,6 +204,7 @@ export function buildFixed(snap: Snapshot, asOf = localToday(), today = todayIn(
             event.cashflowMode && (!operating || (operating.costKnown && operating.mode !== 'estimate')) ? CASHFLOW_LABEL[event.cashflowMode] : undefined,
             link || event.cashflowMode === 'record_only' ? undefined : event.cashflowMode ? '资金关联缺失' : undefined,
             event.type === 'install' ? `目标：${fixedById.get(event.hostAssetId ?? '')?.name ?? '未知物品'}` : undefined,
+            amountExpressionSummary(event.amountExpression, { inflow: event.type === 'sale' || event.type === 'part_sale' }),
             event.note,
           ),
           amount: moneyKind && (D(event.amountBase).gt(0) || moneyKind === 'reference') ? cash(event.amountBase) : undefined,
@@ -217,7 +219,11 @@ export function buildFixed(snap: Snapshot, asOf = localToday(), today = todayIn(
         id: event.id, date: event.date, related: true,
         datePrecision: event.type === 'purchase' && fixedById.get(event.fixedAssetId)?.purchaseDatePrecision === 'year' ? 'year' : undefined,
         label: `${fixedEventLabel(event.type, true)} · ${fixedById.get(event.fixedAssetId)?.name ?? '配件'}`,
-        detail: joinDetail('来自配件档案，费用已归属整机，不重复入账', event.note),
+        detail: joinDetail(
+          amountExpressionSummary(event.amountExpression, { inflow: event.type === 'sale' || event.type === 'part_sale' }),
+          '配件档案 · 已归属整机',
+          event.note,
+        ),
         amount: eventMoneyKind(event.type) && D(event.amountBase).gt(0) ? cash(event.amountBase) : undefined,
         moneyKind: eventMoneyKind(event.type), color: dotColor(event.type), kind: 'event', raw: event,
       })),
@@ -231,7 +237,7 @@ export function buildFixed(snap: Snapshot, asOf = localToday(), today = todayIn(
           id: item.id,
           date: item.purchaseDate,
           label: item.installedDate === item.purchaseDate ? '购入并安装耗材' : '购入耗材',
-          detail: joinDetail(item.name, CASHFLOW_LABEL[item.cashflowMode], link ? undefined : item.cashflowMode === 'record_only' ? undefined : '资金关联缺失'),
+          detail: joinDetail(item.name, amountExpressionSummary(item.amountExpression), CASHFLOW_LABEL[item.cashflowMode], link ? undefined : item.cashflowMode === 'record_only' ? undefined : '资金关联缺失'),
           amount: D(item.amountBase).gt(0) ? cash(item.amountBase) : undefined,
           moneyKind: 'spend',
           color: 'var(--negative)',

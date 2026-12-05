@@ -465,20 +465,26 @@ export function Game() {
           <CardHeader title={`${vm.scopeName} · 记录流`} note="不强制库存 · 允许卖出 > 买入" />
           <div className="zc-game-record-stream">
             {!vm.records.length && <p className="zc-meta">当前范围没有记录，可查看“全部记录”或调整筛选。</p>}
-            {vm.records.map((r) => (
-              <div id={`game-record-${r.raw.id}`} className="zc-game-record-row" key={r.raw.id} role="button" tabIndex={0} aria-label={`查看游戏记录 ${r.item || REC_LABEL[r.type]}`} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRecord(r.raw); } }} onClick={() => openRecord(r.raw)} title="查看记录">
-                <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)', width: 38, flexShrink: 0 }}>{r.date.slice(5)}</div>
-                <span style={recBadge(r.type)}>{REC_LABEL[r.type]}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="zc-game-record-title" title={r.item || REC_LABEL[r.type]} style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-medium)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.item || REC_LABEL[r.type]}</div>
-                  <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>{r.nativeAmount}{!vm.season && ` · ${r.seasonName}`}</div>
+            {vm.records.map((r) => {
+              const plainCash = Boolean(r.raw.settlementAssetId && r.raw.settlementAmount && !r.raw.settlementAmountExpression && !r.raw.gameCurrencyAmount
+                && snap.assets.find((a) => a.id === r.raw.settlementAssetId)?.code === vm.reportCurrencyCode);
+              const detail = [
+                r.item,
+                !plainCash && r.nativeAmount && r.nativeAmount !== '—' ? r.nativeAmount : '',
+                !vm.season ? r.seasonName : '',
+              ].filter(Boolean).join(' · ');
+              return (
+                <div id={`game-record-${r.raw.id}`} className="zc-game-record-row" key={r.raw.id} role="button" tabIndex={0} aria-label={`查看游戏记录 ${r.item || REC_LABEL[r.type]}`} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRecord(r.raw); } }} onClick={() => openRecord(r.raw)} title="查看记录">
+                  <span className="zc-game-record-date">{r.date.slice(5)}</span>
+                  <span style={recBadge(r.type)}>{REC_LABEL[r.type]}</span>
+                  <span className="zc-game-record-amount" style={amountColor(r.amt)}>
+                    {D(r.amountExact).isZero() ? money(0) : signedMoney(r.amountExact)}
+                  </span>
+                  <span className="zc-game-record-detail" title={detail || undefined}>{detail || '—'}</span>
+                  <span className="zc-game-record-acc">{r.acc}</span>
                 </div>
-                <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', textAlign: 'right', flexShrink: 0 }}>{r.acc}</div>
-                <div style={{ fontSize: 'var(--fs-body)', textAlign: 'right', ...amountColor(r.amt) }}>
-                  {D(r.amountExact).isZero() ? money(0) : signedMoney(r.amountExact)}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           {vm.records.length > 5 && (
             <div className="zc-game-record-stream-footer">
@@ -502,7 +508,23 @@ export function Game() {
           dateOf={(record) => record.date}
           keyOf={(record) => record.raw.id}
           renderCompact={(record) => <>{record.date.slice(8)} · <b>{REC_LABEL[record.type]}</b> · {record.item || record.nativeAmount}</>}
-          renderEntry={(record) => <div className="zc-game-timeline-entry" style={{ display: 'grid', gridTemplateColumns: '100px 130px minmax(0, 1fr) 100px 130px', gap: 12, alignItems: 'center' }}><span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)' }}>{record.date}</span><span style={recBadge(record.type)}>{REC_LABEL[record.type]}</span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{record.item || REC_LABEL[record.type]}</span><span style={{ color: 'var(--text-tertiary)', textAlign: 'right' }}>{record.acc}</span><b style={{ textAlign: 'right', ...amountColor(record.amt) }}>{D(record.amountExact).isZero() ? money(0) : signedMoney(record.amountExact)}</b></div>}
+          renderEntry={(record) => {
+            const plainCash = Boolean(record.raw.settlementAssetId && record.raw.settlementAmount && !record.raw.settlementAmountExpression && !record.raw.gameCurrencyAmount
+              && snap.assets.find((a) => a.id === record.raw.settlementAssetId)?.code === vm.reportCurrencyCode);
+            const detail = [
+              record.item,
+              !plainCash && record.nativeAmount && record.nativeAmount !== '—' ? record.nativeAmount : '',
+              !vm.season ? record.seasonName : '',
+            ].filter(Boolean).join(' · ');
+            return (
+              <div className="zc-game-timeline-entry">
+                <span style={recBadge(record.type)}>{REC_LABEL[record.type]}</span>
+                <b className="zc-game-timeline-amount" style={amountColor(record.amt)}>{D(record.amountExact).isZero() ? money(0) : signedMoney(record.amountExact)}</b>
+                <span className="zc-game-timeline-acc">{record.acc}</span>
+                <span className="zc-game-timeline-detail" title={detail || undefined}>{detail || '—'}</span>
+              </div>
+            );
+          }}
           renderSummary={(rows) => {
             const income = rows.filter((row) => D(row.amountExact).gt(0)).reduce((total, row) => total.plus(row.amountExact), D(0));
             const expense = rows.filter((row) => D(row.amountExact).lt(0)).reduce((total, row) => total.plus(row.amountExact), D(0)).abs();

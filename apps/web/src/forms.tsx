@@ -15,6 +15,7 @@ import {
   type FixedAssetUsageLog, type FixedAssetUsageMetric, type Payee, type ScheduledTransaction,
   type Transaction, type TransactionLocation, type TransactionSplit, type TransactionTag, type TransactionTemplate,
 } from '@zichan/core';
+import { amountExpressionHint, parseAmountInput } from './form-number.js';
 import type { Snapshot } from './db/snapshot.js';
 import type { EntityFormSpec, FieldDef } from './ui/EntityFormModal.js';
 import { categoryLabel, categoryOptions } from './transactionMeta.js';
@@ -218,6 +219,7 @@ export type GameRecordFormValue = GameRecord & {
 };
 export type FixedAssetFormValue = FixedAsset & {
   purchaseAmount?: string;
+  purchaseAmountExpression?: string;
   cashflowMode?: FixedAssetCashflowMode;
   cashflowTransactionId?: string;
   cashflowSourceAmount?: string;
@@ -350,7 +352,9 @@ export function dcaPlanForm(snap: Snapshot): EntityFormSpec<DcaPlan> {
       { key: 'name', label: '名称', type: 'text', half: true, placeholder: '如 BTC 每周定投', required: true },
       { key: 'targetAssetId', label: '目标资产', type: 'select', half: true, options: targetAssetOpts, assetPresetOptions: true, required: true, hint: '下拉可直接启用常用加密/外币预设；基金或 ETF 可先点「新建资产」。' },
       { key: 'baseCurrencyAssetId', label: '投入币种', type: 'select', half: true, options: settlementOpts(snap, investmentCurrencyId), assetPresetOptions: true, defaultValue: investmentCurrencyId, required: true },
-      { key: 'plannedAmount', label: '每期计划金额', type: 'number', half: true, required: true },
+      { key: 'plannedAmount', label: '每期计划金额', type: 'number', half: true, required: true,
+        placeholder: '0.00，支持如 1000-50',
+        hint: (v) => amountExpressionHint(v.plannedAmount) },
       { key: 'frequency', label: '频率', type: 'select', half: true, defaultValue: 'monthly', options: DCA_FREQ },
       { key: 'anchorDate', label: '计划起始日', type: 'date', half: true, defaultValue: asOf, required: true },
       { key: 'status', label: '状态', type: 'select', half: true, defaultValue: 'active', options: DCA_STATUS },
@@ -370,19 +374,24 @@ export function dcaPlanForm(snap: Snapshot): EntityFormSpec<DcaPlan> {
       reminderDaysBefore: p.reminderDaysBefore == null ? '3' : String(p.reminderDaysBefore),
       defaultPath: p.defaultPath ?? '', note: p.note ?? '',
     }),
-    fromValues: (v, e) => ({
+    fromValues: (v, e) => {
+      const parsedAmount = parseAmountInput(v.plannedAmount, { allowZero: true });
+      return ({
       ...base(e), name: v.name, targetAssetId: v.targetAssetId, baseCurrencyAssetId: v.baseCurrencyAssetId,
-      plannedAmount: v.plannedAmount || '0', frequency: v.frequency as DcaPlan['frequency'],
+      plannedAmount: parsedAmount.ok ? parsedAmount.netAmount : (v.plannedAmount || '0'), frequency: v.frequency as DcaPlan['frequency'],
       status: v.status as DcaPlan['status'], anchorDate: v.anchorDate,
       anchorMode: v.anchorMode as DcaPlan['anchorMode'], timezone: v.timezone,
       reminderDaysBefore: Number(v.reminderDaysBefore || 0), defaultPath: S(v.defaultPath), note: S(v.note),
-    }) as DcaPlan,
+    }) as DcaPlan;
+    },
     validate: (v) => {
       const errors: Record<string, string> = {};
       if (v.targetAssetId && v.baseCurrencyAssetId && v.targetAssetId === v.baseCurrencyAssetId) {
         errors.targetAssetId = '目标资产与投入币种不能相同';
       }
-      if (!D(v.plannedAmount || '0').gt(0)) errors.plannedAmount = '计划金额必须大于 0';
+      const parsedAmount = parseAmountInput(v.plannedAmount);
+      if (!parsedAmount.ok) errors.plannedAmount = parsedAmount.error;
+      else if (!D(parsedAmount.netAmount).gt(0)) errors.plannedAmount = '计划金额必须大于 0';
       if (!isValidDay(v.anchorDate || '')) errors.anchorDate = '计划起始日无效';
       try {
         new Intl.DateTimeFormat('en-CA', { timeZone: v.timezone || '' }).format(new Date());
@@ -493,7 +502,9 @@ export function transactionTemplateForm(snap: Snapshot, options: LedgerFormOptio
       { key: 'name', label: '名称', type: 'text', half: true, placeholder: '午餐 / 房租 / 工资', required: true },
       { key: 'type', label: '类型', type: 'select', half: true, options: usesAccounts ? TX_TYPES_STANDARD : TX_TYPES_STANDARD.filter((t) => t.value !== 'transfer'), required: true },
       { key: 'category', label: '二级分类', type: 'category', half: true, options: (v) => categoryOptions(snap.categories, v.type === 'income' ? 'income' : 'expense', { leafOnly: true, includeHidden: true }), ...categoryPickerPreference(snap), required: true },
-      { key: 'amount', label: '常用金额', type: 'number', half: true },
+      { key: 'amount', label: '常用金额', type: 'number', half: true,
+        placeholder: '0.00，支持如 20-1.37',
+        hint: (v) => amountExpressionHint(v.amount, { inflow: v.type === 'income' }) },
       { key: 'assetId', label: '币种', type: 'select', half: true, defaultValue: defaultSettlementAssetId(snap), options: settlementOpts(snap), allowEmpty: true },
       ...accountFields,
       ...payeeFields(snap),
@@ -512,13 +523,23 @@ export function transactionTemplateForm(snap: Snapshot, options: LedgerFormOptio
       sortOrder: t.sortOrder == null ? '100' : String(t.sortOrder), isActive: t.isActive ? 'true' : 'false',
       note: t.note ?? '',
     }),
-    fromValues: (v, e) => ({
+    fromValues: (v, e) => {
+      const parsedAmount = parseAmountInput(v.amount, { allowEmpty: true });
+      return ({
       ...base(e), name: v.name, type: v.type as TransactionTemplate['type'], category: v.category,
-      amount: S(v.amount), assetId: S(v.assetId), accountId: usesAccounts ? S(v.accountId) : undefined,
+      amount: parsedAmount.ok ? S(parsedAmount.netAmount) : S(v.amount), assetId: S(v.assetId), accountId: usesAccounts ? S(v.accountId) : undefined,
       payeeId: S(v.payeeId), tagIds: splitList(v.tagIds), locationId: S(v.locationId),
       merchant: S(v.merchant), description: S(v.description), sortOrder: Number(v.sortOrder || 100),
       isActive: v.isActive !== 'false', note: S(v.note),
-    }) as TransactionTemplate,
+    }) as TransactionTemplate;
+    },
+    validate: (v) => {
+      if (!v.amount?.trim()) return undefined;
+      const parsed = parseAmountInput(v.amount);
+      if (!parsed.ok) return { amount: parsed.error };
+      if (!D(parsed.netAmount).gt(0)) return { amount: '常用金额必须大于 0' };
+      return undefined;
+    },
   };
 }
 
@@ -851,15 +872,24 @@ export function transactionSplitForm(snap: Snapshot): EntityFormSpec<Transaction
     fields: [
       { key: 'transactionId', label: '原流水', type: 'select', options: txOptions, required: true },
       { key: 'category', label: '二级分类', type: 'category', half: true, options: categoryOptions(snap.categories, 'expense', { leafOnly: true, includeHidden: true }), ...categoryPickerPreference(snap), required: true },
-      { key: 'amount', label: '金额', type: 'number', half: true, required: true },
+      { key: 'amount', label: '金额', type: 'number', half: true, required: true,
+        placeholder: '0.00，支持如 200-10-4',
+        hint: (v) => amountExpressionHint(v.amount) },
       { key: 'note', label: '备注', type: 'text' },
     ],
     toValues: (s) => ({ transactionId: s.transactionId, category: s.category, amount: s.amount, note: s.note ?? '' }),
-    fromValues: (v, e) => ({
+    fromValues: (v, e) => {
+      const parsed = parseAmountInput(v.amount, { allowZero: true });
+      return ({
       ...base(e), transactionId: v.transactionId, category: v.category,
-      amount: D(v.amount || '0').abs().toString(), note: S(v.note),
-    }) as TransactionSplit,
-    validate: (v) => D(v.amount || '0').gt(0) ? undefined : { amount: '拆分金额必须大于 0' },
+      amount: D(parsed.ok ? parsed.netAmount : v.amount || '0').abs().toString(), note: S(v.note),
+    }) as TransactionSplit;
+    },
+    validate: (v) => {
+      const parsed = parseAmountInput(v.amount);
+      if (!parsed.ok) return { amount: parsed.error };
+      return D(parsed.netAmount).gt(0) ? undefined : { amount: '拆分金额必须大于 0' };
+    },
   };
 }
 
@@ -871,7 +901,9 @@ export function budgetCategoryForm(snap: Snapshot, selectedMonth = currentDate()
     fields: [
       { key: 'month', label: '月份', type: 'month', half: true, defaultValue: month, placeholder: '2026-07', required: true },
       { key: 'category', label: '支出分类', type: 'category', half: true, allowParentSelection: true, options: categoryOptions(snap.categories, 'expense', { leafOnly: true, includeHidden: true }), ...categoryPickerPreference(snap), required: true, hint: '可选择一级分类汇总统计全部子分类，或选择具体二级分类。' },
-      { key: 'plannedAmount', label: '预算金额', type: 'number', half: true, required: true },
+      { key: 'plannedAmount', label: '预算金额', type: 'number', half: true, required: true,
+        placeholder: '0.00，支持如 3000-500',
+        hint: (v) => amountExpressionHint(v.plannedAmount) },
       { key: 'assetId', label: '预算币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap, defaultAssetId), required: true },
       { key: 'rolloverMode', label: '结转方式', type: 'select', half: true, options: [
         { value: 'none', label: '不结转' },
@@ -881,8 +913,16 @@ export function budgetCategoryForm(snap: Snapshot, selectedMonth = currentDate()
       { key: 'note', label: '备注', type: 'text' },
     ],
     toValues: (b) => ({ month: b.month, category: b.category, plannedAmount: b.plannedAmount, assetId: b.assetId, rolloverMode: b.rolloverMode, note: b.note ?? '' }),
-    fromValues: (v, e) => ({ ...base(e), month: v.month, category: v.category, plannedAmount: D(v.plannedAmount || '0').abs().toString(), assetId: v.assetId, rolloverMode: (v.rolloverMode || 'none') as BudgetCategory['rolloverMode'], note: S(v.note) }) as BudgetCategory,
-    validate: (v) => !/^\d{4}-\d{2}$/.test(v.month ?? '') ? { month: '月份格式应为 YYYY-MM' } as Record<string, string> : D(v.plannedAmount || '0').gt(0) ? undefined : { plannedAmount: '预算金额必须大于 0' } as Record<string, string>,
+    fromValues: (v, e) => {
+      const parsed = parseAmountInput(v.plannedAmount, { allowZero: true });
+      return ({ ...base(e), month: v.month, category: v.category, plannedAmount: D(parsed.ok ? parsed.netAmount : v.plannedAmount || '0').abs().toString(), assetId: v.assetId, rolloverMode: (v.rolloverMode || 'none') as BudgetCategory['rolloverMode'], note: S(v.note) }) as BudgetCategory;
+    },
+    validate: (v) => {
+      if (!/^\d{4}-\d{2}$/.test(v.month ?? '')) return { month: '月份格式应为 YYYY-MM' } as Record<string, string>;
+      const parsed = parseAmountInput(v.plannedAmount);
+      if (!parsed.ok) return { plannedAmount: parsed.error } as Record<string, string>;
+      return D(parsed.netAmount).gt(0) ? undefined : { plannedAmount: '预算金额必须大于 0' } as Record<string, string>;
+    },
   };
 }
 
@@ -905,7 +945,9 @@ export function scheduledTransactionForm(snap: Snapshot, options: LedgerFormOpti
       { key: 'name', label: '名称', type: 'text', half: true, required: true },
       { key: 'type', label: '登记流水类型', type: 'select', half: true, options: usesAccounts ? TX_TYPES_STANDARD : TX_TYPES_STANDARD.filter((t) => t.value !== 'transfer'), hint: '仅登记流水时使用。还款若已在消费时记账，可仅标记本期已处理，避免重复计入支出。' },
       { key: 'category', label: '二级分类', type: 'category', half: true, defaultValue: snap.categories.find((row) => row.id === 'uncategorized' && !row.isDeleted && row.isActive !== false)?.id, options: (v) => categoryOptions(snap.categories, v.type === 'income' ? 'income' : 'expense', { leafOnly: true, includeHidden: true }), ...categoryPickerPreference(snap) },
-      { key: 'amount', label: '金额', type: 'number', half: true, required: true, hint: '填写本次或每期计划金额；保存计划不会立即增加收支。' },
+      { key: 'amount', label: '金额', type: 'number', half: true, required: true,
+        placeholder: '0.00，支持如 200-10-4',
+        hint: (v) => amountExpressionHint(v.amount, { inflow: v.type === 'income', fallback: '填写本次或每期计划金额；保存计划不会立即增加收支。' }) },
       { key: 'assetId', label: '币种', type: 'select', half: true, options: settlementOpts(snap), required: true },
       ...accountFields,
       ...payeeFields(snap),
@@ -942,9 +984,11 @@ export function scheduledTransactionForm(snap: Snapshot, options: LedgerFormOpti
         description: s.description ?? '', note: s.note ?? '',
       };
     },
-    fromValues: (v, e) => ({
+    fromValues: (v, e) => {
+      const parsedAmount = parseAmountInput(v.amount, { allowZero: true });
+      return ({
       ...base(e), name: v.name, type: v.type as ScheduledTransaction['type'], category: v.category,
-      amount: D(v.amount || '0').abs().toString(), assetId: v.assetId || defaultAssetId,
+      amount: D(parsedAmount.ok ? parsedAmount.netAmount : v.amount || '0').abs().toString(), assetId: v.assetId || defaultAssetId,
       accountId: usesAccounts && (v.linkAccount !== 'false' || v.type === 'transfer') ? S(v.accountId) : undefined,
       transferAssetId: v.type === 'transfer' && usesAccounts ? S(v.transferAssetId) : undefined,
       transferAccountId: usesAccounts ? S(v.transferAccountId) : undefined,
@@ -958,11 +1002,14 @@ export function scheduledTransactionForm(snap: Snapshot, options: LedgerFormOpti
         : S(v.endDate), autoCreate: v.autoCreate === 'true',
       catchUpPolicy: (v.catchUpPolicy || 'all') as ScheduledTransaction['catchUpPolicy'],
       status: v.status as ScheduledTransaction['status'], note: S(v.note),
-    }) as ScheduledTransaction,
+    }) as ScheduledTransaction;
+    },
     validate: (v) => {
       const errors: Record<string, string> = {};
       const anchorDate = v.anchorDate ?? '';
-      if (!D(v.amount || '0').gt(0)) errors.amount = '金额必须大于 0';
+      const parsedAmount = parseAmountInput(v.amount);
+      if (!parsedAmount.ok) errors.amount = parsedAmount.error;
+      else if (!D(parsedAmount.netAmount).gt(0)) errors.amount = '金额必须大于 0';
       if (!isValidDay(anchorDate)) errors.anchorDate = '开始日期无效';
       if (v.frequency !== 'once' && v.limitMode === 'end_date' && (!v.endDate || !isValidDay(v.endDate) || v.endDate < anchorDate)) errors.endDate = '结束日期不能早于开始日期';
       if (v.frequency !== 'once' && v.limitMode === 'count' && (!Number.isInteger(Number(v.periodCount)) || Number(v.periodCount) < 1 || Number(v.periodCount) > 600)) errors.periodCount = '总期数应为 1–600 的整数';
@@ -1260,7 +1307,11 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       { key: 'manualRate', label: '当时汇率：1 计价币种可换游戏币', type: 'number', half: true, required: true, hint: '例如 1 元＝2 通货、100 通货估值 50 元。估值不产生现实资金流水。', visibleWhen: (v) => gameUsesManualRate(v) && v.priceKnowledge !== 'unknown' },
       { key: 'rateAssetId', label: '汇率计价币种', type: 'select', half: true, required: true, allowEmpty: true, defaultValue: defaultCurrencyId, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), visibleWhen: (v) => gameUsesManualRate(v) && v.priceKnowledge !== 'unknown' },
       { key: 'settlementAssetId', label: '实际收支币种', type: 'select', half: true, allowEmpty: true, defaultValue: defaultCurrencyId, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), visibleWhen: gameShowsSettlement },
-      { key: 'settlementAmount', label: '实际收支金额', type: 'number', half: true, visibleWhen: gameShowsSettlement },
+      { key: 'settlementAmount', label: '实际收支金额', type: 'number', half: true, visibleWhen: gameShowsSettlement,
+        placeholder: '0.00，支持如 200-10-4',
+        hint: (v) => amountExpressionHint(v.settlementAmount, {
+          inflow: ['sell_currency', 'sell_equipment', 'sell_material', 'sell_account', 'boosting_income', 'withdraw'].includes(v.recordType ?? ''),
+        }) },
       { key: 'settlementCashflowMode', label: '收支资金处理', type: 'select', half: true, options: GAME_CASHFLOW_MODES, defaultValue: 'create_transaction', visibleWhen: (v) => gameShowsSettlement(v) && gameHasSettlementMoney(v) },
       {
         key: 'settlementTransactionId', label: '关联结算流水', type: 'select',
@@ -1280,7 +1331,9 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       },
       ...payeeFields(snap, 'settlementPayeeId', 'settlementMerchant', { label: '结算商家 / 平台', section: 'more', payeeBinding: { nameKey: 'settlementMerchant', categoryKey: 'settlementCategoryId', type: (v) => GAME_INCOME_TYPES.has(v.recordType ?? '') ? 'income' : 'expense' }, visibleWhen: (values) => gameHasSettlementMoney(values) && values.settlementCashflowMode === 'create_transaction' }),
       { key: 'feeAssetId', label: '现实手续费币种（可选）', type: 'select', half: true, defaultValue: defaultCurrencyId, options: settlementOpts(snap, moduleCurrencyId(snap.setting, 'game')), allowEmpty: true, visibleWhen: gameShowsAttachedFee },
-      { key: 'feeAmount', label: '现实手续费金额（可选）', type: 'number', half: true, visibleWhen: gameShowsAttachedFee },
+      { key: 'feeAmount', label: '现实手续费金额（可选）', type: 'number', half: true, visibleWhen: gameShowsAttachedFee,
+        placeholder: '0.00，支持如 10+4',
+        hint: (v) => amountExpressionHint(v.feeAmount) },
       { key: 'feeCashflowMode', label: '手续费资金处理', type: 'select', half: true, options: GAME_CASHFLOW_MODES, defaultValue: 'create_transaction', visibleWhen: (v) => gameShowsAttachedFee(v) && gameHasCashFee(v) },
       {
         key: 'feeTransactionId', label: '关联手续费流水', type: 'select',
@@ -1314,14 +1367,14 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         sellCurrencyFeeMode: record.sellCurrencyFeeMode ?? (record.recordType === 'sell_currency' && record.gameCurrencyFeeAmount ? 'extra' : 'included'),
         priceKnowledge: record.manualRate || (record.settlementAmount && record.gameCurrencyAmount) ? 'known' : 'unknown',
         manualRate: record.manualRate ?? '', rateAssetId: record.rateAssetId ?? defaultCurrencyId,
-        settlementAssetId: record.settlementAssetId ?? (gameHasSettlement({ recordType: record.recordType, itemTradeMode }) ? defaultCurrencyId : ''), settlementAmount: record.settlementAmount ?? '',
+        settlementAssetId: record.settlementAssetId ?? (gameHasSettlement({ recordType: record.recordType, itemTradeMode }) ? defaultCurrencyId : ''), settlementAmount: record.settlementAmountExpression || record.settlementAmount || '',
         settlementCashflowMode: record.settlementCashflowMode ?? settlement.mode,
         settlementTransactionId: record.settlementTransactionId ?? settlement.transactionId,
         settlementCategoryId: record.settlementCategoryId ?? settlement.categoryId,
         settlementAccountId: record.settlementAccountId ?? settlement.accountId,
         settlementMerchant: record.settlementMerchant ?? settlement.merchant,
         settlementPayeeId: record.settlementPayeeId ?? settlement.payeeId,
-        feeAssetId: record.feeAssetId ?? (record.recordType !== 'fee' ? defaultCurrencyId : ''), feeAmount: record.feeAmount ?? '',
+        feeAssetId: record.feeAssetId ?? (record.recordType !== 'fee' ? defaultCurrencyId : ''), feeAmount: record.feeAmountExpression || record.feeAmount || '',
         feeCashflowMode: record.feeCashflowMode ?? fee.mode,
         feeTransactionId: record.feeTransactionId ?? fee.transactionId,
         feeCategoryId: record.feeCategoryId ?? fee.categoryId,
@@ -1331,28 +1384,36 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         note: record.note ?? '',
       };
     },
-    fromValues: (v, e) => ({
+    fromValues: (v, e) => {
+      const parsedSettlement = parseAmountInput(v.settlementAmount, { allowEmpty: true });
+      const settlementAmount = parsedSettlement.ok ? S(parsedSettlement.netAmount) : S(v.settlementAmount);
+      const parsedFee = parseAmountInput(v.feeAmount, { allowEmpty: true });
+      const feeAmount = parsedFee.ok ? S(parsedFee.netAmount) : S(v.feeAmount);
+      return ({
       ...base(e), date: v.date, recordType: v.recordType as GameRecord['recordType'], gameId: v.gameId,
       seasonId: v.seasonId || '', gameAccountId: v.gameAccountId || '', gameCurrencyName: gameUsesCurrency(v) ? S(gameCurrencyNameOf(v).normalize('NFKC')) : undefined,
       gameCurrencyAmount: S(v.gameCurrencyAmount), gameCurrencyFeeAmount: S(v.gameCurrencyFeeAmount),
-      settlementAssetId: S(v.settlementAmount) ? S(v.settlementAssetId) : undefined, settlementAmount: S(v.settlementAmount),
+      settlementAssetId: settlementAmount ? S(v.settlementAssetId) : undefined, settlementAmount,
+      settlementAmountExpression: parsedSettlement.ok ? parsedSettlement.expression : undefined,
       sellCurrencyFeeMode: v.recordType === 'sell_currency' && v.gameCurrencyFeeAmount
         ? (v.sellCurrencyFeeMode as GameRecord['sellCurrencyFeeMode']) || 'included' : undefined,
-      manualRate: gameUsesManualRate(v) ? v.priceKnowledge === 'unknown' ? undefined : S(v.manualRate) : gameCanPrice(v) && v.gameCurrencyAmount && v.settlementAmount
-        ? D(v.gameCurrencyAmount).div(D(v.settlementAmount)).toString() : undefined,
-      rateAssetId: gameUsesManualRate(v) && v.priceKnowledge !== 'unknown' && v.manualRate ? S(v.rateAssetId) : gameCanPrice(v) && v.gameCurrencyAmount && v.settlementAmount
+      manualRate: gameUsesManualRate(v) ? v.priceKnowledge === 'unknown' ? undefined : S(v.manualRate) : gameCanPrice(v) && v.gameCurrencyAmount && settlementAmount
+        ? D(v.gameCurrencyAmount).div(D(settlementAmount)).toString() : undefined,
+      rateAssetId: gameUsesManualRate(v) && v.priceKnowledge !== 'unknown' && v.manualRate ? S(v.rateAssetId) : gameCanPrice(v) && v.gameCurrencyAmount && settlementAmount
         ? S(v.settlementAssetId) : undefined,
       settlementCashflowMode: (v.settlementCashflowMode as GameCashflowMode) || 'record_only',
       settlementTransactionId: S(v.settlementTransactionId), settlementCategoryId: S(v.settlementCategoryId),
       settlementAccountId: S(v.settlementAccountId), settlementMerchant: S(v.settlementMerchant), settlementPayeeId: S(v.settlementPayeeId),
-      feeAssetId: S(v.feeAmount) ? S(v.feeAssetId) : undefined, feeAmount: S(v.feeAmount),
+      feeAssetId: feeAmount ? S(v.feeAssetId) : undefined, feeAmount,
+      feeAmountExpression: parsedFee.ok ? parsedFee.expression : undefined,
       feeCashflowMode: (v.feeCashflowMode as GameCashflowMode) || 'record_only',
       feeTransactionId: S(v.feeTransactionId), feeCategoryId: S(v.feeCategoryId),
       feeAccountId: S(v.feeAccountId), feeMerchant: S(v.feeMerchant), feePayeeId: S(v.feePayeeId), note: S(v.note),
       itemTradeMode: v.itemTradeMode as GameRecordFormValue['itemTradeMode'],
       gameCurrencyChoice: v.gameCurrencyChoice,
       priceKnowledge: v.priceKnowledge as GameRecordFormValue['priceKnowledge'],
-    }) as GameRecordFormValue,
+    }) as GameRecordFormValue;
+    },
     validate: (v) => {
       const season = v.seasonId ? snap.seasons.find((row) => row.id === v.seasonId) : undefined;
       const account = v.gameAccountId ? snap.gameAccounts.find((row) => row.id === v.gameAccountId) : undefined;
@@ -1369,23 +1430,27 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
       if (v.gameCurrencyAmount && !D(v.gameCurrencyAmount).gt(0)) return { gameCurrencyAmount: '游戏币数量必须大于 0' };
       if (v.gameCurrencyFeeAmount && !D(v.gameCurrencyFeeAmount).gt(0)) return { gameCurrencyFeeAmount: '游戏币手续费必须大于 0' };
       if (v.gameCurrencyFeeAmount && v.gameCurrencyAmount && (v.recordType === 'buy_currency' || (v.recordType === 'sell_currency' && v.sellCurrencyFeeMode === 'included')) && D(v.gameCurrencyFeeAmount).gte(v.gameCurrencyAmount)) return { gameCurrencyFeeAmount: '游戏币手续费必须小于交易数量' };
-      if (v.settlementAmount && !D(v.settlementAmount).gt(0)) return { settlementAmount: '实际收支金额必须大于 0' };
-      if (v.settlementAmount && !v.settlementAssetId) {
+      const parsedSettlement = parseAmountInput(v.settlementAmount, { allowEmpty: true });
+      if (!parsedSettlement.ok) return { settlementAmount: parsedSettlement.error };
+      if (parsedSettlement.netAmount && !D(parsedSettlement.netAmount).gt(0)) return { settlementAmount: '实际收支金额必须大于 0' };
+      if (parsedSettlement.netAmount && !v.settlementAssetId) {
         return { settlementAssetId: '请选择实际收支币种' };
       }
       if (gameHasSettlement(v) && !gameUsesCurrency(v)) {
         if (!v.settlementAssetId) return { settlementAssetId: '请选择实际收支币种' };
-        if (!v.settlementAmount) return { settlementAmount: '请输入实际收支金额' };
+        if (!parsedSettlement.netAmount) return { settlementAmount: '请输入实际收支金额' };
       }
       if (gameUsesManualRate(v) && v.priceKnowledge !== 'unknown') {
         if (!v.manualRate || !D(v.manualRate).gt(0)) return { manualRate: '当时汇率必须大于 0；价格未知时请选择“仅补记数量”' };
         if (!v.rateAssetId) return { rateAssetId: '请选择汇率计价币种' };
       }
-      if (v.feeAmount) {
-        if (!D(v.feeAmount).gt(0)) return { feeAmount: '现实手续费金额必须大于 0' };
+      const parsedFee = parseAmountInput(v.feeAmount, { allowEmpty: true });
+      if (!parsedFee.ok) return { feeAmount: parsedFee.error };
+      if (parsedFee.netAmount) {
+        if (!D(parsedFee.netAmount).gt(0)) return { feeAmount: '现实手续费金额必须大于 0' };
         if (!v.feeAssetId) return { feeAssetId: '请选择现实手续费币种' };
       }
-      const settlementHasMoney = !!v.settlementAssetId && D(v.settlementAmount || 0).gt(0);
+      const settlementHasMoney = !!v.settlementAssetId && D(parsedSettlement.netAmount || 0).gt(0);
       if (settlementHasMoney && v.settlementCashflowMode === 'linked_transaction' && !v.settlementTransactionId) return { settlementTransactionId: '请选择已有流水' };
       if (settlementHasMoney && v.settlementCashflowMode === 'create_transaction') {
         const errors: Record<string, string> = {};
@@ -1393,7 +1458,7 @@ export function gameRecordForm(snap: Snapshot, context: { gameId?: string; seaso
         if (usesAccounts && !v.settlementAccountId) errors.settlementAccountId = '请选择结算账户';
         if (Object.keys(errors).length) return errors;
       }
-      const feeHasMoney = !!v.feeAssetId && D(v.feeAmount || 0).gt(0);
+      const feeHasMoney = !!v.feeAssetId && D(parsedFee.netAmount || 0).gt(0);
       if (feeHasMoney && v.feeCashflowMode === 'linked_transaction' && !v.feeTransactionId) return { feeTransactionId: '请选择已有流水' };
       if (feeHasMoney && v.feeCashflowMode === 'create_transaction') {
         const errors: Record<string, string> = {};
@@ -1438,6 +1503,14 @@ export function fixedAssetCategoryForm(snap: Snapshot): EntityFormSpec<FixedAsse
       return duplicate ? { name: '同一父级下已存在同名分类' } as Record<string, string> : undefined;
     },
   };
+}
+
+function parseFixedAmountInput(raw: string | undefined) {
+  return parseAmountInput(raw, { allowZero: true });
+}
+
+function fixedAmountExpressionHint(raw: string | undefined, inflow: boolean): string | undefined {
+  return amountExpressionHint(raw, { inflow });
 }
 
 export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], purchaseEvent?: FixedAssetEvent): EntityFormSpec<FixedAssetFormValue> {
@@ -1514,8 +1587,9 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       if (['purchaseAmount', 'cashflowMode', 'cashflowTransactionId', 'baseCurrencyAssetId'].includes(key)
         && next.cashflowMode === 'linked_transaction' && !manual.has('cashflowSourceAmount')) {
         const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        const parsedPurchase = parseFixedAmountInput(next.purchaseAmount);
         next = { ...next, cashflowSourceAmount: !selected || selected.assetId === next.baseCurrencyAssetId
-          ? next.purchaseAmount ?? '' : '' };
+          ? (parsedPurchase.ok ? parsedPurchase.netAmount : next.purchaseAmount ?? '') : '' };
       }
       return next;
     },
@@ -1528,7 +1602,9 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       { key: 'purchaseDate', label: '购买日期', type: 'date', half: true, defaultValue: asOf, required: true, visibleWhen: (v) => v.purchaseDatePrecision !== 'year' },
       { key: 'purchaseYear', label: '购置年份', type: 'text', half: true, defaultValue: asOf.slice(0, 4), required: true, visibleWhen: (v) => v.purchaseDatePrecision === 'year', hint: '日期未补齐前不计算持有日均；资金来源仅可选择“仅登记”。' },
       { key: 'storageLocationId', label: '存放位置', type: 'select', half: true, allowEmpty: true, options: workspace.locations.filter((row) => !row.archived).map((row) => ({ value: row.id, label: fixedLocationPath(workspace.locations, row.id) })), hint: '在物品页“管理位置”中添加卧室、厨房或更细的位置。' },
-      { key: 'purchaseAmount', label: '购买金额', type: 'number', half: true, defaultValue: '0', required: true },
+      { key: 'purchaseAmount', label: '购买金额', type: 'number', half: true, defaultValue: '0', required: true,
+        placeholder: '0.00，支持如 200-10-4',
+        hint: (v) => fixedAmountExpressionHint(v.purchaseAmount, false) },
       { key: 'baseCurrencyAssetId', label: '记账币种', type: 'select', half: true, options: settlementOpts(snap, preferredCurrency), required: true },
       { key: 'purchaseMerchant', label: '购买商户', type: 'payee', payees: snap.payees, categories: snap.categories,
         payeeBinding: { nameKey: 'purchaseMerchant', categoryKey: 'cashflowCategory', type: 'expense', textOnly: true },
@@ -1579,7 +1655,7 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       purchaseDate: asset.purchaseDate, purchaseDatePrecision: asset.purchaseDatePrecision ?? 'day', purchaseYear: asset.purchaseDate.slice(0, 4), storageLocationId: asset.storageLocationId ?? '',
       returnDeadline: asset.returnDeadline ?? '', priceProtectionDeadline: asset.priceProtectionDeadline ?? '', maintenanceDueDate: asset.maintenanceDueDate ?? '',
       maintenanceIntervalDays: asset.maintenanceIntervalDays?.toString() ?? '', reminderDaysBefore: (asset.reminderDaysBefore ?? 7).toString(),
-      purchaseAmount: asset.purchaseAmount ?? purchaseEvent?.amountBase ?? '0', activatedDate: asset.activatedDate ?? '', baseCurrencyAssetId: asset.baseCurrencyAssetId,
+      purchaseAmount: purchaseEvent?.amountExpression || asset.purchaseAmount || purchaseEvent?.amountBase || '0', activatedDate: asset.activatedDate ?? '', baseCurrencyAssetId: asset.baseCurrencyAssetId,
       cashflowMode: purchaseEvent?.cashflowMode ?? 'record_only',
       cashflowTransactionId: cashflowLink?.transactionId ?? '', cashflowSourceAmount: cashflowLink?.sourceAmount ?? purchaseEvent?.amountBase ?? '',
       cashflowCategory: cashflowTransaction?.category ?? '', cashflowAccountId: cashflowTransaction?.accountId ?? '',
@@ -1600,7 +1676,9 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       returnDeadline: S(v.returnDeadline), priceProtectionDeadline: S(v.priceProtectionDeadline), maintenanceDueDate: S(v.maintenanceDueDate),
       maintenanceIntervalDays: v.maintenanceIntervalDays ? Number(v.maintenanceIntervalDays) : undefined,
       reminderDaysBefore: v.reminderDaysBefore ? Number(v.reminderDaysBefore) : 7,
-      purchaseAmount: D(v.purchaseAmount || 0).toString(), activatedDate: S(v.activatedDate), baseCurrencyAssetId: v.baseCurrencyAssetId,
+      purchaseAmount: (() => { const parsed = parseFixedAmountInput(v.purchaseAmount); return parsed.ok ? parsed.netAmount : D(v.purchaseAmount || 0).toString(); })(),
+      purchaseAmountExpression: (() => { const parsed = parseFixedAmountInput(v.purchaseAmount); return parsed.ok ? parsed.expression : undefined; })(),
+      activatedDate: S(v.activatedDate), baseCurrencyAssetId: v.baseCurrencyAssetId,
       cashflowMode: (v.cashflowMode || 'record_only') as FixedAssetCashflowMode,
       cashflowTransactionId: S(v.cashflowTransactionId), cashflowSourceAmount: S(v.cashflowSourceAmount),
       cashflowCategory: S(v.cashflowCategory), cashflowAccountId: S(v.cashflowAccountId),
@@ -1624,8 +1702,10 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       }
       if (v.warrantyEndDate && v.purchaseDate && v.warrantyEndDate < v.purchaseDate) return { warrantyEndDate: '保修截止日不能早于购买日期' } as Record<string, string>;
       if (v.activatedDate && v.purchaseDate && v.activatedDate < v.purchaseDate) return { activatedDate: '启用日期不能早于购买日期' } as Record<string, string>;
-      if (D(v.purchaseAmount || 0).lt(0)) return { purchaseAmount: '购买金额不能为负数' } as Record<string, string>;
-      if (v.cashflowMode !== 'record_only' && !D(v.purchaseAmount || 0).gt(0)) return { purchaseAmount: '关联资金时购买金额必须大于 0' } as Record<string, string>;
+      const parsedPurchase = parseFixedAmountInput(v.purchaseAmount);
+      if (!parsedPurchase.ok) return { purchaseAmount: parsedPurchase.error } as Record<string, string>;
+      if (D(parsedPurchase.netAmount).lt(0)) return { purchaseAmount: '购买金额不能为负数' } as Record<string, string>;
+      if (v.cashflowMode !== 'record_only' && !D(parsedPurchase.netAmount).gt(0)) return { purchaseAmount: '关联资金时购买金额必须大于 0' } as Record<string, string>;
       if (v.cashflowMode === 'linked_transaction' && !v.cashflowTransactionId) return { cashflowTransactionId: '请选择已有支出流水' } as Record<string, string>;
       if (v.cashflowMode === 'linked_transaction' && !D(v.cashflowSourceAmount || 0).gt(0)) return { cashflowSourceAmount: '分配金额必须大于 0' } as Record<string, string>;
       if (v.cashflowMode === 'create_transaction' && !v.cashflowCategory) return { cashflowCategory: '请选择支出二级分类' } as Record<string, string>;
@@ -1688,7 +1768,10 @@ export function fixedEventForm(
           && (fixedAsset?.role !== 'component' || option.value !== 'part_sale'))
         .map((option) => ({ ...option, label: fixedEventLabel(option.value as FixedAssetEvent['type'], fixedAsset?.role === 'component') })), required: true },
       { key: 'date', label: '日期', type: 'date', half: true, defaultValue: asOf, required: true },
-      { key: 'amountBase', label: '本次金额', type: 'number', half: true, defaultValue: '0', required: true, visibleWhen: (v) => isFinancial(v) || v.type === 'residual_update' },
+      { key: 'amountBase', label: '本次金额', type: 'number', half: true, defaultValue: '0', required: true,
+        placeholder: '0.00，支持如 200-10-4',
+        hint: (v) => isFinancial(v) ? fixedAmountExpressionHint(v.amountBase, isInflow(v)) : undefined,
+        visibleWhen: (v) => isFinancial(v) || v.type === 'residual_update' },
       { key: 'valueMode', label: '参考现值录入口径', type: 'select', half: true, visibleWhen: (v) => v.type === 'residual_update', options: [{ value: 'residual', label: '当前参考现值' }, { value: 'depreciation', label: '累计损耗金额' }] },
       { key: 'cashflowMode', label: '资金处理', type: 'select', half: true, defaultValue: 'record_only', options: [
         { value: 'record_only', label: '仅登记金额（不影响余额）' },
@@ -1715,7 +1798,7 @@ export function fixedEventForm(
       return {
         type: event.type,
         date: event.date,
-        amountBase: event.enteredAmount ?? event.amountBase,
+        amountBase: event.amountExpression || event.enteredAmount || event.amountBase,
         valueMode: event.valueMode ?? 'residual',
         cashflowMode: event.cashflowMode ?? 'record_only',
         cashflowTransactionId: link?.transactionId ?? '',
@@ -1732,7 +1815,8 @@ export function fixedEventForm(
     },
     fromValues: (v, existing) => {
       const type = v.type as FixedAssetEvent['type'];
-      const entered = D(isFinancial(v) || type === 'residual_update' ? v.amountBase || 0 : existing?.type === type ? existing.amountBase : 0);
+      const parsedEntered = isFinancial(v) || type === 'residual_update' ? parseFixedAmountInput(v.amountBase) : { ok: true as const, netAmount: existing?.type === type ? existing.amountBase : '0' };
+      const entered = D(parsedEntered.ok ? parsedEntered.netAmount : 0);
       const valueMode = v.valueMode as FixedAssetEvent['valueMode'];
       const amountBase = type === 'residual_update' && valueMode === 'depreciation'
         ? D(investedCost).minus(entered)
@@ -1744,6 +1828,7 @@ export function fixedEventForm(
         type,
         date: v.date,
         amountBase: amountBase.toString(),
+        amountExpression: type !== 'residual_update' && parsedEntered.ok ? parsedEntered.expression : undefined,
         valueMode: type === 'residual_update' ? valueMode : undefined,
         enteredAmount: type === 'residual_update' ? entered.toString() : undefined,
         cashflowMode: financial ? (v.cashflowMode || 'record_only') as FixedAssetCashflowMode : undefined,
@@ -1761,7 +1846,12 @@ export function fixedEventForm(
     },
     validate: (v) => {
       const errors: Record<string, string> = {};
-      const amount = D(isFinancial(v) || v.type === 'residual_update' ? v.amountBase || 0 : 0);
+      const parsedAmount = isFinancial(v) || v.type === 'residual_update' ? parseFixedAmountInput(v.amountBase) : { ok: true as const, netAmount: '0' };
+      if (!parsedAmount.ok) {
+        errors.amountBase = parsedAmount.error;
+        return errors;
+      }
+      const amount = D(parsedAmount.netAmount);
       if (amount.lt(0)) errors.amountBase = '金额不能小于 0';
       if (v.type === 'residual_update' && v.valueMode === 'depreciation' && amount.gt(investedCost)) errors.amountBase = '累计损耗不能超过当前累计投入';
       if (isFinancial(v) && v.cashflowMode !== 'record_only' && !amount.gt(0)) errors.amountBase = '关联资金时金额必须大于 0';
@@ -1920,8 +2010,9 @@ export function fixedConsumableForm(
       if (['amountBase', 'cashflowMode', 'cashflowTransactionId'].includes(key)
         && next.cashflowMode === 'linked_transaction' && !manual.has('cashflowSourceAmount')) {
         const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        const parsedAmount = parseAmountInput(next.amountBase, { allowZero: true });
         next = { ...next, cashflowSourceAmount: !selected || selected.assetId === fixedAsset?.baseCurrencyAssetId
-          ? next.amountBase ?? '' : '' };
+          ? (parsedAmount.ok ? parsedAmount.netAmount : next.amountBase ?? '') : '' };
       }
       if (key === 'status' && next.status === 'active') next = { ...next, replacedDate: '' };
       return next;
@@ -1929,7 +2020,8 @@ export function fixedConsumableForm(
     fields: [
       { key: 'name', label: '名称', type: 'text', half: true, required: true, placeholder: '空调滤芯 / 墨盒 / 轮胎' },
       { key: 'amountBase', label: '购买金额', type: 'number', half: true, defaultValue: '0', required: true,
-        hint: currencyCode ? `按所属物品的记账币种 ${currencyCode} 填写。` : '按所属物品的记账币种填写。' },
+        placeholder: '0.00，支持如 200-10-4',
+        hint: (v) => amountExpressionHint(v.amountBase, { fallback: currencyCode ? `按所属物品的记账币种 ${currencyCode} 填写。` : '按所属物品的记账币种填写。' }) },
       { key: 'purchaseDate', label: '购买日期', type: 'date', half: true, defaultValue: asOf, required: true },
       { key: 'purchaseMerchant', label: '购买商户', type: 'payee', payees: snap.payees, categories: snap.categories,
         payeeBinding: { nameKey: 'purchaseMerchant', categoryKey: 'cashflowCategory', type: 'expense', textOnly: true },
@@ -1969,7 +2061,7 @@ export function fixedConsumableForm(
         name: item.name,
         category: item.category ?? '',
         purchaseMerchant,
-        amountBase: item.amountBase,
+        amountBase: item.amountExpression || item.amountBase,
         cashflowMode: item.cashflowMode ?? 'record_only',
         cashflowTransactionId: link?.transactionId ?? '',
         cashflowSourceAmount: link?.sourceAmount ?? item.amountBase,
@@ -1996,7 +2088,8 @@ export function fixedConsumableForm(
       name: v.name,
       category: S(v.category),
       purchaseMerchant: S(v.purchaseMerchant),
-      amountBase: D(v.amountBase || 0).toString(),
+      amountBase: (() => { const parsed = parseAmountInput(v.amountBase, { allowZero: true }); return parsed.ok ? parsed.netAmount : D(v.amountBase || 0).toString(); })(),
+      amountExpression: (() => { const parsed = parseAmountInput(v.amountBase, { allowZero: true }); return parsed.ok ? parsed.expression : undefined; })(),
       cashflowMode: (v.cashflowMode || 'record_only') as FixedAssetCashflowMode,
       cashflowTransactionId: S(v.cashflowTransactionId),
       cashflowSourceAmount: S(v.cashflowSourceAmount),
@@ -2016,7 +2109,9 @@ export function fixedConsumableForm(
       note: S(v.note),
     }) as FixedAssetConsumableFormValue,
     validate: (v) => {
-      if (D(v.amountBase || 0).lt(0)) return { amountBase: '成本不能为负数' } as Record<string, string>;
+      const parsedAmount = parseAmountInput(v.amountBase, { allowZero: true });
+      if (!parsedAmount.ok) return { amountBase: parsedAmount.error } as Record<string, string>;
+      if (D(parsedAmount.netAmount).lt(0)) return { amountBase: '成本不能为负数' } as Record<string, string>;
       if (v.installedDate && v.purchaseDate && v.installedDate < v.purchaseDate) return { installedDate: '安装日期不能早于购买日期' } as Record<string, string>;
       if (v.status !== 'active' && !v.replacedDate) return { replacedDate: '请填写更换或丢弃日期' } as Record<string, string>;
       if (v.status !== 'active' && v.replacedDate && v.purchaseDate && v.replacedDate < v.purchaseDate) return { replacedDate: '更换或丢弃日期不能早于购买日期' } as Record<string, string>;
@@ -2024,7 +2119,7 @@ export function fixedConsumableForm(
       if (v.usageMetricId && !v.installedAtUsage) return { installedAtUsage: '请填写安装时读数' } as Record<string, string>;
       if (v.usageMetricId && (!v.targetLife || D(v.targetLife).lte(0))) return { targetLife: '目标寿命必须大于 0' } as Record<string, string>;
       if (v.usageMetricId && v.reminderAtRemaining && D(v.reminderAtRemaining).lt(0)) return { reminderAtRemaining: '提醒阈值不能为负数' } as Record<string, string>;
-      if (v.cashflowMode !== 'record_only' && !D(v.amountBase || 0).gt(0)) return { amountBase: '关联资金时成本必须大于 0' } as Record<string, string>;
+      if (v.cashflowMode !== 'record_only' && !D(parsedAmount.netAmount).gt(0)) return { amountBase: '关联资金时成本必须大于 0' } as Record<string, string>;
       if (v.cashflowMode === 'linked_transaction' && !v.cashflowTransactionId) return { cashflowTransactionId: '请选择已有支出流水' } as Record<string, string>;
       if (v.cashflowMode === 'linked_transaction' && !D(v.cashflowSourceAmount || 0).gt(0)) return { cashflowSourceAmount: '分配金额必须大于 0' } as Record<string, string>;
       if (v.cashflowMode === 'create_transaction' && !v.cashflowCategory) return { cashflowCategory: '请选择支出二级分类' } as Record<string, string>;

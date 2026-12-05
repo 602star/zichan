@@ -199,9 +199,11 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
     const clean = { ...value };
     const drafts = clean.attachmentDrafts ?? [];
     const purchaseAmount = clean.purchaseAmount ?? '0';
+    const purchaseAmountExpression = clean.purchaseAmountExpression;
     const cashflow = cashflowDraft(clean, purchaseAmount);
     delete clean.attachmentDrafts;
     delete clean.purchaseAmount;
+    delete clean.purchaseAmountExpression;
     delete clean.cashflowMode;
     delete clean.cashflowTransactionId;
     delete clean.cashflowSourceAmount;
@@ -221,6 +223,7 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
         const saved = await saveFixedAssetAcquisition(transactionStore, {
           asset: clean,
           purchaseAmount,
+          purchaseAmountExpression,
           cashflow: await withCashflowPayee(transactionStore, cashflow),
           expectedVersion: clean.version,
         });

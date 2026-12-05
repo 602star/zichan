@@ -18,6 +18,10 @@ describe('transaction order fields', () => {
         await driver.exec('ALTER TABLE transactions DROP COLUMN tracking_number');
       }
       for (const column of ['invoice_number', 'invoice_code', 'invoice_date', 'amount_expression', 'gross_amount', 'subsidy_amount']) await driver.exec(`ALTER TABLE transactions DROP COLUMN ${column}`);
+      await driver.exec('ALTER TABLE fixed_asset_events DROP COLUMN amount_expression');
+      await driver.exec('ALTER TABLE fixed_asset_consumables DROP COLUMN amount_expression');
+      await driver.exec('ALTER TABLE game_records DROP COLUMN settlement_amount_expression');
+      await driver.exec('ALTER TABLE game_records DROP COLUMN fee_amount_expression');
       await driver.run('UPDATE schema_migrations SET version = ?, name = ?', [version, version === 130 ? 'current_schema_2026_11_16_calendar' : 'current_schema_2026_11_26_order_fields']);
       await runMigrations(driver, log); await assertCurrentSchema(driver);
       expect(await driver.all('SELECT amount, description, order_number, invoice_number FROM transactions')).toEqual([{ amount: '49.90', description: '原流水', order_number: version === 130 ? null : '000099', invoice_number: null }]);

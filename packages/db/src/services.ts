@@ -6,7 +6,7 @@
  */
 import { prepareFixedAssetMetadata } from './fixed-workspace.js';
 import {
-  D, endOfMonth, isValidDay, todayIn, prepareFixedOperatingEvent, parseFixedOperatingCost, assertFixedOperatingLatest,
+  D, endOfMonth, isValidDay, todayIn, prepareFixedOperatingEvent, parseAmountExpression, parseFixedOperatingCost, assertFixedOperatingLatest,
   componentHostAt,
   defaultTransactionAccount, isDefaultAccount, isSystemDefaultAccount, isLegacyExternalAccount, accountTransactionPostings, Decimal, traceChain, conversionStepAmounts, assertConversionShape, matchSell, lotFromTrace, isTransactionActive, newId, refundAppliedAmount,
   assertDcaExecutionShape, assertDcaPlanShape, assertTransactionShape, dcaOccurrenceDate, transactionReportingEffect,
@@ -4265,6 +4265,7 @@ export interface FixedAssetCashflowTransactionDraft {
 export interface SaveFixedAssetAcquisitionInput {
   asset: FixedAsset;
   purchaseAmount: string;
+  purchaseAmountExpression?: string;
   cashflow: FixedAssetCashflowDraft;
   expectedVersion?: number;
 }
@@ -4307,6 +4308,7 @@ interface FixedAssetCashflowSource {
   sourceId: string;
   date: string;
   amountBase: string;
+  amountExpression?: string;
   direction: FixedAssetCashflowDirection;
   description: string;
 }
@@ -4366,6 +4368,10 @@ async function saveFixedAssetCashflow(
       validation('自动创建的流水已被作废或删除，请改用关联已有流水', 'cashflowMode');
     }
     const type: TransactionType = source.direction === 'outflow' ? 'expense' : 'income';
+    const parsedExpression = source.amountExpression ? parseAmountExpression(source.amountExpression, { trackSubsidy: true }) : undefined;
+    const expressionFields = parsedExpression?.ok && parsedExpression.netAmount === amountBase.toString()
+      ? { amountExpression: parsedExpression.expression, grossAmount: parsedExpression.grossAmount, subsidyAmount: parsedExpression.subsidyAmount }
+      : { amountExpression: undefined, grossAmount: undefined, subsidyAmount: undefined };
     transaction = (await saveTransactionAggregate(store, {
       transaction: {
         id: existingOwned?.id ?? newId(),
@@ -4378,6 +4384,7 @@ async function saveFixedAssetCashflow(
         type,
         category: transactionDraft.categoryId,
         amount: amountBase.toString(),
+        ...expressionFields,
         assetId: source.fixedAsset.baseCurrencyAssetId,
         accountId: transactionDraft.accountId,
         payeeId: transactionDraft.payeeId,
@@ -4504,6 +4511,7 @@ export async function saveFixedAssetAcquisition(
       date: savedAsset.purchaseDate,
       type: 'purchase',
       amountBase: purchaseAmount.toString(),
+      amountExpression: input.purchaseAmountExpression,
       cashflowMode: input.cashflow.mode,
       note: currentPurchase?.note ?? '购买记录',
     });
@@ -4513,6 +4521,7 @@ export async function saveFixedAssetAcquisition(
       sourceId: purchaseEvent.id,
       date: purchaseEvent.date,
       amountBase: purchaseEvent.amountBase,
+      amountExpression: purchaseEvent.amountExpression,
       direction: 'outflow',
       description: `购买 ${savedAsset.name}`,
     }, input.cashflow);
@@ -4837,6 +4846,7 @@ export async function saveFixedAssetEvent(
         sourceId: event.id,
         date: event.date,
         amountBase: event.amountBase,
+        amountExpression: event.amountExpression,
         direction,
         description: `${event.type === 'operating_cost' ? parseFixedOperatingCost(event.operatingCostJson)!.name : event.type === 'sale' ? '售出物品' : event.type === 'part_sale' ? '售出未建档配件' : event.type === 'maintenance' ? '保养' : event.type === 'repair' ? '维修' : '升级改造'} ${fixedAsset.name}`,
       }, input.cashflow ?? { mode: 'record_only', sourceAmount: '0' });
@@ -4971,6 +4981,7 @@ export async function saveFixedAssetConsumable(
       sourceId: consumable.id,
       date: consumable.purchaseDate,
       amountBase: consumable.amountBase,
+      amountExpression: consumable.amountExpression,
       direction: 'outflow',
       description: `购买耗材 ${consumable.name}`,
     }, input.cashflow);

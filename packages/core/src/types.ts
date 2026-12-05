@@ -407,8 +407,10 @@ export interface GameRecord extends BaseEntity {
   sellCurrencyFeeMode?: 'included' | 'extra'; // sell-only: fee within gross sold quantity or additionally debited
   settlementAssetId?: string;
   settlementAmount?: string; // magnitude; direction from recordType
+  settlementAmountExpression?: string;
   feeAssetId?: string;
   feeAmount?: string;
+  feeAmountExpression?: string;
   manualRate?: string; // game currency units per 1 rateAssetId, frozen at record time
   rateAssetId?: string; // quote asset for manualRate; distinct from actual cash settlement
   counterparty?: string;
@@ -513,6 +515,7 @@ export interface FixedAssetEvent extends BaseEntity {
   date: string; // YYYY-MM-DD
   type: FixedEventType;
   amountBase: string; // in the asset's base currency
+  amountExpression?: string;
   /** Residual updates may be entered as current residual or cumulative loss. */
   valueMode?: 'residual' | 'depreciation';
   enteredAmount?: string;
@@ -576,6 +579,7 @@ export interface FixedAssetConsumable extends BaseEntity {
   category?: string;
   purchaseMerchant?: string;
   amountBase: string;
+  amountExpression?: string;
   cashflowMode: FixedAssetCashflowMode;
   purchaseDate: string;
   installedDate?: string;

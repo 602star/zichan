@@ -2,6 +2,13 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-05 — 全量金额算式明细持久化与物品／游戏记录流布局优化
+
+- 新增 Schema v134（`current_schema_2026_12_05_module_amount_expressions`）：为 `fixed_asset_events`、`fixed_asset_consumables` 补齐 `amount_expression`，为 `game_records` 补齐 `settlement_amount_expression`、`fee_amount_expression`，并支持从 v133 及更早基线无损迁移；物品购入／事件／耗材「同时创建流水」时同步向生成的流水写入算式、应得／应付及扣减／补贴明细。
+- 全站金额表单统一接入 `parseAmountInput` 与 `amountExpressionHint`（覆盖物品档案、物品事件、耗材、使用费用、游戏记录、拆分明细、预算、定期交易、定投计划与交易模板），支持 `+/-` 算式实时拆分预览、保存净额与编辑恢复原始算式，并在物品时间线和游戏记录流展示拆分明细。
+- 优化物品详情「记录与凭证」和游戏「记录流／赛季概览」卡片布局：将金额提前紧跟事件／类型列并配收支语义色与等宽数字，去除重复日期、复读类型名与未设置位置文案，收紧筛选条与按需显示分页栏；物品清单汇总副文改为「N 件合计持有 M 天」。
+- 验证：`npm run build`、`npm run typecheck` 及受影响工作区 `@zichan/core`、`@zichan/db`、`@zichan/logger`、`@zichan/web` 全部单元测试通过。
+
 ## 2026-12-05 — 0.9.0 正式发布
 
 - `v0.9.0` 最终发布提交为 `345f325`；[完整发布流水线](https://github.com/602star/zichan/actions/runs/47487904031)全部通过，包括静态检查、覆盖率、两组浏览器回归、Rust 与容器验收，以及 Windows 便携版、MSI／NSIS 安装卸载、Linux DEB／AppImage、Android APK、签名同步更新包和 Docker 镜像。

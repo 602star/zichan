@@ -4,6 +4,7 @@ import {
   type DateRange,
   type Decimal, type GameRecord, type GameRecordType, type GameSeason, type GameSeasonStatus,
 } from '@zichan/core';
+import { amountExpressionSummary } from '../form-number.js';
 import type { Snapshot } from '../db/snapshot.js';
 import { createReportCurrency } from '../reportCurrency.js';
 import { ledgerAsOfDate } from '../as-of.js';
@@ -204,12 +205,15 @@ export function buildGameSeason(snap: Snapshot, gameId: string | null, selectedI
       nativeAmount: (() => {
         const cash = r.settlementAssetId && r.settlementAmount
           ? report.formatNative(r.settlementAmount, r.settlementAssetId) : undefined;
+        const inflow = ['sell_currency', 'sell_equipment', 'sell_material', 'sell_account', 'boosting_income', 'withdraw'].includes(r.recordType);
+        const exprNote = amountExpressionSummary(r.settlementAmountExpression, { inflow });
+        const cashWithExpr = cash && exprNote ? `${cash} · ${exprNote}` : cash ?? exprNote;
         const snapshot = gameRecordExchangeRate(r);
-        if (!snapshot) return cash ?? '—';
+        if (!snapshot) return cashWithExpr ?? '—';
         const code = snap.assets.find((asset) => asset.id === snapshot.quoteAssetId)?.code ?? '计价币种';
         const unit = code === 'CNY' ? '元' : code;
         const price = `${r.gameCurrencyAmount} ${r.gameCurrencyName || '游戏币'} · 成交 1 ${unit}≈${snapshot.rate} ${r.gameCurrencyName || '游戏币'}${snapshot.netRate ? ` · ${snapshot.netRateLabel} 1 ${unit}≈${snapshot.netRate} ${r.gameCurrencyName || '游戏币'}` : ''} · ${cash ? '收支' : '估值'} ${snapshot.valuation} ${unit}`;
-        return cash ? `${cash} · ${price}` : price;
+        return cashWithExpr ? `${cashWithExpr} · ${price}` : price;
       })(),
     })),
     filtered,

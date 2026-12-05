@@ -110,7 +110,7 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
     {!showArchived && <div className="zc-card-band zc-fixed-summary">
       <CardMetric label="整件物品" value={`${summary.count} 件`} note={statusNote} />
       <CardMetric label="实际净耗" value={summary.mixedCurrency ? '多币种' : summary.totalNet !== undefined ? money(summary.totalNet, summary.currencySymbol) : '—'} note={netNote} />
-      <CardMetric label="平均持有成本" value={summary.mixedCurrency ? '多币种' : summary.perItemDay !== undefined ? `${money(summary.perItemDay, summary.currencySymbol)} / 件·天` : '—'} note={summary.totalItemDays > 0 ? `累计持有 ${summary.totalItemDays} 件·天` : '补齐准确日期后计算'} />
+      <CardMetric label="平均持有成本" value={summary.mixedCurrency ? '多币种' : summary.perItemDay !== undefined ? `${money(summary.perItemDay, summary.currencySymbol)} / 件·天` : '—'} note={summary.totalItemDays > 0 ? `${summary.datedCount} 件合计持有 ${summary.totalItemDays} 天` : '补齐准确日期后计算'} />
       <CardMetric label="总体日均成本" value={summary.mixedCurrency ? '多币种' : summary.overallPerDay !== undefined ? `${money(summary.overallPerDay, summary.currencySymbol)} / 天` : '—'} note={summary.spanDays > 0 ? `统计跨度 ${summary.spanDays} 天` : '补齐准确日期后计算'} />
     </div>}
     {!showArchived && rootAttentionCount > 0 && (
