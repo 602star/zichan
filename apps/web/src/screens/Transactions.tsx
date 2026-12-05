@@ -81,7 +81,7 @@ import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
 import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { DATE_PRESETS, DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
 import { downloadText } from '../download-text.js';
-import { billsToCsv, transactionsToCsv } from '../csv-export.js';
+import { transactionsToCsv } from '../csv-export.js';
 import './transactions.css';
 import { buttonCls, isLeafTransactionCategory, primaryCls, scheduleLabel, tagLabel } from './transactions/shared.js';
 import { SavedViews } from './transactions/SavedViews.js';
@@ -90,6 +90,8 @@ import { SummaryGrid, TransactionList } from './transactions/TransactionList.js'
 import { RefundHistoryDialog } from './transactions/RefundHistoryDialog.js';
 import { applyBatchPatch, BatchEditModal, batchSummary, type BatchPatch } from './transactions/BatchEditModal.js';
 import { ExpenseCompositionCard, Table, Trend } from './transactions/TransactionCharts.js';
+import { BudgetTab } from './transactions/BudgetTab.js';
+import { BillsTab } from './transactions/BillsTab.js';
 
 import {
   abortPreparedAttachments,
@@ -1871,253 +1873,48 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
       />}
 
       {activeTab === 'dca' && <DcaPlans />}
-      {activeTab === 'budget' && (() => {
-        const budgetTotalsKnown = budgetRows.length > 0 && budgetRows.every((row) => row.conversionKnown);
-        const budgetTotalAvailable = budgetTotalsKnown ? budgetRows.reduce((sum, row) => sum.plus(row.available), D(0)) : D(0);
-        const budgetTotalActual = budgetTotalsKnown ? budgetRows.reduce((sum, row) => sum.plus(row.actual), D(0)) : D(0);
-        const budgetTotalRemaining = budgetTotalAvailable.minus(budgetTotalActual);
-        const budgetTotalRatio = budgetTotalAvailable.gt(0) ? budgetTotalActual.div(budgetTotalAvailable).toNumber() : 0;
-        const budgetTotalOver = budgetTotalActual.gt(budgetTotalAvailable);
-        return (
-        <div className="zc-card">
-          <div className="zc-responsive-header zc-budget-header zc-tx-head zc-tx-head--budget">
-            <div>
-              <div className="zc-tx-title">{budgetView === 'year' ? `${budgetMonth.slice(0, 4)} 年度预算` : `${budgetMonth} 分类预算`}</div>
-              {!compactView && <div className="zc-tx-subtitle zc-tx-subtitle--lg">预算冻结创建时币种，统一折算为 {vm.reportCurrencyCode}；拆分交易进入对应二级分类。</div>}
-            </div>
-            <div className="zc-budget-controls zc-tx-controls-end">
-              <div className="zc-segmented" role="tablist" aria-label="预算周期视图">
-                <button type="button" role="tab" aria-selected={budgetView === 'month'} onClick={() => setBudgetView('month')} className={budgetView === 'month' ? 'is-active' : undefined}>月份</button>
-                <button type="button" role="tab" aria-selected={budgetView === 'year'} onClick={() => setBudgetView('year')} className={budgetView === 'year' ? 'is-active' : undefined}>年度</button>
-              </div>
-              {budgetView === 'year'
-                ? <CalendarDatePicker granularity="year" required label="预算年度" value={budgetMonth.slice(0, 4)} onChange={(year) => setBudgetMonth(`${year || localToday().slice(0, 4)}-${budgetMonth.slice(5, 7) || '01'}`)} />
-                : <CalendarDatePicker granularity="month" required label="预算月份" value={budgetMonth} onChange={(next) => { if (next) setBudgetMonth(next); }} />}
-              <button onClick={() => setEditingBudget('new')} className={primaryCls}>+ 预算</button>
-            </div>
-          </div>
-          {budgetView === 'month' && budgetTotalsKnown && (
-            <div className="zc-budget-summary" aria-label="本月总预算汇总">
-              <div className="zc-budget-summary-head">
-                <span className="zc-budget-summary-label">本月总预算 · {budgetRows.length} 项</span>
-                <strong className={budgetTotalOver ? 'zc-tx-budget-over' : 'zc-tx-budget-ok'}>
-                  {budgetTotalOver ? `超支 ${money(budgetTotalRemaining.abs())}` : `剩余 ${money(budgetTotalRemaining)}`}
-                </strong>
-              </div>
-              <div className="zc-budget-bar">
-                <div className={`zc-tx-budget-fill${budgetTotalOver ? ' is-over' : ''}`} style={{ width: `${Math.min(100, Math.max(budgetTotalActual.gt(0) ? 3 : 0, budgetTotalRatio * 100))}%` }} />
-              </div>
-              <div className="zc-budget-summary-meta">
-                <span>已用 {money(budgetTotalActual)}</span>
-                <span>可用 {money(budgetTotalAvailable)}</span>
-              </div>
-            </div>
-          )}
-          {budgetView === 'year' ? (
-            <div className="zc-budget-grid is-year">
-              {budgetYearRows.map((row) => (
-                <button key={row.month} onClick={() => { setBudgetMonth(row.month); setBudgetView('month'); }} className="zc-budget-row">
-                  <div className="zc-tx-budget-year-head"><b>{Number(row.month.slice(5))} 月</b><span className="zc-tx-budget-year-count">{row.rows.length} 项</span></div>
-                  <div className={`zc-tx-budget-year-plan${compactView ? ' is-compact' : ''}`}>预算 {money(row.planned)}</div>
-                  <div className={`zc-tx-budget-year-actual${row.actual.gt(row.planned) ? ' is-over' : ''}`}>实际 {money(row.actual)}</div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="zc-budget-grid zc-tx-budget-grid-two">
-              {budgetRows.map((b) => {
-                const hasCarry = !D(b.carryIn).isZero() || !D(b.carryOut).isZero();
-                return (
-                <button key={b.id ?? b.category} onClick={() => compactView ? setBudgetDetailKey(b.id ?? b.category) : setEditingBudget(snap.budgetCategories.find((x) => x.id === b.id) ?? 'new')} className="zc-budget-row">
-                  <div className="zc-tx-budget-row-head">
-                    <span>{b.label}</span>
-                    <span className={b.over ? 'zc-tx-budget-over' : b.conversionKnown ? 'zc-tx-budget-ok' : 'zc-tx-budget-warn'}>{b.conversionKnown ? money(b.remaining) : '未折算'}</span>
-                  </div>
-                  <div className="zc-budget-bar">
-                    <div className={`zc-tx-budget-fill${b.over ? ' is-over' : ''}`} style={{ width: `${Math.min(100, Math.max(3, b.usedRatio * 100))}%` }} />
-                  </div>
-                  <div className="zc-tx-budget-row-meta">
-                    {compactView
-                      ? (b.conversionKnown
-                        ? `已用 ${money(b.actual)} / ${money(b.available)}${hasCarry && !D(b.carryIn).isZero() ? ` · 结转 ${money(b.carryIn)}` : ''}`
-                        : '缺少流水或预算币种汇率')
-                      : `${b.conversionKnown ? `已用 ${money(b.actual)} / 可用 ${money(b.available)} · 上月结转 ${money(b.carryIn)} · 下月 ${money(b.carryOut)}` : '缺少流水或预算币种汇率'} · 原预算 ${b.plannedNative}`}
-                  </div>
-                </button>
-                );
-              })}
-              {budgetRows.length === 0 && <div className="zc-tx-budget-empty">该月份暂无预算</div>}
-            </div>
-          )}
-        </div>
-        );
-      })()}
+      {activeTab === 'budget' && (
+        <BudgetTab
+          budgetView={budgetView}
+          budgetMonth={budgetMonth}
+          reportCurrencyCode={vm.reportCurrencyCode}
+          compactView={compactView}
+          budgetRows={budgetRows}
+          budgetYearRows={budgetYearRows}
+          budgetCategories={snap.budgetCategories}
+          onBudgetViewChange={setBudgetView}
+          onBudgetMonthChange={setBudgetMonth}
+          onEditBudget={setEditingBudget}
+          onOpenBudgetDetail={setBudgetDetailKey}
+        />
+      )}
 
       {activeTab === 'bills' && (
-        <div className="zc-card">
-          <div className="zc-responsive-header zc-bills-header zc-tx-head zc-tx-head--bills">
-            <div>
-              <div className="zc-tx-title">账单与还款计划</div>
-              {!compactView && <div className="zc-tx-subtitle zc-tx-subtitle--secondary">不关联账户也能记录。默认只列计划；处理时可仅标记完成，或明确登记流水。</div>}
-            </div>
-            <div className="zc-tx-actions">
-              <button
-                type="button"
-                disabled={!vm.schedules.some((schedule) => isDateInRange(schedule.nextDate, billRange))}
-                onClick={() => {
-                  const rows = vm.schedules
-                    .filter((schedule) => isDateInRange(schedule.nextDate, billRange))
-                    .map((s) => {
-                      const row = snap.scheduledTransactions.find((x) => x.id === s.id)!;
-                      return {
-                        name: s.name,
-                        typeLabel: s.typeLabel,
-                        categoryLabel: s.categoryLabel,
-                        amount: `${num(row.amount, snap.assets.find((asset) => asset.id === row.assetId)?.decimals ?? 8)} ${assetCodeOf(row.assetId)}`,
-                        nextDate: s.nextDate,
-                        statusLabel: scheduleLabel(s.status),
-                      };
-                    });
-                  downloadText(`账单计划-${localToday()}.csv`, billsToCsv(rows), 'text/csv;charset=utf-8');
-                }}
-                className={buttonCls}
-              >导出 CSV</button>
-              <button onClick={() => openNewBill()} className={primaryCls}>+ 新增账单</button>
-            </div>
-          </div>
-          <div className="zc-bill-presets" role="group" aria-label="常用账单类型">
-            {['房租', '水电燃气', '订阅续费', '信用卡还款', '借款还款', '分期付款'].map((name) => <button type="button" key={name} className="zc-btn zc-btn--sm" onClick={() => openNewBill({ name, frequency: 'monthly', autoCreate: 'false', linkAccount: 'false', ...(name === '分期付款' ? { limitMode: 'count', periodCount: '12' } : {}) })}>{name}</button>)}
-          </div>
-          {!compactView && <p className="zc-caption">还款已在消费时记过账，或在其他地方处理完成，可选“仅标记已处理”，不会重复计入支出。只有主动登记流水或开启自动补齐时才会写入收支。</p>}
-          {billActionError && <p role="alert">{billActionError}</p>}
-          <div className="zc-tx-range-wrap"><DateRangeBar value={billRange} onChange={setBillRange} view={billView} onViewChange={setBillView} compact /></div>
-          {scheduledBacklog.length > 0 && (
-            <div className="zc-bill-backlog-banner zc-tx-backlog">
-              <b className="zc-tx-backlog-count">待补齐 {scheduledBacklog.length} 期</b>
-              <span className="zc-tx-backlog-failed">
-                其中失败 {scheduledBacklog.filter((row) => row.status === 'failed').length} 期
-              </span>
-              {scheduledBacklog[0] && <span className="zc-tx-backlog-earliest">最早：{scheduledBacklog[0].occurrenceDate} · {scheduledBacklog[0].scheduleName}</span>}
-            </div>
-          )}
-          {billView === 'list' ? (
-            <>{compactView && <TaskList label="定期账单" items={vm.schedules.filter((schedule) => isDateInRange(schedule.nextDate, billRange)).map((schedule) => ({ label: schedule.name, note: `${schedule.nextDate} · ${scheduleLabel(schedule.status)}`, value: schedule.amount, onClick: () => { setBillActionError(''); setBillDetailKey(schedule.id); } }))} />}
-            {!compactView &&
-            <Table headers={['名称', '类型', '分类', '金额', '下次日期', '状态', '']}>
-              {vm.schedules.filter((schedule) => isDateInRange(schedule.nextDate, billRange)).map((s) => {
-                const row = snap.scheduledTransactions.find((x) => x.id === s.id)!;
-                return (
-                  <tr key={s.id}>
-                    <td style={tdStyle}>{s.name}</td>
-                    <td style={tdStyle}>{s.typeLabel}</td>
-                    <td style={tdStyle}>{s.categoryLabel}</td>
-                    <td style={tdStyle}>{num(row.amount, snap.assets.find((asset) => asset.id === row.assetId)?.decimals ?? 8)} {assetCodeOf(row.assetId)}</td>
-                    <td style={tdStyle}>{s.nextDate}</td>
-                    <td style={tdStyle} className={`zc-tx-bill-status${s.status === 'overdue' ? ' is-overdue' : s.status === 'due' ? ' is-due' : ''}`}>{scheduleLabel(s.status)}</td>
-                    <td style={tdStyle} className="zc-tx-cell-actions">
-                      <div className="zc-bill-row-actions">
-                        <button onClick={() => void handleBill(row, 'mark')} disabled={billActionBusy || row.status !== 'active' || s.status === 'completed'} className={buttonCls}>仅标记已处理</button>
-                        <button onClick={() => void handleBill(row, 'record')} disabled={billActionBusy || row.status !== 'active' || s.status === 'completed'} className={buttonCls}>登记流水</button>
-                        <button onClick={() => setEditingSchedule(row)} className={buttonCls}>编辑</button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              {vm.schedules.filter((schedule) => isDateInRange(schedule.nextDate, billRange)).length === 0 && <tr><td style={tdStyle} className="zc-tx-cell-empty" colSpan={7}>该时间范围内暂无到期交易</td></tr>}
-            </Table>
-            }</>
-          ) : (
-            <TimelineExplorer
-              items={billOccurrences}
-              view={billView}
-              focusDate={billFocusDate}
-              onFocusDate={setBillFocusDate}
-              onViewChange={setBillView}
-              dateOf={(item) => item.date}
-              keyOf={(item) => item.id}
-              renderCompact={(item) => <>{item.date.slice(8)} · <b>{item.name}</b> · {item.amount}</>}
-              renderEntry={(item) => <div className="zc-transaction-timeline-entry zc-tx-timeline-entry zc-tx-timeline-entry--bill"><span>{item.date}</span><b>{item.typeLabel}</b><span>{item.name} · {item.categoryLabel}</span><b className="zc-tx-timeline-bill-amount">{item.amount}</b></div>}
-              renderSummary={(rows) => <span className="zc-tx-timeline-summary">{rows.length} 笔待办</span>}
-              onOpen={(item) => compactView ? setBillDetailKey(item.schedule.id) : setEditingSchedule(item.schedule)}
-              emptyText="该时间范围内没有定期交易待办。"
-            />
-          )}
-          {compactView ? (
-            <details className="zc-mobile-disclosure zc-tx-exec-disclosure" open={executionHistory.some((execution) => execution.status === 'failed')}>
-              <summary>
-                执行历史（{executionHistory.length}）
-                {executionHistory.some((execution) => execution.status === 'failed') && (
-                  <span className="zc-tx-exec-failed-badge">含失败</span>
-                )}
-              </summary>
-              <div className="zc-scroll-x zc-tx-exec-wrap">
-                <table className="zc-card-table zc-tx-exec-table">
-                  <thead><tr><th style={thStyle}>计划</th><th style={thStyle}>期次</th><th style={thStyle}>结果</th><th style={thStyle}>尝试时间</th><th style={thStyle}>详情</th><th style={thStyle}></th></tr></thead>
-                  <tbody>
-                    {executionHistory.map((execution) => (
-                      <tr key={execution.id}>
-                        <td data-label="计划" style={tdStyle}>{scheduleById.get(execution.scheduleId)?.name ?? execution.scheduleId}</td>
-                        <td data-label="期次" style={tdStyle}>{execution.occurrenceDate}</td>
-                        <td data-label="结果" style={tdStyle} className={`zc-tx-exec-status${execution.status === 'created' ? ' is-created' : execution.status === 'failed' ? ' is-failed' : ''}`}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
-                        <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? formatDateTime(execution.attemptedAt) : '—'}</td>
-                        <td data-label="详情" style={tdStyle} className="zc-tx-exec-detail">
-                          {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? '已生成关联流水' : '未生成流水，具体处理原因见操作历史')}
-                          {execution.status === 'failed' && <div className="zc-tx-exec-retry">已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
-                        </td>
-                        <td data-label="操作" style={tdStyle} className="zc-tx-exec-actions">
-                          {execution.status === 'failed' && (
-                            <button
-                              type="button"
-                              disabled={retryingExecutionId === execution.id}
-                              onClick={() => void retryScheduleExecution(execution.id)}
-                              className={buttonCls}
-                            >{retryingExecutionId === execution.id ? '重试中…' : '立即重试'}</button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {executionHistory.length === 0 && <tr><td colSpan={6} style={tdStyle} className="zc-tx-cell-empty">还没有执行记录</td></tr>}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          ) : (
-          <div className="zc-tx-exec-section">
-            <div className="zc-tx-exec-title">执行历史</div>
-            <div className="zc-scroll-x">
-              <table className="zc-card-table zc-tx-exec-table">
-                <thead><tr><th style={thStyle}>计划</th><th style={thStyle}>期次</th><th style={thStyle}>结果</th><th style={thStyle}>尝试时间</th><th style={thStyle}>详情</th><th style={thStyle}></th></tr></thead>
-                <tbody>
-                  {executionHistory.map((execution) => (
-                    <tr key={execution.id}>
-                      <td data-label="计划" style={tdStyle}>{scheduleById.get(execution.scheduleId)?.name ?? execution.scheduleId}</td>
-                      <td data-label="期次" style={tdStyle}>{execution.occurrenceDate}</td>
-                      <td data-label="结果" style={tdStyle} className={`zc-tx-exec-status${execution.status === 'created' ? ' is-created' : execution.status === 'failed' ? ' is-failed' : ''}`}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
-                      <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? formatDateTime(execution.attemptedAt) : '—'}</td>
-                      <td data-label="详情" style={tdStyle} className="zc-tx-exec-detail">
-                        {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? '已生成关联流水' : '未生成流水，具体处理原因见操作历史')}
-                        {execution.status === 'failed' && <div className="zc-tx-exec-retry">已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
-                      </td>
-                      <td data-label="操作" style={tdStyle} className="zc-tx-exec-actions">
-                        {execution.status === 'failed' && (
-                          <button
-                            type="button"
-                            disabled={retryingExecutionId === execution.id}
-                            onClick={() => void retryScheduleExecution(execution.id)}
-                            className={buttonCls}
-                          >{retryingExecutionId === execution.id ? '重试中…' : '立即重试'}</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {executionHistory.length === 0 && <tr><td colSpan={6} style={tdStyle} className="zc-tx-cell-empty">还没有执行记录</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          )}
-        </div>
+        <BillsTab
+          compactView={compactView}
+          schedules={vm.schedules}
+          scheduledTransactions={snap.scheduledTransactions}
+          assets={snap.assets}
+          assetCodeOf={assetCodeOf}
+          billRange={billRange}
+          onBillRangeChange={setBillRange}
+          billView={billView}
+          onBillViewChange={setBillView}
+          billFocusDate={billFocusDate}
+          onBillFocusDateChange={setBillFocusDate}
+          billActionError={billActionError}
+          billActionBusy={billActionBusy}
+          scheduledBacklog={scheduledBacklog}
+          billOccurrences={billOccurrences}
+          executionHistory={executionHistory}
+          scheduleById={scheduleById}
+          retryingExecutionId={retryingExecutionId}
+          onOpenNewBill={openNewBill}
+          onOpenBillDetail={(scheduleId) => { setBillActionError(''); setBillDetailKey(scheduleId); }}
+          onHandleBill={(row, mode) => void handleBill(row, mode)}
+          onEditSchedule={setEditingSchedule}
+          onRetryExecution={(id) => void retryScheduleExecution(id)}
+        />
       )}
 
       {budgetDetailKey && (() => {

@@ -16,6 +16,8 @@
  * attachments and backups stay readable in either direction.
  */
 
+import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js';
+
 interface SubtleLike {
   importKey(fmt: string, key: Uint8Array, algo: unknown, ext: boolean, usages: string[]): Promise<unknown>;
   encrypt(algo: unknown, key: unknown, data: Uint8Array): Promise<ArrayBuffer>;
@@ -46,12 +48,11 @@ let fallbackFlight: Promise<Fallback> | undefined;
 function fallback(): Promise<Fallback> {
   fallbackFlight ??= Promise.all([
     import('@noble/ciphers/aes.js'),
-    import('@noble/hashes/sha2.js'),
     import('@noble/hashes/hmac.js'),
-  ]).then(([aes, sha2, hmacModule]) => ({
+  ]).then(([aes, hmacModule]) => ({
     gcm: (key: Uint8Array, nonce: Uint8Array, aad: Uint8Array) => aes.gcm(key, nonce, aad),
-    sha256: (data: Uint8Array) => sha2.sha256(data),
-    hmac: (key: Uint8Array, data: Uint8Array) => hmacModule.hmac(sha2.sha256, key, data),
+    sha256: (data: Uint8Array) => nobleSha256(data),
+    hmac: (key: Uint8Array, data: Uint8Array) => hmacModule.hmac(nobleSha256, key, data),
   }));
   return fallbackFlight;
 }

@@ -3,6 +3,7 @@
  * mutation bumps version, stamps updatedAt, and writes an operation_log row
  * (the audit trail). Collections are generated from the table registry.
  */
+import { previewEarlierBalance } from './account-onboarding.js';
 import {
   D,
   isDefaultAccount,
@@ -4169,7 +4170,6 @@ export class SqlLedgerStore implements LedgerStore {
     if (!collection) throw new Error(`不支持的同步聚合类型 ${type}`);
     const current = await collection.get(id);
     if (type === 'account' && current && payload['balanceStartAt'] !== (current as import('@zichan/core').Account).balanceStartAt && payload['balanceCheckpoints']) {
-      const { previewEarlierBalance } = await import('./account-onboarding.js');
       const preview = await previewEarlierBalance(this, { accountId: id, openingBalance: String(payload['openingBalance']), balanceStartAt: String(payload['balanceStartAt']), balanceStartDate: String(payload['balanceStartDate']) });
       if (!D(preview.difference).isZero()) throw new Error('同步的余额起点与本地记录不一致');
       await this.withValidatedRestore(['account:' + id], [], async (restore) => { await restore.accounts.put({ ...payload, id, createdAt: current.createdAt, updatedAt: current.updatedAt, version: current.version, isDeleted: false } as unknown as import('@zichan/core').Account); });

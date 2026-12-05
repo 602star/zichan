@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '../format.js';
 import { useCompactView } from '../ui/useCompactView.js';
 import { TaskList } from '../ui/MobilePage.js';
@@ -28,7 +28,12 @@ import {
 } from '../db/cloud.js';
 import { td as tdStyle, th as thStyle } from '../ui/styles.js';
 import { categoryLabel, TYPE_LABEL } from '../transactionMeta.js';
-import { DateRangeBar, dateRangeValue, localDateOfInstant, type DateRangeValue } from '../ui/DateRangeBar.js';
+import { dateRangeValue, localDateOfInstant, type DateRangeValue } from '../ui/DateRangeBar.js';
+import { isTauriRuntime } from '../tauri.js';
+import { LedgerKeyCard } from './sync/LedgerKeyCard.js';
+import { SyncConflictPanel } from './sync/SyncConflictPanel.js';
+import { SyncSection } from './sync/SyncSection.js';
+import { SyncWizardPanel, WIZARD_MODES, wizardPatch, type WizardMode } from './sync/SyncWizardPanel.js';
 import {
   buildSyncBaseUrl as buildBaseUrl,
   buildSyncUrlFromParts,
@@ -43,7 +48,6 @@ import {
   saveSyncConnections,
   syncAddressPresetUrl,
   type ServerCredential,
-  type SyncAddressPreset,
   type SyncConnection,
   type SyncConnectionStatus,
   type SyncProtocol as Protocol,
@@ -99,7 +103,6 @@ import { authenticateSyncProfile, hasAccountSession, preferredSessionTransport }
 import { isPrimaryWebConnection } from '../web-sync-connections.js';
 
 const REQUEST_TIMEOUT_MS = 5_000;
-type WizardMode = SyncAddressPreset;
 
 interface SyncHealthInfo {
   serverId: string;
@@ -316,36 +319,6 @@ function branchLabel(branch: SyncConflictBranchRow, index: number): string {
 
 function ledgerMismatchId(error?: string): string | undefined {
   return error?.match(/LEDGER_MISMATCH:([A-Za-z0-9_-]{16,128})/)?.[1];
-}
-
-const WIZARD_MODES: { mode: WizardMode; label: string; hint: string }[] = [
-  { mode: 'current', label: '当前网站', hint: '使用当前 Web 所在地址及部署路径' },
-  { mode: 'local', label: '本机服务器', hint: '桌面端或当前电脑运行 8787 服务' },
-  { mode: 'lan', label: '局域网电脑', hint: '家里常开电脑、NAS 或固定内网 IP' },
-  { mode: 'public', label: '公网域名', hint: 'HTTPS 域名，可带安全路径' },
-];
-
-function wizardPatch(mode: WizardMode, host: string, path: string): Partial<SyncConnection> {
-  const baseUrl = syncAddressPresetUrl(mode, { host, path });
-  const local = isDeviceLocalSyncUrl(baseUrl);
-  const alias = mode === 'current'
-    ? '当前网站'
-    : mode === 'local'
-      ? '本机服务器'
-      : mode === 'lan'
-        ? '家里电脑'
-        : '公网服务器';
-  return {
-    alias,
-    baseUrl,
-    activeUrl: baseUrl,
-    sharedUrls: local ? [] : [baseUrl],
-    deviceUrls: local ? [baseUrl] : [],
-    alternateUrls: [],
-    enabled: true,
-    status: 'unchecked',
-    lastError: undefined,
-  };
 }
 
 function fetchHealth(baseUrl: string, signal?: AbortSignal) {
@@ -1565,42 +1538,30 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
    * so the same password fields can never appear twice at once.
    */
   const ledgerKeyCard = (
-    <div className="zc-card">
-      <div className="zc-responsive-header zc-sync-head zc-sync-head--mb">
-        <div>
-          <div className="zc-sync-title">账本密码</div>
-          <div className="zc-sync-desc">
-            这里要填的就是创建账本时设置的“账本密码”，它用于解锁账本数据密钥。服务器账号密码是另一个，填在“客户端同步与服务器连接”里。密钥正文只保留在当前会话内存中。
-          </div>
-        </div>
-        <span className={`zc-sync-status-badge${ledgerKey.unlocked ? ' is-positive' : ''}`}>
-          {ledgerKey.unlocked ? `已解锁 · 第 ${ledgerKey.generation} 代` : ledgerKey.initialized ? '已初始化 · 已锁定' : '未初始化'}
-        </span>
-      </div>
-      {!ledgerKey.unlocked ? (
-        <div className="zc-sync-form-row">
-          <div className="zc-sync-field-grow"><label className="zc-label">账本密码</label><input aria-label="账本密码" className="zc-input" type="password" autoComplete="off" value={ledgerPassword} onChange={(event) => setLedgerPassword(event.target.value)} /></div>
-          {!ledgerKey.initialized && <div className="zc-sync-field-grow"><label className="zc-label">确认账本密码</label><input aria-label="确认账本密码" className="zc-input" type="password" autoComplete="off" value={ledgerPasswordConfirm} onChange={(event) => setLedgerPasswordConfirm(event.target.value)} /></div>}
-          <button type="button" onClick={() => void createOrUnlockLedgerKey()} disabled={ledgerKeyBusy || ledgerPassword.length < 8 || (!ledgerKey.initialized && ledgerPassword !== ledgerPasswordConfirm)} className="zc-btn zc-btn--primary">{ledgerKeyBusy ? '处理中…' : ledgerKey.initialized ? '解锁' : '创建密钥包'}</button>
-          {selected && <button type="button" onClick={() => void fetchRemoteLedgerKey(selected)} disabled={ledgerKeyBusy || !selected.username.trim() || !hasAccountSession(credentials[selected.id])} className="zc-btn">从当前服务器获取</button>}
-        </div>
-      ) : (
-        <div className="zc-sync-form-row">
-          <div className="zc-sync-field-grow--sm"><label className="zc-label">新的账本密码</label><input aria-label="新的账本密码" className="zc-input" type="password" autoComplete="new-password" value={newLedgerPassword} onChange={(event) => setNewLedgerPassword(event.target.value)} /></div>
-          <div className="zc-sync-field-grow--sm"><label className="zc-label">确认新的账本密码</label><input aria-label="确认新的账本密码" className="zc-input" type="password" autoComplete="new-password" value={newLedgerPasswordConfirm} onChange={(event) => setNewLedgerPasswordConfirm(event.target.value)} /></div>
-          <button type="button" onClick={() => void changeLedgerKeyPassword()} disabled={ledgerKeyBusy || newLedgerPassword.length < 8 || newLedgerPassword !== newLedgerPasswordConfirm} className="zc-btn">修改账本密码</button>
-          <button type="button" onClick={() => void rotateLedgerDataKeyNow()} disabled={ledgerKeyBusy || newLedgerPassword.length < 8} className="zc-btn">轮换数据密钥</button>
-          <button type="button" onClick={() => lockLedgerKey()} disabled={ledgerKeyBusy} className="zc-btn">锁定</button>
-        </div>
-      )}
-      {ledgerKeyError && <div className="zc-sync-error">{ledgerKeyError}</div>}
-      {/*
-        * Keyring and ledger identifiers are for support and diagnostics, so they
-        * belong with key management rather than next to the unlock field a
-        * beginner is trying to fill in.
-        */}
-      {ledgerKey.unlocked && ledgerKey.keyringId && <div className="zc-sync-meta zc-sync-meta--spaced">密钥包 {ledgerKey.keyringId} · 账本 {ledgerKey.ledgerId}</div>}
-    </div>
+    <LedgerKeyCard
+      unlocked={ledgerKey.unlocked}
+      initialized={ledgerKey.initialized}
+      generation={ledgerKey.generation}
+      keyringId={ledgerKey.keyringId}
+      ledgerId={ledgerKey.ledgerId}
+      busy={ledgerKeyBusy}
+      error={ledgerKeyError}
+      showFetchRemote={Boolean(selected)}
+      canFetchRemote={Boolean(selected && selected.username.trim() && hasAccountSession(credentials[selected.id]))}
+      ledgerPassword={ledgerPassword}
+      ledgerPasswordConfirm={ledgerPasswordConfirm}
+      newLedgerPassword={newLedgerPassword}
+      newLedgerPasswordConfirm={newLedgerPasswordConfirm}
+      onLedgerPasswordChange={setLedgerPassword}
+      onLedgerPasswordConfirmChange={setLedgerPasswordConfirm}
+      onNewLedgerPasswordChange={setNewLedgerPassword}
+      onNewLedgerPasswordConfirmChange={setNewLedgerPasswordConfirm}
+      onCreateOrUnlock={() => void createOrUnlockLedgerKey()}
+      onFetchRemote={() => { if (selected) void fetchRemoteLedgerKey(selected); }}
+      onChangePassword={() => void changeLedgerKeyPassword()}
+      onRotateDataKey={() => void rotateLedgerDataKeyNow()}
+      onLock={() => lockLedgerKey()}
+    />
   );
 
   const serverPanel = (
@@ -1693,64 +1654,36 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
         )}
 
         {selected && !selectedIsPrimary && (
-          <div className="zc-sync-panel">
-            <div className="zc-responsive-header zc-sync-head zc-sync-head--mb-md">
-              <div>
-                <div className="zc-sync-subtitle">首次配置向导</div>
-                <div className="zc-sync-desc zc-sync-desc--tight">选择服务器位置，先把地址和端口套到当前服务器，再填写账号密码。</div>
-              </div>
-              <div className="zc-sync-actions-end">
-                {WIZARD_MODES.map((item) => (
-                  <button key={item.mode} onClick={() => chooseWizardMode(item.mode)} className={`zc-sync-wizard-tab${wizardMode === item.mode ? ' is-active' : ''}`} title={item.hint}>{item.label}</button>
-                ))}
-              </div>
-            </div>
-            {(wizardMode === 'lan' || wizardMode === 'public') && (
-              <div className={`zc-sync-wizard-grid ${wizardMode === 'public' ? 'is-public' : 'is-single'}`}>
-                <div>
-                  <label className="zc-label" htmlFor="zc-sync-wizard-host">{wizardMode === 'public' ? '公网域名' : '局域网 IP / 主机名'}</label>
-                  <input id="zc-sync-wizard-host" className="zc-input" value={wizardHost} onChange={(e) => setWizardHost(e.target.value)} placeholder={wizardMode === 'public' ? 'ledger.example.com' : '192.168.1.100'} />
-                </div>
-                {wizardMode === 'public' && (
-                  <div>
-                    <label className="zc-label" htmlFor="zc-sync-wizard-path">安全路径</label>
-                    <input id="zc-sync-wizard-path" className="zc-input" value={wizardBasePath} onChange={(e) => setWizardBasePath(e.target.value)} placeholder="/zichan" />
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="zc-sync-inline-row">
-              <button onClick={applyWizard} className="zc-btn">套用到当前服务器</button>
-              <button onClick={() => void applyWizardAndTest()} disabled={testingId === selected.id} className="zc-btn">{testingId === selected.id ? '测试中…' : '套用并测试连通性'}</button>
-              <span className="zc-sync-wizard-preview">
-                {buildBaseUrl({ ...selected, ...wizardPatch(wizardMode, wizardHost, wizardBasePath) })}
-              </span>
-            </div>
-            {selectedRemoteLedgerId && (
-              <div className="zc-sync-remote-alert">
-                <div className="zc-sync-remote-title">此账号已绑定另一个账本</div>
-                <div className="zc-sync-meta">
-                  远端账本 {selectedRemoteLedgerId}。系统会先只读验证远端密码、提交和账本一致性，再保存本机保护备份并原子替换；任何一步失败都会保留本机账本。
-                </div>
-                {joinTarget?.profileId !== selected.id ? (
-                  <button type="button" disabled={busy} onClick={() => { setJoinTarget({ profileId: selected.id, ledgerId: selectedRemoteLedgerId }); setJoinConfirmation(''); setJoinLedgerPassword(''); }} className="zc-btn zc-btn--danger zc-sync-remote-cta">加入远端账本</button>
-                ) : (
-                  <div className="zc-sync-form-row zc-sync-form-row--tight zc-sync-form-row--mt">
-                    <div className="zc-sync-field-fixed">
-                      <label className="zc-label">输入“替换本机”确认</label>
-                      <input aria-label="确认替换本机账本" className="zc-input" value={joinConfirmation} onChange={(event) => setJoinConfirmation(event.target.value)} autoComplete="off" />
-                    </div>
-                    <div className="zc-sync-field-fixed">
-                      <label className="zc-label">远端账本密码</label>
-                      <input aria-label="远端账本密码" className="zc-input" type="password" value={joinLedgerPassword} onChange={(event) => setJoinLedgerPassword(event.target.value)} autoComplete="off" />
-                    </div>
-                    <button type="button" disabled={busy || joinConfirmation !== '替换本机' || joinLedgerPassword.length < 8} onClick={() => void joinRemoteLedger(selected, selectedRemoteLedgerId)} className="zc-btn zc-btn--danger">验证、备份并加入</button>
-                    <button type="button" disabled={busy} onClick={() => { setJoinTarget(null); setJoinConfirmation(''); setJoinLedgerPassword(''); }} className="zc-btn">取消</button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <SyncWizardPanel
+            selected={selected}
+            wizardMode={wizardMode}
+            wizardHost={wizardHost}
+            wizardBasePath={wizardBasePath}
+            testingId={testingId}
+            busy={busy}
+            selectedRemoteLedgerId={selectedRemoteLedgerId}
+            joinTarget={joinTarget}
+            joinConfirmation={joinConfirmation}
+            joinLedgerPassword={joinLedgerPassword}
+            onChooseWizardMode={chooseWizardMode}
+            onWizardHostChange={setWizardHost}
+            onWizardBasePathChange={setWizardBasePath}
+            onApplyWizard={applyWizard}
+            onApplyWizardAndTest={() => void applyWizardAndTest()}
+            onStartJoin={(profileId, ledgerId) => {
+              setJoinTarget({ profileId, ledgerId });
+              setJoinConfirmation('');
+              setJoinLedgerPassword('');
+            }}
+            onCancelJoin={() => {
+              setJoinTarget(null);
+              setJoinConfirmation('');
+              setJoinLedgerPassword('');
+            }}
+            onJoinConfirmationChange={setJoinConfirmation}
+            onJoinLedgerPasswordChange={setJoinLedgerPassword}
+            onConfirmJoin={(profile, ledgerId) => void joinRemoteLedger(profile, ledgerId)}
+          />
         )}
 
         {selected && !selectedIsPrimary && selected.status === 'online' && selected.accountId
@@ -2068,101 +2001,31 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
             * of pushing the everyday status off screen.
             */}
           {conflicts.length > 0 && (
-            <div className="zc-card is-alert is-danger">
-              <div className="zc-responsive-header zc-sync-head">
-                <div>
-                  <div className="zc-sync-title">冲突 <span className="zc-sync-conflict-count">{filteredConflicts.length}/{conflicts.length}</span></div>
-                  <div className="zc-sync-desc">
-                    有两台设备改动了同一条记录。两份都会保留，等你选出要用的那一份；选好后会自动生成一条新记录继续同步。
-                  </div>
-                </div>
-                <div className="zc-sync-actions-end">
-                  <button type="button" onClick={exportConflicts} className="zc-btn">导出 JSON</button>
-                  <button type="button" onClick={() => setShowConflicts((value) => !value)} className={showConflicts ? 'zc-btn' : 'zc-btn zc-btn--primary'}>{showConflicts ? '收起' : '去处理'}</button>
-                </div>
-              </div>
-              {showConflicts && (
-                <>
-                  <div className="zc-sync-conflict-range"><DateRangeBar value={conflictRange} onChange={setConflictRange} compact /></div>
-                  <div className="zc-sync-desc zc-sync-desc--mb">
-                    冲突按原子提交分组，所有设备分支都会保留。可整项选择版本，也可逐字段组合，确认后会生成一条可继续同步的合并提交。
-                  </div>
-                  <div className="zc-sync-conflict-list">
-                    {filteredConflicts.map((c) => (
-                      <section key={c.id} className="zc-sync-conflict-group">
-                        <div className="zc-responsive-header zc-sync-head zc-sync-head--top">
-                          <div>
-                            <div className="zc-sync-subtitle">冲突组 {c.id.slice(0, 8)} · {conflictAggregates(c).length} 个聚合 · {c.remoteCommitIds.length} 个远端提交</div>
-                            <div className="zc-sync-meta">
-                              {formatDateTime(c.at)} · {c.changedPaths.map((path) => path.split('.').map(fieldLabel).join(' / ')).join('，') || '因果分支冲突'}
-                            </div>
-                          </div>
-                          <div className="zc-sync-actions-end">
-                            <button disabled={busy} onClick={() => void keepLocal(c)} className="zc-btn">全部保留本机</button>
-                            <button disabled={busy} onClick={() => void keepSelected(c)} className="zc-btn">采用所选分支</button>
-                            <button disabled={busy} onClick={() => void mergeByFields(c)} className="zc-btn zc-btn--primary">按字段合并</button>
-                          </div>
-                        </div>
-                        {conflictAggregates(c).map((aggregate) => {
-                          const fields = conflictFields(aggregate.branches);
-                          const selectedId = selectedRevision(c, aggregate);
-                          const selectedPayload = aggregate.branches.find((branch) => branch.revisionId === selectedId)?.payload
-                            ?? aggregate.branches[0]?.payload
-                            ?? null;
-                          return (
-                            <div key={aggregate.key} className="zc-sync-conflict-agg">
-                              <div className="zc-responsive-header zc-sync-head zc-sync-head--mb-sm">
-                                <div className="zc-sync-conflict-agg-title">{aggregateTitle(aggregate.type, aggregate.id, selectedPayload, snap)}</div>
-                                <label className="zc-sync-conflict-picker">
-                                  整项采用
-                                  <select className="zc-select zc-sync-conflict-select" value={selectedId} onChange={(event) => chooseBranch(c.id, aggregate.key, event.target.value)}>
-                                    {aggregate.branches.map((branch, index) => <option key={branch.revisionId} value={branch.revisionId}>{branchLabel(branch, index)}</option>)}
-                                  </select>
-                                </label>
-                              </div>
-                              <div className="zc-scroll-x">
-                                <table className="zc-sync-table zc-sync-table--compact">
-                                  <thead><tr>
-                                    <th style={thStyle}>字段</th>
-                                    {aggregate.branches.map((branch, index) => <th key={branch.revisionId} style={thStyle}>{branchLabel(branch, index)}</th>)}
-                                    <th style={thStyle}>字段采用</th>
-                                  </tr></thead>
-                                  <tbody>
-                                    {fields.map((field) => (
-                                      <tr key={field}>
-                                        <td style={tdStyle}>{fieldLabel(field)}</td>
-                                        {aggregate.branches.map((branch) => <td key={branch.revisionId} style={tdStyle} className="zc-sync-cell-wrap">{formatValue(field, branch.payload?.[field], snap)}</td>)}
-                                        <td style={tdStyle}>
-                                          <select aria-label={`冲突字段 ${fieldLabel(field)} 采用`} className="zc-select zc-sync-conflict-field-select" value={selectedFieldRevision(c, aggregate, field)} onChange={(event) => chooseField(c.id, aggregate.key, field, event.target.value)}>
-                                            {aggregate.branches.map((branch, index) => <option key={branch.revisionId} value={branch.revisionId}>{branchLabel(branch, index)}</option>)}
-                                          </select>
-                                        </td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                              <details className="zc-sync-conflict-json">
-                                <summary>查看各分支原始 JSON</summary>
-                                <div className="zc-sync-conflict-branches">
-                                  {aggregate.branches.map((branch, index) => (
-                                    <div key={branch.revisionId}>
-                                      <div className="zc-sync-conflict-branch-label">{branchLabel(branch, index)} · {branch.commitId.slice(0, 8)}</div>
-                                      <code className="zc-sync-conflict-code">{biz(branch.payload)}</code>
-                                    </div>
-                                  ))}
-                                </div>
-                              </details>
-                            </div>
-                          );
-                        })}
-                      </section>
-                    ))}
-                    {filteredConflicts.length === 0 && <div className="zc-sync-conflict-empty">该时间范围内没有待处理冲突。</div>}
-                  </div>
-                </>
-              )}
-            </div>
+            <SyncConflictPanel
+              conflicts={conflicts}
+              filteredConflicts={filteredConflicts}
+              showConflicts={showConflicts}
+              onToggleShow={() => setShowConflicts((value) => !value)}
+              conflictRange={conflictRange}
+              onConflictRangeChange={setConflictRange}
+              busy={busy}
+              snap={snap}
+              onExportConflicts={exportConflicts}
+              onKeepLocal={(group) => void keepLocal(group)}
+              onKeepSelected={(group) => void keepSelected(group)}
+              onMergeByFields={(group) => void mergeByFields(group)}
+              conflictAggregates={conflictAggregates}
+              conflictFields={conflictFields}
+              selectedRevision={selectedRevision}
+              chooseBranch={chooseBranch}
+              selectedFieldRevision={selectedFieldRevision}
+              chooseField={chooseField}
+              aggregateTitle={aggregateTitle}
+              branchLabel={branchLabel}
+              fieldLabel={fieldLabel}
+              formatValue={formatValue}
+              formatPayload={biz}
+            />
           )}
 
         </>}
@@ -2194,32 +2057,3 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
     </div>
   );
 }
-
-/** Fold detailed server connection controls behind a labeled, accessible button. */
-function SyncSection({ id, title, summary, open, onToggle, children }: {
-  id?: string;
-  title: string;
-  summary: string;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} className="zc-card">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="zc-sync-section-toggle"
-      >
-        <span className="zc-sync-section-copy">
-          <span className="zc-sync-section-title">{title}</span>
-          <span className="zc-sync-section-summary">{summary}</span>
-        </span>
-        <span aria-hidden="true" className="zc-sync-section-action">{open ? '收起' : '展开'}</span>
-      </button>
-      {open && <div className="zc-sync-section-body">{children}</div>}
-    </section>
-  );
-}
-import { isTauriRuntime } from '../tauri.js';

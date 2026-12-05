@@ -4,6 +4,7 @@
  * don't re-implement business logic. Previously this lived inline in the web
  * seed; now it's one tested place.
  */
+import { ensureDefaultAccounts } from './account-onboarding.js';
 import { prepareFixedAssetMetadata } from './fixed-workspace.js';
 import {
   D, endOfMonth, isValidDay, todayIn, prepareFixedOperatingEvent, parseAmountExpression, parseFixedOperatingCost, assertFixedOperatingLatest,
@@ -5172,7 +5173,6 @@ export async function importLedger(
     });
     await putAll(store.attachments, data.attachments);
     if ((data.accounts as import('@zichan/core').Account[]).some(isDefaultAccount)) {
-      const { ensureDefaultAccounts } = await import('./account-onboarding.js');
       await ensureDefaultAccounts(store);
     }
     await options.afterImport?.(batchStore);

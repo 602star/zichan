@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-05 — 前端交互一致性、CSV 导出、大文件按域拆分与构建告警清理
+
+- 日期时间输入与文本选择修复：全站替换原生 `<input type="date">` 与 `<input type="time">` 为分段式输入 `SegmentedDateInput`（`YYYY/MM/DD`）与 24 小时制 `SegmentedTimeInput`（`HH:MM(:SS)`），统一全站时间戳格式为 `formatDateTime`，并补充防回归契约测试；修正 `::selection` 选中高亮与卡片拖拽选字误触发点击的问题；优化 `DateRangeBar` 窄屏换行、补齐游戏页「本赛季」快捷区间，修正账单执行历史未入账文案。
+- 窄屏排版与内联样式清理：将物品卡片与物品汇总卡片的投入／回收说明改为双行结构；全站移除最后一处浏览器原生 `window.confirm`（开发重置改为主题化 `ConfirmDialog`）；为流水、账单、游戏记录补齐当前筛选结果 CSV 导出（带 UTF-8 BOM 与公式注入防护）；将 `Transactions`、`Sync`、`Game`、`Manage`、`Settings`、`Convert`、`History` 的大量内联 `style={{ ... }}` 收归至各页面专属样式表。
+- 代码结构按域拆分与构建告警清理：
+  - 将 `styles.css` 拆分为 `styles/{tokens,base,components,layout,responsive,screens}.css`，`forms.tsx` 按业务域拆分为 `forms/{shared,transaction,fixed,game,account,convert}.ts`，`Transactions.tsx` 拆出 `SavedViews`、`AdvancedQueryBuilder`、`TransactionList`、`RefundHistoryDialog`、`BatchEditModal`、`TransactionCharts`、`BudgetTab`、`BillsTab`，`Sync.tsx` 拆出 `SyncSection`、`LedgerKeyCard`、`SyncWizardPanel`、`SyncConflictPanel`。
+  - 将 `packages/core/src/crypto-provider.ts` 对 `@noble/hashes/sha2.js` 及 `packages/db/src/{repository,services}.ts` 对 `./account-onboarding.js` 的无效动态导入改为静态导入，消除 Vite 生产构建的 2 条 `INEFFECTIVE_DYNAMIC_IMPORT` 告警。
+- 验证：`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web` 全部通过（无 `INEFFECTIVE_DYNAMIC_IMPORT` 告警）；全工作区测试：`@zichan/core` 210 项、`@zichan/db` 239 项、`@zichan/logger` 7 项、`@zichan/web` 1076 项全部通过；`@zichan/sync-server` 468 项通过、1 项跳过、1 项为已知 Windows 磁盘计数器不可用导致的 `admin-resources-api.test.ts` 失败。
+
 ## 2026-12-05 — 0.9.1 发布准备
 
 - 同步工作区、桌面壳、安装配置和锁文件至 0.9.1，补齐 schema 134、金额算式输入／恢复、物品与游戏记录布局的使用说明及发布说明。
