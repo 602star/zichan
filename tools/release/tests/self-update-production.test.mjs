@@ -106,6 +106,33 @@ test('signing job signs only a version-matched candidate with an Ed25519 key', a
 });
 
 
+test('signing accepts twenty thousand files and refuses the next file before emitting a feed', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'zichan-release-file-count-'));
+  try {
+    const { privateKey } = generateKeyPairSync('ed25519');
+    const key = join(directory, 'key.pem');
+    const artifact = join(directory, 'zichan-0.9.3.json');
+    await writeFile(key, privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    const candidate = { format: 'zichan-release-v1', version: '0.9.3',
+      schema: { version: 134, name: 'test_schema' },
+      files: Array.from({ length: 20_000 }, (_, i) => ({ path: `web-dist/assets/chunk-${i}.js`, data: '' })),
+    };
+    candidate.files[0].path = 'dist/server.mjs';
+    candidate.files[1].path = 'dist/maintenance.mjs';
+    candidate.files[2].path = 'web-dist/index.html';
+    const script = join(root, 'scripts/release/sign-update-package.mjs');
+    candidate.files.push({ path: 'web-dist/assets/overflow.js', data: '' });
+    await writeFile(artifact, JSON.stringify(candidate));
+    assert.throws(() => execFileSync(process.execPath, [script, 'v0.9.3', key, artifact, directory],
+      { stdio: 'pipe' }), /共 20001 个，上限 20000 个/);
+    await assert.rejects(readFile(join(directory, 'latest.json')), { code: 'ENOENT' });
+    candidate.files.pop();
+    await writeFile(artifact, JSON.stringify(candidate));
+    execFileSync(process.execPath, [script, 'v0.9.3', key, artifact, directory], { stdio: 'pipe' });
+    assert.equal(JSON.parse(await readFile(join(directory, 'latest.json'), 'utf8')).version, '0.9.3');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test('signing accepts large base64 assets and rejects malformed payloads without a stack overflow', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'zichan-release-large-'));
   try {

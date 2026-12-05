@@ -78,6 +78,20 @@ describe('signed stable self updates', () => {
     expect(parseRelease(release, verified).version).toBe('0.3.2');
   });
 
+  it('accepts up to twenty thousand files and reports a package exceeding the file count limit', () => {
+    const content = JSON.parse(release.toString());
+    while (content.files.length < 20_000) {
+      content.files.push({ path: `web-dist/assets/chunk-${content.files.length}.js`, data: '' });
+    }
+    const bytes = Buffer.from(JSON.stringify(content));
+    expect(parseRelease(bytes, { ...feed, sha256: createHash('sha256').update(bytes).digest('hex') }).files).toHaveLength(20_000);
+    content.files.push({ path: 'web-dist/assets/overflow.js', data: '' });
+    const overflow = Buffer.from(JSON.stringify(content));
+    expect(() => parseRelease(overflow, { ...feed,
+      sha256: createHash('sha256').update(overflow).digest('hex'),
+    })).toThrow('共 20001 个，上限 20000 个');
+  });
+
   it('validates multi-megabyte files without overflowing and still rejects malformed base64', () => {
     const content = JSON.parse(release.toString());
     const data = Buffer.alloc(8 * 1024 * 1024, 0x5a).toString('base64');
