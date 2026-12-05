@@ -1,7 +1,8 @@
 import { addMonths, calendarDayInfo, localToday } from '@zichan/core';
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { DialogShell } from './DialogShell.js';
+import { isDateWithinBounds, normalizeDateText, parseCompleteDateText } from './dateTextInput.js';
 import './calendar-date-picker.css';
 import { useCalendarDisplay } from '../calendar-display.js';
 
@@ -37,13 +38,39 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>(granularity);
   const [cursor, setCursor] = useState(() => toCursor(value));
+  const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const preferences = useCalendarDisplay();
 
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7));
-  const select = (next: string) => { onChange(next); setCursor(toCursor(next)); setOpen(false); };
+  const select = (next: string) => { setDraft(next); onChange(next); setCursor(toCursor(next)); setOpen(false); };
+  const commitDraft = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      if (!required) {
+        setDraft('');
+        if (value) onChange('');
+        setCursor(toCursor(''));
+      } else {
+        setDraft(value);
+      }
+      return;
+    }
+    const normalized = normalizeDateText(trimmed);
+    if (normalized && isDateWithinBounds(normalized, '0001-01-01', '9999-12-31')) {
+      setDraft(normalized);
+      if (normalized !== value) onChange(normalized);
+      setCursor(toCursor(normalized));
+    } else {
+      setDraft(value);
+    }
+  };
   const openPicker = () => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     inputRef.current?.focus({ preventScroll: true });
@@ -62,7 +89,7 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const firstYear = Math.floor(year / 12) * 12;
   const displayValue = value
     ? (granularity === 'year' ? `${value.slice(0, 4)} 年` : value)
-    : (granularity === 'year' ? '选择年度' : granularity === 'month' ? '选择月份' : '选择日期');
+    : (granularity === 'year' ? '选择年度' : granularity === 'month' ? '选择月份' : 'YYYY-MM-DD');
   const todayValue = granularity === 'year' ? today.slice(0, 4) : granularity === 'month' ? today.slice(0, 7) : today;
   const todayLabel = granularity === 'year' ? '今年' : granularity === 'month' ? '本月' : '今天';
   const availableViews: View[] = granularity === 'year' ? ['year'] : granularity === 'month' ? ['year', 'month'] : ['year', 'month', 'day'];
@@ -77,25 +104,41 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
       <input
         id={id}
         ref={inputRef}
-        type="date"
-        min="0001-01-01"
-        max="9999-12-31"
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        size={10}
+        placeholder="YYYY-MM-DD"
+        pattern="\d{4}-\d{2}-\d{2}"
         className="zc-calendar-input"
-        value={value}
+        value={draft}
         required={required}
         aria-label={label}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         onChange={(event) => {
           const next = event.target.value;
-          if (!next && required) return;
-          onChange(next);
-          setCursor(toCursor(next));
+          setDraft(next);
+          const trimmed = next.trim();
+          if (!trimmed) {
+            if (!required && value) onChange('');
+            return;
+          }
+          const parsed = parseCompleteDateText(trimmed);
+          if (parsed && isDateWithinBounds(parsed, '0001-01-01', '9999-12-31')) {
+            setDraft(parsed);
+            if (parsed !== value) onChange(parsed);
+            setCursor(toCursor(parsed));
+          }
         }}
+        onBlur={(event) => commitDraft(event.target.value)}
         onKeyDown={(event) => {
           if ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4') {
             event.preventDefault();
             openPicker();
+          } else if (event.key === 'Enter') {
+            commitDraft(event.currentTarget.value);
           }
         }}
       />
