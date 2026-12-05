@@ -80,6 +80,7 @@ import { moduleCurrencyId } from '../currencyPreferences.js';
 import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
 import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { DATE_PRESETS, DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
+import './transactions.css';
 import {
   abortPreparedAttachments,
   commitPreparedAttachment,
@@ -1567,15 +1568,15 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
             })}
           </div>
           {!compactView && <SummaryGrid vm={vm} usesAccounts={usesAccounts} />}
-          <section id="transaction-records" className="zc-ledger-records" aria-busy={transactionPageBusy} style={{ scrollMarginTop: 16 }}>
-            <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: compactView ? 10 : 10 }}>
+          <section id="transaction-records" className="zc-ledger-records zc-tx-section" aria-busy={transactionPageBusy}>
+            <div className="zc-responsive-header zc-tx-head">
               <div>
-                <h2 style={{ margin: 0, fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>{usesAccounts ? '日常流水' : '日常支出'}</h2>
-                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 3 }}>
+                <h2 className="zc-tx-title">{usesAccounts ? '日常流水' : '日常支出'}</h2>
+                <div className="zc-tx-subtitle">
                   {usesAccounts ? '收入、支出、转账、退款和拆分交易；资产买卖与换汇可在“账户”中核对资金流' : '完整记录支出详情；侧栏或移动端“快记”可只填金额'}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div className="zc-tx-actions">
                 {!compactView && reopenGuideControl}
                 {!compactView && <button onClick={openNewTransaction} className="zc-header-primary zc-btn zc-btn--primary">{usesAccounts ? '+ 记账' : '+ 记支出'}</button>}
                 <details className="zc-ledger-more" onKeyDown={(event) => {
@@ -1612,7 +1613,7 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                 </details>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <div className="zc-tx-range-row">
               <DateRangeBar
                 value={activeDateValue}
                 onChange={(next) => setFilters((current) => ({ ...current, range: next.preset, dateFrom: next.from, dateTo: next.to }))}
@@ -1679,28 +1680,28 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
               </div>
             )}
             {showVoided && (
-              <div style={{ borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)', marginBottom: 16 }}>
-                <div style={{ padding: '10px 0', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>已作废流水</div>
+              <div className="zc-tx-voided">
+                <div className="zc-tx-voided-head">已作废流水</div>
                 {(voidedPage?.transactions ?? [])
                   .sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? ''))
                   .map((row) => (
-                    <div key={row.id} className="zc-voided-row" style={{ display: 'grid', gridTemplateColumns: '130px 90px minmax(0, 1fr) 130px 72px', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: '1px solid var(--border)' }}>
-                      <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{row.date}{row.time ? ` ${row.time}` : ''}</span>
-                      <span style={{ ...tagStyle, width: 'fit-content' }}>{TYPE_LABEL[row.type]}</span>
-                      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{transactionSummaryTitle(row, readySnap.payees, categoryLabel(row.category, readySnap.categories))}</span>
-                      <b style={{ textAlign: 'right' }}>{row.amount} {readySnap.assets.find((asset) => asset.id === row.assetId)?.code ?? row.assetId}</b>
-                      <button onClick={() => void restoreTx(row)} className={buttonCls} style={{ padding: '6px 10px' }}>恢复</button>
+                    <div key={row.id} className="zc-voided-row zc-tx-voided-row">
+                      <span className="zc-tx-voided-time">{row.date}{row.time ? ` ${row.time}` : ''}</span>
+                      <span className="zc-tx-voided-tag" style={tagStyle}>{TYPE_LABEL[row.type]}</span>
+                      <span className="zc-tx-voided-title">{transactionSummaryTitle(row, readySnap.payees, categoryLabel(row.category, readySnap.categories))}</span>
+                      <b className="zc-tx-voided-amount">{row.amount} {readySnap.assets.find((asset) => asset.id === row.assetId)?.code ?? row.assetId}</b>
+                      <button onClick={() => void restoreTx(row)} className={`${buttonCls} zc-tx-voided-restore`}>恢复</button>
                     </div>
                   ))}
-                {(voidedPage?.transactions.length ?? 0) === 0 && <div style={{ padding: '12px 0', fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>当前时间范围没有已作废流水。</div>}
+                {(voidedPage?.transactions.length ?? 0) === 0 && <div className="zc-tx-voided-empty">当前时间范围没有已作废流水。</div>}
               </div>
             )}
             {(selectedIds.length > 0 || (compactView && mobileSelectMode)) && (
-              <div className="zc-responsive-action-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--border)' }}>
-                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', fontWeight: 'var(--fw-medium)' }}>
+              <div className="zc-responsive-action-row zc-tx-selection-bar">
+                <span className="zc-tx-selection-label">
                   {selectedIds.length > 0 ? `已选择 ${selectedIds.length} 条流水` : '批量选择模式 · 勾选下方流水'}
                 </span>
-                <span style={{ display: 'flex', gap: 8 }}>
+                <span className="zc-tx-selection-actions">
                   {selectedIds.length > 0 && <button onClick={() => setBatchOpen(true)} className={primaryCls}>批量修改</button>}
                   <button onClick={() => { setSelectedIds([]); setMobileSelectMode(false); }} className={buttonCls}>{selectedIds.length > 0 ? '清空选择' : '完成'}</button>
                 </span>
@@ -1864,12 +1865,12 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
         const budgetTotalOver = budgetTotalActual.gt(budgetTotalAvailable);
         return (
         <div className="zc-card">
-          <div className="zc-responsive-header zc-budget-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, marginBottom: 14 }}>
+          <div className="zc-responsive-header zc-budget-header zc-tx-head zc-tx-head--budget">
             <div>
-              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>{budgetView === 'year' ? `${budgetMonth.slice(0, 4)} 年度预算` : `${budgetMonth} 分类预算`}</div>
-              {!compactView && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4 }}>预算冻结创建时币种，统一折算为 {vm.reportCurrencyCode}；拆分交易进入对应二级分类。</div>}
+              <div className="zc-tx-title">{budgetView === 'year' ? `${budgetMonth.slice(0, 4)} 年度预算` : `${budgetMonth} 分类预算`}</div>
+              {!compactView && <div className="zc-tx-subtitle zc-tx-subtitle--lg">预算冻结创建时币种，统一折算为 {vm.reportCurrencyCode}；拆分交易进入对应二级分类。</div>}
             </div>
-            <div className="zc-budget-controls" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <div className="zc-budget-controls zc-tx-controls-end">
               <div className="zc-segmented" role="tablist" aria-label="预算周期视图">
                 <button type="button" role="tab" aria-selected={budgetView === 'month'} onClick={() => setBudgetView('month')} className={budgetView === 'month' ? 'is-active' : undefined}>月份</button>
                 <button type="button" role="tab" aria-selected={budgetView === 'year'} onClick={() => setBudgetView('year')} className={budgetView === 'year' ? 'is-active' : undefined}>年度</button>
@@ -1884,12 +1885,12 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
             <div className="zc-budget-summary" aria-label="本月总预算汇总">
               <div className="zc-budget-summary-head">
                 <span className="zc-budget-summary-label">本月总预算 · {budgetRows.length} 项</span>
-                <strong style={{ color: budgetTotalOver ? 'var(--negative)' : 'var(--fg)' }}>
+                <strong className={budgetTotalOver ? 'zc-tx-budget-over' : 'zc-tx-budget-ok'}>
                   {budgetTotalOver ? `超支 ${money(budgetTotalRemaining.abs())}` : `剩余 ${money(budgetTotalRemaining)}`}
                 </strong>
               </div>
               <div className="zc-budget-bar">
-                <div style={{ width: `${Math.min(100, Math.max(budgetTotalActual.gt(0) ? 3 : 0, budgetTotalRatio * 100))}%`, background: budgetTotalOver ? 'var(--negative)' : 'var(--accent)' }} />
+                <div className={`zc-tx-budget-fill${budgetTotalOver ? ' is-over' : ''}`} style={{ width: `${Math.min(100, Math.max(budgetTotalActual.gt(0) ? 3 : 0, budgetTotalRatio * 100))}%` }} />
               </div>
               <div className="zc-budget-summary-meta">
                 <span>已用 {money(budgetTotalActual)}</span>
@@ -1901,26 +1902,26 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
             <div className="zc-budget-grid is-year">
               {budgetYearRows.map((row) => (
                 <button key={row.month} onClick={() => { setBudgetMonth(row.month); setBudgetView('month'); }} className="zc-budget-row">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{Number(row.month.slice(5))} 月</b><span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)' }}>{row.rows.length} 项</span></div>
-                  <div style={{ marginTop: compactView ? 8 : 14, fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>预算 {money(row.planned)}</div>
-                  <div style={{ marginTop: 4, fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', color: row.actual.gt(row.planned) ? 'var(--negative)' : 'var(--fg)' }}>实际 {money(row.actual)}</div>
+                  <div className="zc-tx-budget-year-head"><b>{Number(row.month.slice(5))} 月</b><span className="zc-tx-budget-year-count">{row.rows.length} 项</span></div>
+                  <div className={`zc-tx-budget-year-plan${compactView ? ' is-compact' : ''}`}>预算 {money(row.planned)}</div>
+                  <div className={`zc-tx-budget-year-actual${row.actual.gt(row.planned) ? ' is-over' : ''}`}>实际 {money(row.actual)}</div>
                 </button>
               ))}
             </div>
           ) : (
-            <div className="zc-budget-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+            <div className="zc-budget-grid zc-tx-budget-grid-two">
               {budgetRows.map((b) => {
                 const hasCarry = !D(b.carryIn).isZero() || !D(b.carryOut).isZero();
                 return (
                 <button key={b.id ?? b.category} onClick={() => compactView ? setBudgetDetailKey(b.id ?? b.category) : setEditingBudget(snap.budgetCategories.find((x) => x.id === b.id) ?? 'new')} className="zc-budget-row">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>
+                  <div className="zc-tx-budget-row-head">
                     <span>{b.label}</span>
-                    <span style={{ color: b.over ? 'var(--negative)' : b.conversionKnown ? 'var(--fg)' : 'var(--warning)' }}>{b.conversionKnown ? money(b.remaining) : '未折算'}</span>
+                    <span className={b.over ? 'zc-tx-budget-over' : b.conversionKnown ? 'zc-tx-budget-ok' : 'zc-tx-budget-warn'}>{b.conversionKnown ? money(b.remaining) : '未折算'}</span>
                   </div>
                   <div className="zc-budget-bar">
-                    <div style={{ width: `${Math.min(100, Math.max(3, b.usedRatio * 100))}%`, background: b.over ? 'var(--negative)' : 'var(--accent)' }} />
+                    <div className={`zc-tx-budget-fill${b.over ? ' is-over' : ''}`} style={{ width: `${Math.min(100, Math.max(3, b.usedRatio * 100))}%` }} />
                   </div>
-                  <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>
+                  <div className="zc-tx-budget-row-meta">
                     {compactView
                       ? (b.conversionKnown
                         ? `已用 ${money(b.actual)} / ${money(b.available)}${hasCarry && !D(b.carryIn).isZero() ? ` · 结转 ${money(b.carryIn)}` : ''}`
@@ -1930,7 +1931,7 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                 </button>
                 );
               })}
-              {budgetRows.length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>该月份暂无预算</div>}
+              {budgetRows.length === 0 && <div className="zc-tx-budget-empty">该月份暂无预算</div>}
             </div>
           )}
         </div>
@@ -1939,10 +1940,10 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
 
       {activeTab === 'bills' && (
         <div className="zc-card">
-          <div className="zc-responsive-header zc-bills-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <div className="zc-responsive-header zc-bills-header zc-tx-head zc-tx-head--bills">
             <div>
-              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>账单与还款计划</div>
-              {!compactView && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', marginTop: 4 }}>不关联账户也能记录。默认只列计划；处理时可仅标记完成，或明确登记流水。</div>}
+              <div className="zc-tx-title">账单与还款计划</div>
+              {!compactView && <div className="zc-tx-subtitle zc-tx-subtitle--secondary">不关联账户也能记录。默认只列计划；处理时可仅标记完成，或明确登记流水。</div>}
             </div>
             <button onClick={() => openNewBill()} className={primaryCls}>+ 新增账单</button>
           </div>
@@ -1951,17 +1952,14 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
           </div>
           {!compactView && <p className="zc-caption">还款已在消费时记过账，或在其他地方处理完成，可选“仅标记已处理”，不会重复计入支出。只有主动登记流水或开启自动补齐时才会写入收支。</p>}
           {billActionError && <p role="alert">{billActionError}</p>}
-          <div style={{ marginBottom: 14 }}><DateRangeBar value={billRange} onChange={setBillRange} view={billView} onViewChange={setBillView} compact /></div>
+          <div className="zc-tx-range-wrap"><DateRangeBar value={billRange} onChange={setBillRange} view={billView} onViewChange={setBillView} compact /></div>
           {scheduledBacklog.length > 0 && (
-            <div className="zc-bill-backlog-banner" style={{
-              display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-              padding: '10px 12px', marginBottom: 14, background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)',
-            }}>
-              <b style={{ fontSize: 'var(--fs-caption)' }}>待补齐 {scheduledBacklog.length} 期</b>
-              <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>
+            <div className="zc-bill-backlog-banner zc-tx-backlog">
+              <b className="zc-tx-backlog-count">待补齐 {scheduledBacklog.length} 期</b>
+              <span className="zc-tx-backlog-failed">
                 其中失败 {scheduledBacklog.filter((row) => row.status === 'failed').length} 期
               </span>
-              {scheduledBacklog[0] && <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-secondary)' }}>最早：{scheduledBacklog[0].occurrenceDate} · {scheduledBacklog[0].scheduleName}</span>}
+              {scheduledBacklog[0] && <span className="zc-tx-backlog-earliest">最早：{scheduledBacklog[0].occurrenceDate} · {scheduledBacklog[0].scheduleName}</span>}
             </div>
           )}
           {billView === 'list' ? (
@@ -1977,8 +1975,8 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                     <td style={tdStyle}>{s.categoryLabel}</td>
                     <td style={tdStyle}>{num(row.amount, snap.assets.find((asset) => asset.id === row.assetId)?.decimals ?? 8)} {assetCodeOf(row.assetId)}</td>
                     <td style={tdStyle}>{s.nextDate}</td>
-                    <td style={{ ...tdStyle, color: s.status === 'overdue' ? 'var(--negative)' : s.status === 'due' ? 'var(--accent)' : 'var(--fg-subtle)', fontWeight: 'var(--fw-bold)' }}>{scheduleLabel(s.status)}</td>
-                    <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'normal' }}>
+                    <td style={tdStyle} className={`zc-tx-bill-status${s.status === 'overdue' ? ' is-overdue' : s.status === 'due' ? ' is-due' : ''}`}>{scheduleLabel(s.status)}</td>
+                    <td style={tdStyle} className="zc-tx-cell-actions">
                       <div className="zc-bill-row-actions">
                         <button onClick={() => void handleBill(row, 'mark')} disabled={billActionBusy || row.status !== 'active' || s.status === 'completed'} className={buttonCls}>仅标记已处理</button>
                         <button onClick={() => void handleBill(row, 'record')} disabled={billActionBusy || row.status !== 'active' || s.status === 'completed'} className={buttonCls}>登记流水</button>
@@ -1988,7 +1986,7 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                   </tr>
                 );
               })}
-              {vm.schedules.filter((schedule) => isDateInRange(schedule.nextDate, billRange)).length === 0 && <tr><td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={7}>该时间范围内暂无到期交易</td></tr>}
+              {vm.schedules.filter((schedule) => isDateInRange(schedule.nextDate, billRange)).length === 0 && <tr><td style={tdStyle} className="zc-tx-cell-empty" colSpan={7}>该时间范围内暂无到期交易</td></tr>}
             </Table>
             }</>
           ) : (
@@ -2001,39 +1999,35 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
               dateOf={(item) => item.date}
               keyOf={(item) => item.id}
               renderCompact={(item) => <>{item.date.slice(8)} · <b>{item.name}</b> · {item.amount}</>}
-              renderEntry={(item) => <div className="zc-transaction-timeline-entry" style={{ display: 'grid', gridTemplateColumns: '100px 120px minmax(0, 1fr) 130px', gap: 12 }}><span>{item.date}</span><b>{item.typeLabel}</b><span>{item.name} · {item.categoryLabel}</span><b style={{ textAlign: 'right' }}>{item.amount}</b></div>}
-              renderSummary={(rows) => <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{rows.length} 笔待办</span>}
+              renderEntry={(item) => <div className="zc-transaction-timeline-entry zc-tx-timeline-entry zc-tx-timeline-entry--bill"><span>{item.date}</span><b>{item.typeLabel}</b><span>{item.name} · {item.categoryLabel}</span><b className="zc-tx-timeline-bill-amount">{item.amount}</b></div>}
+              renderSummary={(rows) => <span className="zc-tx-timeline-summary">{rows.length} 笔待办</span>}
               onOpen={(item) => compactView ? setBillDetailKey(item.schedule.id) : setEditingSchedule(item.schedule)}
               emptyText="该时间范围内没有定期交易待办。"
             />
           )}
           {compactView ? (
-            <details className="zc-mobile-disclosure" style={{ marginTop: 16 }} open={executionHistory.some((execution) => execution.status === 'failed')}>
+            <details className="zc-mobile-disclosure zc-tx-exec-disclosure" open={executionHistory.some((execution) => execution.status === 'failed')}>
               <summary>
                 执行历史（{executionHistory.length}）
                 {executionHistory.some((execution) => execution.status === 'failed') && (
-                  <span style={{ color: 'var(--negative)', marginLeft: 8 }}>含失败</span>
+                  <span className="zc-tx-exec-failed-badge">含失败</span>
                 )}
               </summary>
-              <div className="zc-scroll-x" style={{ marginTop: 10 }}>
-                <table className="zc-card-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <div className="zc-scroll-x zc-tx-exec-wrap">
+                <table className="zc-card-table zc-tx-exec-table">
                   <thead><tr><th style={thStyle}>计划</th><th style={thStyle}>期次</th><th style={thStyle}>结果</th><th style={thStyle}>尝试时间</th><th style={thStyle}>详情</th><th style={thStyle}></th></tr></thead>
                   <tbody>
                     {executionHistory.map((execution) => (
                       <tr key={execution.id}>
                         <td data-label="计划" style={tdStyle}>{scheduleById.get(execution.scheduleId)?.name ?? execution.scheduleId}</td>
                         <td data-label="期次" style={tdStyle}>{execution.occurrenceDate}</td>
-                        <td data-label="结果" style={{
-                          ...tdStyle,
-                          color: execution.status === 'created' ? 'var(--positive)' : execution.status === 'failed' ? 'var(--negative)' : 'var(--fg-subtle)',
-                          fontWeight: 'var(--fw-bold)',
-                        }}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
+                        <td data-label="结果" style={tdStyle} className={`zc-tx-exec-status${execution.status === 'created' ? ' is-created' : execution.status === 'failed' ? ' is-failed' : ''}`}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
                         <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? formatDateTime(execution.attemptedAt) : '—'}</td>
-                        <td data-label="详情" style={{ ...tdStyle, maxWidth: 320 }}>
+                        <td data-label="详情" style={tdStyle} className="zc-tx-exec-detail">
                           {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? '已生成关联流水' : '未生成流水，具体处理原因见操作历史')}
-                          {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
+                          {execution.status === 'failed' && <div className="zc-tx-exec-retry">已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
                         </td>
-                        <td data-label="操作" style={{ ...tdStyle, textAlign: 'right' }}>
+                        <td data-label="操作" style={tdStyle} className="zc-tx-exec-actions">
                           {execution.status === 'failed' && (
                             <button
                               type="button"
@@ -2045,33 +2039,29 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                         </td>
                       </tr>
                     ))}
-                    {executionHistory.length === 0 && <tr><td colSpan={6} style={{ ...tdStyle, color: 'var(--text-tertiary)' }}>还没有执行记录</td></tr>}
+                    {executionHistory.length === 0 && <tr><td colSpan={6} style={tdStyle} className="zc-tx-cell-empty">还没有执行记录</td></tr>}
                   </tbody>
                 </table>
               </div>
             </details>
           ) : (
-          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', marginBottom: 10 }}>执行历史</div>
+          <div className="zc-tx-exec-section">
+            <div className="zc-tx-exec-title">执行历史</div>
             <div className="zc-scroll-x">
-              <table className="zc-card-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <table className="zc-card-table zc-tx-exec-table">
                 <thead><tr><th style={thStyle}>计划</th><th style={thStyle}>期次</th><th style={thStyle}>结果</th><th style={thStyle}>尝试时间</th><th style={thStyle}>详情</th><th style={thStyle}></th></tr></thead>
                 <tbody>
                   {executionHistory.map((execution) => (
                     <tr key={execution.id}>
                       <td data-label="计划" style={tdStyle}>{scheduleById.get(execution.scheduleId)?.name ?? execution.scheduleId}</td>
                       <td data-label="期次" style={tdStyle}>{execution.occurrenceDate}</td>
-                      <td data-label="结果" style={{
-                        ...tdStyle,
-                        color: execution.status === 'created' ? 'var(--positive)' : execution.status === 'failed' ? 'var(--negative)' : 'var(--fg-subtle)',
-                        fontWeight: 'var(--fw-bold)',
-                      }}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
+                      <td data-label="结果" style={tdStyle} className={`zc-tx-exec-status${execution.status === 'created' ? ' is-created' : execution.status === 'failed' ? ' is-failed' : ''}`}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
                       <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? formatDateTime(execution.attemptedAt) : '—'}</td>
-                      <td data-label="详情" style={{ ...tdStyle, maxWidth: 320 }}>
+                      <td data-label="详情" style={tdStyle} className="zc-tx-exec-detail">
                         {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? '已生成关联流水' : '未生成流水，具体处理原因见操作历史')}
-                        {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
+                        {execution.status === 'failed' && <div className="zc-tx-exec-retry">已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
                       </td>
-                      <td data-label="操作" style={{ ...tdStyle, textAlign: 'right' }}>
+                      <td data-label="操作" style={tdStyle} className="zc-tx-exec-actions">
                         {execution.status === 'failed' && (
                           <button
                             type="button"
@@ -2083,7 +2073,7 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                       </td>
                     </tr>
                   ))}
-                  {executionHistory.length === 0 && <tr><td colSpan={6} style={{ ...tdStyle, color: 'var(--text-tertiary)' }}>还没有执行记录</td></tr>}
+                  {executionHistory.length === 0 && <tr><td colSpan={6} style={tdStyle} className="zc-tx-cell-empty">还没有执行记录</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -2885,7 +2875,7 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
         )}
         {vm.groups.some(expandedDay) && <table className="zc-transaction-table zc-transaction-columns" aria-hidden="true">{columns()}</table>}
       </>}
-      {vm.groups.length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)', padding: '20px 0' }}>暂无流水</div>}
+      {vm.groups.length === 0 && <div className="zc-tx-empty-list">暂无流水</div>}
       {vm.groups.map((g) => {
         const expanded = expandedDay(g);
         const hasDayIncome = !D(g.income).isZero();
@@ -3005,29 +2995,28 @@ function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit,
                       />
                     </span></td>
                   )}
-                  <td className="zc-transaction-date" style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>{compact ? tx.date : tx.time?.slice(0, 5) || tx.date.slice(5)}{compact && tx.time ? <span className="zc-transaction-time"><br />{tx.time}</span> : null}</td>
+                  <td className="zc-transaction-date zc-tx-row-date">{compact ? tx.date : tx.time?.slice(0, 5) || tx.date.slice(5)}{compact && tx.time ? <span className="zc-transaction-time"><br />{tx.time}</span> : null}</td>
                   <td
-                    className="zc-transaction-category"
-                    style={{ color: tx.type === 'income' || tx.type === 'refund' ? 'var(--positive)' : tx.type === 'expense' ? 'var(--negative)' : 'var(--accent)' }}
+                    className={`zc-transaction-category zc-tx-row-type${tx.type === 'income' || tx.type === 'refund' ? ' is-positive' : tx.type === 'expense' ? ' is-negative' : ''}`}
                     title={item.categoryLabel}
                   >
                     <span className="zc-transaction-category-label">{item.categoryLabel}</span>
                   </td>
-                  <td className="is-numeric zc-transaction-amount" style={{ fontSize: 'var(--fs-body)', ...amountColor(item.signedAmount) }}>
+                  <td className="is-numeric zc-transaction-amount zc-tx-row-amount" style={amountColor(item.signedAmount)}>
                     <span className="zc-transaction-amount-original">{tx.type === 'transfer' ? '' : tx.type === 'income' || tx.type === 'refund' || (tx.type === 'adjustment' && tx.adjustmentDirection === 'increase') ? '+' : '-'}{num(tx.amount, item.assetDecimals)} {item.assetCode}</span>
                     {refundChip && <><button type="button" className="zc-refund-chip" aria-label={`查看 ${title} 的退款记录`} title={`${refundChip.title}；此处按原支出币种显示冲减额，实际到账金额见退款记录。`} onClick={(event) => { event.stopPropagation(); onManageRefunds(tx); }}>{refundChip.label}</button>
                       <span className="zc-refund-net" title="原支出减累计退款冲减，期间统计仍按退款归属设置计算">净支出 {num(remaining, item.assetDecimals)} {item.assetCode}</span></>}
                   </td>
-                  <td className="zc-transaction-summary" style={{ minWidth: 0 }}>
-                    <span className="zc-transaction-summary-title" style={{ display: 'block', fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
-                    <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-                      <span className="zc-transaction-details-desktop" style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>
+                  <td className="zc-transaction-summary zc-tx-row-summary">
+                    <span className="zc-transaction-summary-title zc-tx-row-title">{title}</span>
+                    <span className="zc-tx-row-sub">
+                      <span className="zc-transaction-details-desktop zc-tx-row-meta">
                         {details}
                       </span>
-                      {mobileDetails && <span className="zc-transaction-details-mobile" style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{mobileDetails}</span>}
+                      {mobileDetails && <span className="zc-transaction-details-mobile zc-tx-row-meta">{mobileDetails}</span>}
                     </span>
                   </td>
-                  {usesAccounts && <td className="zc-transaction-account"><span title={item.accountName} className={item.statusLabel === '已对账' ? 'zc-ledger-stamp' : undefined} style={{ fontSize: 'var(--fs-meta)', color: item.statusLabel === '已对账' ? 'var(--accent)' : 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>{compact ? item.statusLabel : item.accountName}</span></td>}
+                  {usesAccounts && <td className="zc-transaction-account"><span title={item.accountName} className={`zc-tx-row-account${item.statusLabel === '已对账' ? ' zc-ledger-stamp is-cleared' : ''}`}>{compact ? item.statusLabel : item.accountName}</span></td>}
                   <td className="zc-transaction-actions">
                     <button type="button" aria-label={`查看 ${title} 的详情`} onClick={(event) => {
                       event.stopPropagation();

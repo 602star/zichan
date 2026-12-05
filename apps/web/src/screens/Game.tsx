@@ -34,6 +34,7 @@ import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { useUndo } from '../ui/UndoToast.js';
 import { CardHeader } from '../ui/CardHeader.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
+import './game.css';
 
 const REC_LABEL: Record<GameRecordType, string> = {
   buy_currency: '游戏币买入', sell_currency: '游戏币卖出', produce: '游戏币产出', consume: '游戏币消耗',
@@ -54,12 +55,11 @@ const EXPENSE_BADGE_TYPES = new Set<GameRecordType>([
   'buy_currency', 'buy_equipment', 'buy_material', 'topup', 'season_pass', 'account_cost', 'boosting_cost', 'other_expense',
 ]);
 
-function recBadge(type: GameRecordType) {
-  const base = { padding: '3px 9px', borderRadius: 'var(--r-sm)', fontSize: 'var(--fs-meta)', fontWeight: 'var(--fw-medium)', flexShrink: 0, whiteSpace: 'nowrap' } as const;
-  if (EXPENSE_BADGE_TYPES.has(type)) return { ...base, background: 'var(--accent-soft)', color: 'var(--accent)' };
-  if (type === 'fee') return { ...base, background: 'color-mix(in srgb, var(--negative) 13%, var(--surface))', color: 'var(--negative)' };
-  if (type === 'produce' || type === 'consume') return { ...base, background: 'var(--surface-2)', color: 'var(--text-tertiary)' };
-  return { ...base, background: 'color-mix(in srgb, var(--positive) 13%, var(--surface))', color: 'var(--positive)' };
+function recBadgeClass(type: GameRecordType): string {
+  if (EXPENSE_BADGE_TYPES.has(type)) return 'zc-game-badge is-expense';
+  if (type === 'fee') return 'zc-game-badge is-fee';
+  if (type === 'produce' || type === 'consume') return 'zc-game-badge is-neutral';
+  return 'zc-game-badge';
 }
 
 function cashflowDraft(value: GameRecordFormValue, role: 'settlement' | 'fee', usesAccounts: boolean): GameCashflowDraft {
@@ -219,34 +219,32 @@ export function Game() {
 
   if (!vm) {
     return (
-      <div className="zc-card" style={{ maxWidth: 620, margin: '8vh auto 0' }}>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent)', fontWeight: 'var(--fw-medium)' }}>首次使用</div>
-        <h2 style={{ margin: '8px 0 0', fontSize: 'var(--fs-display)' }}>{selectedGame ? '创建当前赛季' : '开始记录游戏'}</h2>
-        <p style={{ margin: '10px 0 20px', color: 'var(--text-secondary)', fontSize: 'var(--fs-body)', lineHeight: 1.65 }}>
+      <div className="zc-card zc-game-onboarding">
+        <div className="zc-game-onboarding-kicker">首次使用</div>
+        <h2 className="zc-game-onboarding-title">{selectedGame ? '创建当前赛季' : '开始记录游戏'}</h2>
+        <p className="zc-game-onboarding-copy">
           {selectedGame
             ? `“${selectedGame.name}”还没有赛季。创建后即可直接添加记录，游戏账号仍可留空。`
             : '只需填写游戏名称。系统会同时创建一个从今天开始的“当前赛季”，游戏账号以后需要时再添加。'}
         </p>
         <form onSubmit={(event) => { event.preventDefault(); void startFirstGame(); }}>
           {!selectedGame && (
-            <label style={{ display: 'block', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>
+            <label className="zc-game-field-label">
               游戏名称
               <input
                 autoFocus={!compactView}
                 value={newGameName}
                 onChange={(event) => setNewGameName(event.target.value)}
                 placeholder="例如：最终幻想 XIV"
-                className="zc-input"
-                style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 7 }}
+                className="zc-input zc-game-field-control"
               />
             </label>
           )}
-          {createGameError && <div role="alert" style={{ marginTop: 10, color: 'var(--negative)', fontSize: 'var(--fs-caption)' }}>{createGameError}</div>}
+          {createGameError && <div role="alert" className="zc-game-error">{createGameError}</div>}
           <button
             type="submit"
             disabled={creatingGame || (!selectedGame && !newGameName.trim())}
-            className="zc-btn zc-btn--primary"
-            style={{ minHeight: 42, marginTop: 18, opacity: creatingGame || (!selectedGame && !newGameName.trim()) ? 0.55 : 1 }}
+            className="zc-btn zc-btn--primary zc-game-onboarding-submit"
           >
             {creatingGame ? '正在创建…' : selectedGame ? '创建并进入' : '开始记录'}
           </button>
@@ -266,7 +264,7 @@ export function Game() {
   const detailUnvalued = detailRecord?.nativeAmount === '—' || !!(detailAssetCode && vm.missingRateAssetCodes.includes(detailAssetCode));
   const openRecord = (record: GameRecord) => openMobile(`record:${record.id}`);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+    <div className="zc-game-page">
       {detailRecord ? <>
         <MobilePageHeader title="游戏记录" onBack={backMobile} backLabel="返回赛季" />
         <section className="zc-paper-detail">
@@ -287,31 +285,30 @@ export function Game() {
           缺少 {vm.missingRateAssetCodes.join('、')} → {vm.reportCurrencyCode} 的价格标记；相关游戏记录未计入赛季汇总。请在“数据管理 → 价格标记”补录后重新查看。
         </div>
       )}
-      <div className="zc-game-header" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      <div className="zc-game-header">
         {activeGames.length > 1 ? (
           <select
-            className="zc-select"
+            className="zc-select zc-game-select"
             aria-label="当前游戏"
             value={selectedGameId}
             onChange={(e) => { setGameId(e.target.value); setSeasonId(null); setServerFilter(''); setAccountFilter(''); setPreferredAccountId(undefined); }}
-            style={{ width: 180, fontWeight: 'var(--fw-bold)', fontSize: 'var(--fs-title)' }}
           >
             {activeGames.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
         ) : (
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>{vm.gameName}</div>
+          <div className="zc-game-title">{vm.gameName}</div>
         )}
         {vm.gameTags && <span style={tagStyle}>{vm.gameTags}</span>}
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>账号 · {vm.accountNames}</span>
-        <div style={{ flex: 1 }} />
-        <div className="zc-game-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <span className="zc-game-accounts-label">账号 · {vm.accountNames}</span>
+        <div className="zc-game-spacer" />
+        <div className="zc-game-actions">
           <button onClick={() => setAddAccount(true)} className="zc-btn">+ 账号</button>
           <button onClick={() => setEditSeason('new')} className="zc-btn">+ 赛季</button>
           <button onClick={() => setEditRec('new')} className="zc-btn zc-btn--primary">+ 记录</button>
         </div>
       </div>
 
-      <div className="zc-game-season-bar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div className="zc-game-season-bar">
         <button
           type="button"
           aria-pressed={vm.activeId === ALL_GAME_RECORDS}
@@ -327,15 +324,14 @@ export function Game() {
           className={`zc-btn${vm.activeId === UNASSIGNED_GAME_RECORDS ? ' zc-btn--primary' : ''}`}
         >
           未分配赛季
-          {vm.unassignedCount > 0 && <span style={{ marginLeft: 6, fontSize: 'var(--fs-meta)', opacity: 0.8 }}>{vm.unassignedCount}</span>}
+          {vm.unassignedCount > 0 && <span className="zc-game-unassigned-count">{vm.unassignedCount}</span>}
         </button>
         {vm.tabs.length > 0 && (
           <select
             aria-label="选择赛季"
-            className="zc-select"
+            className={`zc-select zc-game-season-select${vm.season ? ' is-season' : ''}`}
             value={vm.activeId}
             onChange={(event) => setSeasonId(event.target.value)}
-            style={{ minWidth: 210, maxWidth: 320, fontWeight: vm.season ? 'var(--fw-bold)' : undefined }}
           >
             {(['active', 'upcoming', 'ended'] as const).map((status) => {
               const items = vm.tabs.filter((tab) => tab.rawStatus === status);
@@ -357,15 +353,11 @@ export function Game() {
         )}
         {vm.season && (
           <>
-            <span style={{
-              ...tagStyle,
-              background: vm.season.status === 'active' ? 'var(--accent-soft)' : 'var(--surface-2)',
-              color: vm.season.status === 'active' ? 'var(--accent)' : 'var(--text-secondary)',
-            }}>
+            <span className={`zc-game-season-status${vm.season.status === 'active' ? ' is-active' : ''}`}>
               {vm.season.status === 'active' ? '进行中' : vm.season.status === 'upcoming' ? '未开始' : '已结束'}
             </span>
-            <div style={{ flex: 1 }} />
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="zc-game-spacer" />
+            <div className="zc-game-season-actions">
               <button type="button" className="zc-btn zc-btn--outline" onClick={() => setEditSeason(vm.season!)}>编辑赛季</button>
               {vm.season.status !== 'ended' && (
                 <button type="button" className="zc-btn zc-btn--outline" onClick={() => setEndingSeason(vm.season!)}>结束赛季</button>
@@ -387,15 +379,15 @@ export function Game() {
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div className="zc-game-toolbar">
         {(['overview', 'list', 'year', 'month', 'day'] as const).map((mode) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)} className={`zc-btn${view === mode ? ' zc-btn--primary' : ''}`}>{mode === 'overview' ? '赛季概览' : mode === 'list' ? '记录流' : mode === 'year' ? '年度' : mode === 'month' ? '月历' : '单日'}</button>)}
-        <div style={{ flex: 1 }} />
+        <div className="zc-game-spacer" />
         {compactView && <button type="button" className="zc-btn zc-btn--outline" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>{filtersOpen ? '收起筛选' : serverFilter || accountFilter || recordTypeFilter !== 'all' ? '筛选 · 已启用' : '筛选'}</button>}
         {(!compactView || filtersOpen) && <>
         {vm.servers.length > 0 && (
           <select
             aria-label="游戏区服筛选"
-            className="zc-select"
+            className="zc-select zc-game-filter-server"
             value={serverFilter}
             onChange={(event) => {
               const nextServer = event.target.value;
@@ -405,14 +397,13 @@ export function Game() {
                 if (selectedAcc?.serverName?.trim() !== nextServer) setAccountFilter('');
               }
             }}
-            style={{ width: 136 }}
           >
             <option value="">全部区服</option>
             {vm.servers.map((server) => <option key={server} value={server}>{server}</option>)}
           </select>
         )}
         {filteredAccountOptions.length > 0 && (
-          <select aria-label="游戏账号筛选" className="zc-select" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)} style={{ width: 168 }}>
+          <select aria-label="游戏账号筛选" className="zc-select zc-game-filter-account" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)}>
             <option value="">全部账号</option>
             {filteredAccountOptions.map((account) => (
               <option key={account.id} value={account.id}>
@@ -421,7 +412,7 @@ export function Game() {
             ))}
           </select>
         )}
-        <select aria-label="游戏记录类型筛选" className="zc-select" value={recordTypeFilter} onChange={(event) => setRecordTypeFilter(event.target.value as typeof recordTypeFilter)} style={{ width: 160 }}>
+        <select aria-label="游戏记录类型筛选" className="zc-select zc-game-filter-type" value={recordTypeFilter} onChange={(event) => setRecordTypeFilter(event.target.value as typeof recordTypeFilter)}>
           <option value="all">全部记录类型</option>
           {REC_TYPE_GROUPS.map((group) => (
             <optgroup key={group.label} label={group.label}>
@@ -450,18 +441,18 @@ export function Game() {
           </button>
         ) : undefined}
       />
-      {(serverFilter || accountFilter || recordTypeFilter !== 'all') && <button className="zc-btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setServerFilter(''); setAccountFilter(''); setRecordTypeFilter('all'); }}>清除其他筛选</button>}
+      {(serverFilter || accountFilter || recordTypeFilter !== 'all') && <button className="zc-btn zc-game-clear-filters" onClick={() => { setServerFilter(''); setAccountFilter(''); setRecordTypeFilter('all'); }}>清除其他筛选</button>}
       {saveNotice && <div role="status" className="zc-meta">{saveNotice}</div>}
       {vm.activeId === UNASSIGNED_GAME_RECORDS && <p className="zc-meta">这些记录尚未分配赛季。点击记录编辑，即可选择所属赛季；不会自动改动历史归属。</p>}
 
-      {view === 'overview' ? <><div className="zc-game-overview-grid" style={{ minWidth: 0 }}>
+      {view === 'overview' ? <><div className="zc-game-overview-grid">
         <div className="zc-card">
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', fontWeight: 'var(--fw-medium)' }}>{vm.scopeName} · 净收益（{vm.reportCurrencyCode}）</div>
-          <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 'var(--fw-bold)', marginTop: 8, letterSpacing: 0, color: vm.net >= 0 ? 'var(--positive)' : 'var(--negative)' }}>
+          <div className="zc-game-net-label">{vm.scopeName} · 净收益（{vm.reportCurrencyCode}）</div>
+          <div className={`zc-game-net-value${vm.net >= 0 ? ' is-positive' : ' is-negative'}`}>
             {signedMoney(vm.net)}
           </div>
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4, fontWeight: 'var(--fw-regular)' }}>{vm.range}</div>
-          <div className="zc-card-band is-inset zc-game-kpi-grid" style={{ marginTop: 20 }}>
+          <div className="zc-game-net-range">{vm.range}</div>
+          <div className="zc-card-band is-inset zc-game-kpi-grid zc-game-kpi-band">
             {[
               ['收入', money(vm.income), 'var(--positive)'],
               ['支出', money(vm.expense), 'var(--negative)'],
@@ -471,9 +462,9 @@ export function Game() {
               <CardMetric key={l} className="is-detail" label={l} value={v} tone={c === 'var(--positive)' ? 'positive' : c === 'var(--negative)' ? 'negative' : 'default'} />
             ))}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>游戏时长 · {vm.season ? `${vm.hours} h` : '—'}</span>
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', textAlign: 'right' }}>记录余额（参考） · {vm.currencyBalances.length
+          <div className="zc-game-meta-footer">
+            <span>游戏时长 · {vm.season ? `${vm.hours} h` : '—'}</span>
+            <span className="zc-game-meta-balance">记录余额（参考） · {vm.currencyBalances.length
               ? vm.currencyBalances.map((row) => `${num(row.balance, 2)} ${row.currencyName}`).join(' · ')
               : '暂无通货记录'}</span>
           </div>
@@ -494,7 +485,7 @@ export function Game() {
               return (
                 <div id={`game-record-${r.raw.id}`} className="zc-game-record-row" key={r.raw.id} role="button" tabIndex={0} aria-label={`查看游戏记录 ${r.item || REC_LABEL[r.type]}`} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRecord(r.raw); } }} onClick={() => openRecord(r.raw)} title="查看记录">
                   <span className="zc-game-record-date">{r.date.slice(5)}</span>
-                  <span style={recBadge(r.type)}>{REC_LABEL[r.type]}</span>
+                  <span className={recBadgeClass(r.type)}>{REC_LABEL[r.type]}</span>
                   <span className="zc-game-record-amount" style={amountColor(r.amt)}>
                     {D(r.amountExact).isZero() ? money(0) : signedMoney(r.amountExact)}
                   </span>
@@ -512,7 +503,7 @@ export function Game() {
         </div>
       </div>
 
-      <MobileDisclosure title={vm.byServer.length > 1 ? '区服、账号效率与类型拆分' : '账号效率与类型拆分'}><div className="zc-game-detail-grid" style={{ gridTemplateColumns: vm.byServer.length > 1 ? 'repeat(auto-fit, minmax(260px, 1fr))' : accountOptions.length > 0 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }}>
+      <MobileDisclosure title={vm.byServer.length > 1 ? '区服、账号效率与类型拆分' : '账号效率与类型拆分'}><div className={`zc-game-detail-grid ${vm.byServer.length > 1 ? 'is-multi' : accountOptions.length > 0 ? 'is-pair' : 'is-single'}`}>
         {vm.byServer.length > 1 && <EfficiencyPanel title="区服效率" rows={vm.byServer.map((r) => ({ ...r, label: r.label }))} />}
         {accountOptions.length > 0 && <EfficiencyPanel title="账号效率" rows={vm.byAccount.map((r) => ({ ...r, label: r.label }))} />}
         <EfficiencyPanel title="类型拆分" rows={vm.byType.map((r) => ({ ...r, label: REC_LABEL[r.id as GameRecordType] ?? r.label }))} />
@@ -536,7 +527,7 @@ export function Game() {
             ].filter(Boolean).join(' · ');
             return (
               <div className="zc-game-timeline-entry">
-                <span style={recBadge(record.type)}>{REC_LABEL[record.type]}</span>
+                <span className={recBadgeClass(record.type)}>{REC_LABEL[record.type]}</span>
                 <b className="zc-game-timeline-amount" style={amountColor(record.amt)}>{D(record.amountExact).isZero() ? money(0) : signedMoney(record.amountExact)}</b>
                 <span className="zc-game-timeline-acc">{record.acc}</span>
                 <span className="zc-game-timeline-detail" title={detail || undefined}>{detail || '—'}</span>
@@ -546,7 +537,7 @@ export function Game() {
           renderSummary={(rows) => {
             const income = rows.filter((row) => D(row.amountExact).gt(0)).reduce((total, row) => total.plus(row.amountExact), D(0));
             const expense = rows.filter((row) => D(row.amountExact).lt(0)).reduce((total, row) => total.plus(row.amountExact), D(0)).abs();
-            return <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>收 {money(income)} · 支 {money(expense)}</span>;
+            return <span className="zc-game-timeline-summary">收 {money(income)} · 支 {money(expense)}</span>;
           }}
           onOpen={(record) => openRecord(record.raw)}
           emptyText="该时间范围内没有游戏记录。"
@@ -653,7 +644,7 @@ export function Game() {
           }}
           onCancel={() => setEndingSeason(null)}
         >
-          <p style={{ margin: 0, lineHeight: 1.65 }}>
+          <p className="zc-game-dialog-copy">
             状态将改为<strong>已结束</strong>，结束日期设为 <strong>{endingSeason.endDate || localToday()}</strong>。结束后仍可查看历史统计，也可随时通过“编辑赛季”重新开启。
           </p>
         </ConfirmDialog>
@@ -676,17 +667,16 @@ export function Game() {
           }}
           onCancel={() => setMergingSeason(null)}
         >
-          <p style={{ margin: '0 0 12px', lineHeight: 1.65 }}>
+          <p className="zc-game-dialog-copy--spaced">
             将“<strong>{formatGameSeasonLabel(mergingSeason)}</strong>”下的 <strong>{vm.seasonRecordCount}</strong> 条记录全部迁移到目标赛季；原赛季会标记为已合并并从赛季列表隐藏。
           </p>
-          <label style={{ display: 'block', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>
+          <label className="zc-game-field-label">
             目标赛季
             <select
               aria-label="合并目标赛季"
-              className="zc-select"
+              className="zc-select zc-game-field-control"
               value={mergeTargetId}
               onChange={(event) => setMergeTargetId(event.target.value)}
-              style={{ display: 'block', width: '100%', marginTop: 6 }}
             >
               {vm.mergeTargets.map((target) => (
                 <option key={target.id} value={target.id}>
@@ -709,23 +699,23 @@ function EfficiencyPanel(props: {
   const max = Math.max(...props.rows.map((r) => Math.abs(r.net)), 1);
   return (
     <div className="zc-card">
-      <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)', marginBottom: 12 }}>{props.title}</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="zc-game-eff-title">{props.title}</div>
+      <div className="zc-game-eff-list">
         {props.rows.map((r) => (
           <div key={r.id}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 5 }}>
-              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.label}</span>
-              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', ...amountColor(r.net) }}>{signedMoney(r.net)}</span>
+            <div className="zc-game-eff-head">
+              <span className="zc-game-eff-label">{r.label}</span>
+              <span className="zc-game-eff-net" style={amountColor(r.net)}>{signedMoney(r.net)}</span>
             </div>
-            <div style={{ height: 7, background: 'var(--surface-2)', borderRadius: 'var(--r-pill)', overflow: 'hidden' }}>
-              <div style={{ height: 7, width: `${Math.abs(r.net) / max * 100}%`, background: r.net >= 0 ? 'var(--positive)' : 'var(--negative)', borderRadius: 'var(--r-pill)' }} />
+            <div className="zc-game-eff-track">
+              <div className={`zc-game-eff-bar${r.net >= 0 ? ' is-positive' : ''}`} style={{ width: `${Math.abs(r.net) / max * 100}%` }} />
             </div>
-            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 4 }}>
+            <div className="zc-game-eff-meta">
               收入 {money(r.income)} · 支出 {money(r.expense)} · {r.records} 条
             </div>
           </div>
         ))}
-        {props.rows.length === 0 && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>暂无记录</div>}
+        {props.rows.length === 0 && <div className="zc-game-eff-empty">暂无记录</div>}
       </div>
     </div>
   );

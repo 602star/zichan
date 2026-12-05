@@ -52,7 +52,7 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
   const netNote = summary.mixedCurrency
     ? '多币种请分别筛选'
     : summary.totalRecovered && D(summary.totalRecovered).gt(0)
-      ? `投入 ${money(summary.totalInvested!, summary.currencySymbol)} · 回收 ${money(summary.totalRecovered, summary.currencySymbol)}`
+      ? <span className="zc-fixed-card-cost-breakdown"><span>投入 {money(summary.totalInvested!, summary.currencySymbol)}</span><span>回收 {money(summary.totalRecovered, summary.currencySymbol)}</span></span>
       : summary.totalInvested !== undefined
         ? `累计投入 ${money(summary.totalInvested, summary.currencySymbol)}`
         : undefined;
@@ -170,6 +170,6 @@ function FixedInventoryRows({ item, parts, selected, onChoose, onOpen, action, u
   action: React.ReactNode; unitCost: React.ReactNode; purchase: string;
 }) {
   return <><tr className="zc-fixed-inventory-row" data-fixed-item={item.id}><td><label className="zc-check-target"><input type="checkbox" disabled={!!item.raw.archivedAt} aria-label={`选择 ${item.name}`} checked={selected} onChange={onChoose} /></label></td><td><button type="button" className="zc-workspace-link" onClick={() => onOpen(item)}>{item.name}</button><small>{item.categoryParent} / {item.category}</small><small>{purchase}</small></td>
-    <td data-label="累计净投入">{money(item.net, item.currencySymbol)}{D(item.recovered).gt(0) && <small>投入 {money(item.invested, item.currencySymbol)} · 回收 {money(item.recovered, item.currencySymbol)}</small>}{item.installedComponents.length > 0 && <small>含 {item.installedComponents.length} 件配件</small>}</td><td data-label="参考现值">{item.referenceValue !== undefined ? money(item.referenceValue, item.currencySymbol) : '未记录'}</td><td data-label="使用成本">{unitCost}</td><td data-label="状态与提醒">{item.status}{item.reminders.map((reminder) => <small className="zc-fixed-warning" key={reminder.id}>{reminder.label} · {reminder.days < 0 ? `逾期 ${-reminder.days} 天` : `剩 ${reminder.days} 天`}</small>)}{item.consumables.some((row) => row.needsAttention) && <small className="zc-fixed-warning">有耗材待处理</small>}</td><td>{action}</td></tr>
+    <td data-label="累计净投入">{money(item.net, item.currencySymbol)}{D(item.recovered).gt(0) && <span className="zc-fixed-card-cost-breakdown"><small>投入 {money(item.invested, item.currencySymbol)}</small><small>回收 {money(item.recovered, item.currencySymbol)}</small></span>}{item.installedComponents.length > 0 && <small>含 {item.installedComponents.length} 件配件</small>}</td><td data-label="参考现值">{item.referenceValue !== undefined ? money(item.referenceValue, item.currencySymbol) : '未记录'}</td><td data-label="使用成本">{unitCost}</td><td data-label="状态与提醒">{item.status}{item.reminders.map((reminder) => <small className="zc-fixed-warning" key={reminder.id}>{reminder.label} · {reminder.days < 0 ? `逾期 ${-reminder.days} 天` : `剩 ${reminder.days} 天`}</small>)}{item.consumables.some((row) => row.needsAttention) && <small className="zc-fixed-warning">有耗材待处理</small>}</td><td>{action}</td></tr>
     {parts.map((part) => <tr className="zc-fixed-part-row" key={part.id}><td /><td><button type="button" className="zc-workspace-link" onClick={() => onOpen(part)}>配件：{part.name}</button></td><td colSpan={5}>费用已计入 {item.name}，不另行汇总。{part.installedIn ? ` 当前安装于 ${part.installedIn}` : ' 当前未安装'}</td></tr>)}</>;
 }

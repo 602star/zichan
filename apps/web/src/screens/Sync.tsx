@@ -9,6 +9,7 @@ import {
 import { ProfileOperations, type ProfileOperation } from '../profile-operation.js';
 import { revokeConnectionSession } from '../revoke-connection-session.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
+import './sync.css';
 import { accountProtection } from '../account-protection.js';
 import { NodeReplicaPanel } from '../ui/NodeReplicaPanel.js';
 import { attachBrowserReplica } from '../browser-replica.js';
@@ -1565,40 +1566,40 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
    */
   const ledgerKeyCard = (
     <div className="zc-card">
-      <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+      <div className="zc-responsive-header zc-sync-head zc-sync-head--mb">
         <div>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>账本密码</div>
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4, lineHeight: 1.6 }}>
+          <div className="zc-sync-title">账本密码</div>
+          <div className="zc-sync-desc">
             这里要填的就是创建账本时设置的“账本密码”，它用于解锁账本数据密钥。服务器账号密码是另一个，填在“客户端同步与服务器连接”里。密钥正文只保留在当前会话内存中。
           </div>
         </div>
-        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', color: ledgerKey.unlocked ? 'var(--positive)' : 'var(--fg-subtle)' }}>
+        <span className={`zc-sync-status-badge${ledgerKey.unlocked ? ' is-positive' : ''}`}>
           {ledgerKey.unlocked ? `已解锁 · 第 ${ledgerKey.generation} 代` : ledgerKey.initialized ? '已初始化 · 已锁定' : '未初始化'}
         </span>
       </div>
       {!ledgerKey.unlocked ? (
-        <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 230, flex: '1 1 260px' }}><label className="zc-label">账本密码</label><input aria-label="账本密码" className="zc-input" type="password" autoComplete="off" value={ledgerPassword} onChange={(event) => setLedgerPassword(event.target.value)} /></div>
-          {!ledgerKey.initialized && <div style={{ minWidth: 230, flex: '1 1 260px' }}><label className="zc-label">确认账本密码</label><input aria-label="确认账本密码" className="zc-input" type="password" autoComplete="off" value={ledgerPasswordConfirm} onChange={(event) => setLedgerPasswordConfirm(event.target.value)} /></div>}
+        <div className="zc-sync-form-row">
+          <div className="zc-sync-field-grow"><label className="zc-label">账本密码</label><input aria-label="账本密码" className="zc-input" type="password" autoComplete="off" value={ledgerPassword} onChange={(event) => setLedgerPassword(event.target.value)} /></div>
+          {!ledgerKey.initialized && <div className="zc-sync-field-grow"><label className="zc-label">确认账本密码</label><input aria-label="确认账本密码" className="zc-input" type="password" autoComplete="off" value={ledgerPasswordConfirm} onChange={(event) => setLedgerPasswordConfirm(event.target.value)} /></div>}
           <button type="button" onClick={() => void createOrUnlockLedgerKey()} disabled={ledgerKeyBusy || ledgerPassword.length < 8 || (!ledgerKey.initialized && ledgerPassword !== ledgerPasswordConfirm)} className="zc-btn zc-btn--primary">{ledgerKeyBusy ? '处理中…' : ledgerKey.initialized ? '解锁' : '创建密钥包'}</button>
           {selected && <button type="button" onClick={() => void fetchRemoteLedgerKey(selected)} disabled={ledgerKeyBusy || !selected.username.trim() || !hasAccountSession(credentials[selected.id])} className="zc-btn">从当前服务器获取</button>}
         </div>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 220, flex: '1 1 240px' }}><label className="zc-label">新的账本密码</label><input aria-label="新的账本密码" className="zc-input" type="password" autoComplete="new-password" value={newLedgerPassword} onChange={(event) => setNewLedgerPassword(event.target.value)} /></div>
-          <div style={{ minWidth: 220, flex: '1 1 240px' }}><label className="zc-label">确认新的账本密码</label><input aria-label="确认新的账本密码" className="zc-input" type="password" autoComplete="new-password" value={newLedgerPasswordConfirm} onChange={(event) => setNewLedgerPasswordConfirm(event.target.value)} /></div>
+        <div className="zc-sync-form-row">
+          <div className="zc-sync-field-grow--sm"><label className="zc-label">新的账本密码</label><input aria-label="新的账本密码" className="zc-input" type="password" autoComplete="new-password" value={newLedgerPassword} onChange={(event) => setNewLedgerPassword(event.target.value)} /></div>
+          <div className="zc-sync-field-grow--sm"><label className="zc-label">确认新的账本密码</label><input aria-label="确认新的账本密码" className="zc-input" type="password" autoComplete="new-password" value={newLedgerPasswordConfirm} onChange={(event) => setNewLedgerPasswordConfirm(event.target.value)} /></div>
           <button type="button" onClick={() => void changeLedgerKeyPassword()} disabled={ledgerKeyBusy || newLedgerPassword.length < 8 || newLedgerPassword !== newLedgerPasswordConfirm} className="zc-btn">修改账本密码</button>
           <button type="button" onClick={() => void rotateLedgerDataKeyNow()} disabled={ledgerKeyBusy || newLedgerPassword.length < 8} className="zc-btn">轮换数据密钥</button>
           <button type="button" onClick={() => lockLedgerKey()} disabled={ledgerKeyBusy} className="zc-btn">锁定</button>
         </div>
       )}
-      {ledgerKeyError && <div style={{ marginTop: 10, color: 'var(--negative)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>{ledgerKeyError}</div>}
+      {ledgerKeyError && <div className="zc-sync-error">{ledgerKeyError}</div>}
       {/*
         * Keyring and ledger identifiers are for support and diagnostics, so they
         * belong with key management rather than next to the unlock field a
         * beginner is trying to fill in.
         */}
-      {ledgerKey.unlocked && ledgerKey.keyringId && <div style={{ marginTop: 10, color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)' }}>密钥包 {ledgerKey.keyringId} · 账本 {ledgerKey.ledgerId}</div>}
+      {ledgerKey.unlocked && ledgerKey.keyringId && <div className="zc-sync-meta zc-sync-meta--spaced">密钥包 {ledgerKey.keyringId} · 账本 {ledgerKey.ledgerId}</div>}
     </div>
   );
 
@@ -1621,21 +1622,21 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
         open={showSettings}
         onToggle={() => setShowSettings((value) => !value)}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', color: 'var(--text-secondary)' }}>
+        <div className="zc-sync-inline-row zc-sync-inline-row--lg">
+          <label className="zc-sync-check-label">
             <input type="checkbox" checked={autoSyncEnabled} onChange={(event) => setAutoSyncEnabled(event.target.checked)} />
             自动同步
           </label>
-          <select aria-label="自动同步间隔" className="zc-select" value={autoSyncMinutes} onChange={(event) => setAutoSyncMinutes(Number(event.target.value))} disabled={!autoSyncEnabled} style={{ width: 120 }}>
+          <select aria-label="自动同步间隔" className="zc-select zc-sync-interval-select" value={autoSyncMinutes} onChange={(event) => setAutoSyncMinutes(Number(event.target.value))} disabled={!autoSyncEnabled}>
             {[1, 5, 15, 30, 60].map((minutes) => <option key={minutes} value={minutes}>{minutes} 分钟</option>)}
           </select>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>{autoSyncStatus}</span>
+          <span className="zc-sync-desc">{autoSyncStatus}</span>
         </div>
       {<div className="zc-card-group">
-        <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+        <div className="zc-responsive-header zc-sync-head zc-sync-head--mb">
           <div>
-            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>服务器配置</div>
-            <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4 }}>
+            <div className="zc-sync-title">服务器配置</div>
+            <div className="zc-sync-desc">
               在这里连接另一台服务器。若它不在管理员同步组中，登录后可让当前浏览器把这本账同步过去。{vault.message}。
               {!isTauriRuntime() && '本站账号负责登录与缓存隔离，附加服务器独立使用令牌会话，保存在此标签页的 sessionStorage；关闭标签页后需重新登录，不覆盖本站 Cookie。'}
             </div>
@@ -1643,11 +1644,10 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
           <button onClick={addProfile} className="zc-btn zc-btn--primary">新增服务器</button>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '10px 0 14px', borderTop: '1px solid var(--border)' }}>
+        <div className="zc-sync-import-bar">
           <input
             aria-label="服务器连接链接"
-            className="zc-input"
-            style={{ flex: '1 1 420px' }}
+            className="zc-input zc-sync-url-input"
             value={connectionLinkDraft}
             onChange={(event) => setConnectionLinkDraft(event.target.value)}
             placeholder="粘贴不含秘密的连接链接"
@@ -1657,8 +1657,8 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
         </div>
 
         {vault.kind === 'native-stronghold' && (
-          <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap', padding: 12, marginBottom: 14, borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
-            <div style={{ minWidth: 230, flex: '1 1 260px' }}>
+          <div className="zc-sync-vault-bar">
+            <div className="zc-sync-field-grow">
               <label className="zc-label">Stronghold 本机密码</label>
               <input
                 aria-label="Stronghold 本机密码"
@@ -1674,7 +1674,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
               />
             </div>
             {!vault.initialized && !vault.unlocked && (
-              <div style={{ minWidth: 230, flex: '1 1 260px' }}>
+              <div className="zc-sync-field-grow">
                 <label className="zc-label">确认本机密码</label>
                 <input aria-label="确认 Stronghold 本机密码" className="zc-input" type="password" autoComplete="off" spellCheck={false} value={vaultPasswordConfirm} onChange={(event) => setVaultPasswordConfirm(event.target.value)} placeholder="再次输入本机密码" disabled={vaultBusy} />
               </div>
@@ -1682,31 +1682,31 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
             <button type="button" onClick={() => void unlockVault()} disabled={vault.unlocked || vaultBusy || vaultPassword.length < 8 || (!vault.initialized && vaultPassword !== vaultPasswordConfirm)} className={vault.unlocked ? 'zc-btn' : 'zc-btn zc-btn--primary'}>
               {vault.unlocked ? '已解锁' : vaultBusy ? '解锁中…' : vault.initialized ? '解锁' : '创建并解锁'}
             </button>
-            <div style={{ flex: '1 1 240px', fontSize: 'var(--fs-caption)', color: vaultError ? 'var(--negative)' : vault.unlocked ? 'var(--positive)' : 'var(--fg-subtle)', fontWeight: 'var(--fw-medium)' }}>
+            <div className={`zc-sync-vault-status${vaultError ? ' is-negative' : vault.unlocked ? ' is-positive' : ''}`}>
               {vaultError || (vault.unlocked ? `Stronghold 已解锁 · ${vault.platform}` : '解锁后才能读取、保存和自动使用服务器账号密码')}
             </div>
           </div>
         )}
 
         {vault.kind === 'browser-session' && vaultError && (
-          <div style={{ color: 'var(--negative)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', marginBottom: 12 }}>{vaultError}</div>
+          <div className="zc-sync-error zc-sync-error--mb">{vaultError}</div>
         )}
 
         {selected && !selectedIsPrimary && (
-          <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 12, background: 'var(--surface-2)', marginBottom: 14 }}>
-            <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+          <div className="zc-sync-panel">
+            <div className="zc-responsive-header zc-sync-head zc-sync-head--mb-md">
               <div>
-                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>首次配置向导</div>
-                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 3 }}>选择服务器位置，先把地址和端口套到当前服务器，再填写账号密码。</div>
+                <div className="zc-sync-subtitle">首次配置向导</div>
+                <div className="zc-sync-desc zc-sync-desc--tight">选择服务器位置，先把地址和端口套到当前服务器，再填写账号密码。</div>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <div className="zc-sync-actions-end">
                 {WIZARD_MODES.map((item) => (
-                  <button key={item.mode} onClick={() => chooseWizardMode(item.mode)} style={tabBtn(wizardMode === item.mode)} title={item.hint}>{item.label}</button>
+                  <button key={item.mode} onClick={() => chooseWizardMode(item.mode)} className={`zc-sync-wizard-tab${wizardMode === item.mode ? ' is-active' : ''}`} title={item.hint}>{item.label}</button>
                 ))}
               </div>
             </div>
             {(wizardMode === 'lan' || wizardMode === 'public') && (
-              <div className="zc-sync-wizard-grid" style={{ gridTemplateColumns: wizardMode === 'public' ? '1fr 180px' : '1fr' }}>
+              <div className={`zc-sync-wizard-grid ${wizardMode === 'public' ? 'is-public' : 'is-single'}`}>
                 <div>
                   <label className="zc-label" htmlFor="zc-sync-wizard-host">{wizardMode === 'public' ? '公网域名' : '局域网 IP / 主机名'}</label>
                   <input id="zc-sync-wizard-host" className="zc-input" value={wizardHost} onChange={(e) => setWizardHost(e.target.value)} placeholder={wizardMode === 'public' ? 'ledger.example.com' : '192.168.1.100'} />
@@ -1719,28 +1719,28 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                 )}
               </div>
             )}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="zc-sync-inline-row">
               <button onClick={applyWizard} className="zc-btn">套用到当前服务器</button>
               <button onClick={() => void applyWizardAndTest()} disabled={testingId === selected.id} className="zc-btn">{testingId === selected.id ? '测试中…' : '套用并测试连通性'}</button>
-              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>
+              <span className="zc-sync-wizard-preview">
                 {buildBaseUrl({ ...selected, ...wizardPatch(wizardMode, wizardHost, wizardBasePath) })}
               </span>
             </div>
             {selectedRemoteLedgerId && (
-              <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--negative)' }}>
-                <div style={{ color: 'var(--negative)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>此账号已绑定另一个账本</div>
-                <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)', marginTop: 4 }}>
+              <div className="zc-sync-remote-alert">
+                <div className="zc-sync-remote-title">此账号已绑定另一个账本</div>
+                <div className="zc-sync-meta">
                   远端账本 {selectedRemoteLedgerId}。系统会先只读验证远端密码、提交和账本一致性，再保存本机保护备份并原子替换；任何一步失败都会保留本机账本。
                 </div>
                 {joinTarget?.profileId !== selected.id ? (
-                  <button type="button" disabled={busy} onClick={() => { setJoinTarget({ profileId: selected.id, ledgerId: selectedRemoteLedgerId }); setJoinConfirmation(''); setJoinLedgerPassword(''); }} className="zc-btn zc-btn--danger" style={{ marginTop: 10 }}>加入远端账本</button>
+                  <button type="button" disabled={busy} onClick={() => { setJoinTarget({ profileId: selected.id, ledgerId: selectedRemoteLedgerId }); setJoinConfirmation(''); setJoinLedgerPassword(''); }} className="zc-btn zc-btn--danger zc-sync-remote-cta">加入远端账本</button>
                 ) : (
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginTop: 10 }}>
-                    <div style={{ minWidth: 240 }}>
+                  <div className="zc-sync-form-row zc-sync-form-row--tight zc-sync-form-row--mt">
+                    <div className="zc-sync-field-fixed">
                       <label className="zc-label">输入“替换本机”确认</label>
                       <input aria-label="确认替换本机账本" className="zc-input" value={joinConfirmation} onChange={(event) => setJoinConfirmation(event.target.value)} autoComplete="off" />
                     </div>
-                    <div style={{ minWidth: 240 }}>
+                    <div className="zc-sync-field-fixed">
                       <label className="zc-label">远端账本密码</label>
                       <input aria-label="远端账本密码" className="zc-input" type="password" value={joinLedgerPassword} onChange={(event) => setJoinLedgerPassword(event.target.value)} autoComplete="off" />
                     </div>
@@ -1755,12 +1755,12 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
 
         {selected && !selectedIsPrimary && selected.status === 'online' && selected.accountId
           && selected.ledgerId !== ledgerKey.ledgerId && (
-          <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 14, marginBottom: 14 }}>
+          <div className="zc-sync-panel zc-sync-panel--plain">
             <strong>让这台服务器保存当前账本</strong>
-            <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+            <p>
               仅适用于目标账号尚未记账、尚未加入服务器同步组的情况。建立后会开启自动同步；账目和图片由当前浏览器在两台服务器之间传送，关闭网页时暂停。目标服务器的账号密码仍由它单独管理。
             </p>
-            <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
+            <div className="zc-sync-form-row">
               <label>这台服务器的账号密码<br /><input className="zc-input" type="password"
                 autoComplete="current-password" value={browserReplicaPassword}
                 onChange={(event) => setBrowserReplicaPassword(event.target.value)} /></label>
@@ -1770,8 +1770,8 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
           </div>
         )}
 
-        <div style={{ overflowX: 'auto', marginBottom: 14 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <div className="zc-sync-table-wrap">
+          <table className="zc-sync-table">
             <thead><tr><th style={thStyle}>启用</th><th style={thStyle}>别名</th><th style={thStyle}>地址</th><th style={thStyle}>用户</th><th style={thStyle}>状态</th><th style={thStyle}>延迟</th><th style={thStyle}></th></tr></thead>
             <tbody>
               {profiles.map((p) => (
@@ -1785,19 +1785,19 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                       setSelectedId(p.id);
                     }
                   }}
-                  style={{ cursor: 'pointer', background: selected?.id === p.id ? 'var(--accent-soft)' : 'transparent' }}
+                  className={`zc-sync-profile-row${selected?.id === p.id ? ' is-selected' : ''}`}
                 >
                   <td style={tdStyle}><span className="zc-check-target" onClick={(e) => e.stopPropagation()}><input aria-label={`启用 ${p.alias}`} type="checkbox" checked={p.enabled} disabled={isPrimaryWebConnection(p)} onChange={(e) => patchProfile(p.id, { enabled: e.target.checked })} onClick={(e) => e.stopPropagation()} /></span></td>
                   <td style={tdStyle}>
-                    <button type="button" aria-label={`编辑服务器 ${p.alias}`} aria-current={selected?.id === p.id ? 'true' : undefined} onClick={(event) => { event.stopPropagation(); setSelectedId(p.id); }} style={{ border: 0, padding: 0, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+                    <button type="button" aria-label={`编辑服务器 ${p.alias}`} aria-current={selected?.id === p.id ? 'true' : undefined} onClick={(event) => { event.stopPropagation(); setSelectedId(p.id); }} className="zc-sync-alias-btn">
                       {p.alias}{isPrimaryWebConnection(p) && ' · 本站登录'}{p.browserBridge && ' · 浏览器同步'}
                     </button>
                   </td>
-                  <td style={{ ...tdStyle, color: 'var(--text-secondary)' }}>{buildBaseUrl(p)}</td>
+                  <td style={tdStyle} className="zc-sync-cell-secondary">{buildBaseUrl(p)}</td>
                   <td style={tdStyle}>{p.username || '—'}</td>
-                  <td style={{ ...tdStyle, color: p.status === 'online' ? 'var(--positive)' : p.status === 'offline' || p.status === 'identity_changed' || p.status === 'replica_retired' ? 'var(--negative)' : 'var(--fg-muted)', fontWeight: 'var(--fw-bold)' }}>{statusText[p.status]}</td>
+                  <td style={tdStyle} className={`zc-sync-cell-status${p.status === 'online' ? ' is-positive' : p.status === 'offline' || p.status === 'identity_changed' || p.status === 'replica_retired' ? ' is-negative' : ''}`}>{statusText[p.status]}</td>
                   <td style={tdStyle}>{p.lastLatencyMs !== undefined ? `${p.lastLatencyMs}ms` : '—'}</td>
-                  <td style={{ ...tdStyle, textAlign: 'right' }}>
+                  <td style={tdStyle} className="zc-sync-cell-right">
                     <button onClick={(e) => { e.stopPropagation(); void testProfile(p, 'health'); }} disabled={testingId === p.id} className="zc-btn">{testingId === p.id ? '测试中…' : '测试连通性'}</button>
                   </td>
                 </tr>
@@ -1807,16 +1807,15 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
         </div>
 
         {selected && (
-          <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 14, background: 'var(--surface-2)' }}>
-            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', marginBottom: 10 }}>编辑服务器 · {selected.alias}</div>
-            <div style={{ marginBottom: 10 }}>
+          <div className="zc-sync-panel zc-sync-panel--pad">
+            <div className="zc-sync-subtitle zc-sync-subtitle--mb">编辑服务器 · {selected.alias}</div>
+            <div className="zc-sync-address-block">
               <label className="zc-label">完整服务器地址</label>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="zc-sync-inline-row">
                 <input
                   aria-label="完整服务器地址"
                   disabled={selectedIsPrimary}
-                  className="zc-input"
-                  style={{ flex: '1 1 420px' }}
+                  className="zc-input zc-sync-url-input"
                   value={addressDraft}
                   onChange={(event) => editAddressDraft(event.target.value)}
                   placeholder="https://ledger.example.com/zichan"
@@ -1825,10 +1824,10 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                 <button type="button" onClick={() => setAdvancedAddress((value) => !value)} className="zc-btn">{advancedAddress ? '收起字段填写' : '按字段填写'}</button>
                 <button type="button" onClick={saveAddress} disabled={selectedIsPrimary || Boolean(addressError) || addressDraft === selected.baseUrl} className="zc-btn zc-btn--primary">保存地址</button>
               </div>
-              <div style={{ marginTop: 5, fontSize: 'var(--fs-meta)', color: addressError ? 'var(--negative)' : 'var(--fg-subtle)', fontWeight: addressError ? 'var(--fw-bold)' : 'var(--fw-regular)' }}>
+              <div className={`zc-sync-address-hint${addressError ? ' is-error' : ''}`}>
                 {addressError || '完整 URL 是唯一保存值；高级字段只是同一地址的编辑视图。公网必须使用 HTTPS。'}
               </div>
-              <div style={{ marginTop: 4, fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', lineHeight: 1.5 }}>
+              <div className="zc-sync-meta zc-sync-meta--lead">
                 HTTPS 网站中的浏览器可能阻止普通 HTTP 局域网地址；可改用可信 HTTPS、服务器自带 Web，或 Windows 便携版。
               </div>
             </div>
@@ -1841,7 +1840,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                   <div><label className="zc-label">端口</label><input aria-label="端口" className="zc-input" value={addressParts.port} onChange={(e) => editAddressPart({ port: e.target.value })} placeholder="443" /></div>
                   <div><label className="zc-label">服务路径</label><input aria-label="服务路径" className="zc-input" value={addressParts.path} onChange={(e) => editAddressPart({ path: e.target.value })} placeholder="/zichan" /></div>
                 </div>
-                <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: '-2px 0 12px', fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', lineHeight: 1.5 }}>
+                <label className="zc-sync-share-check">
                   <input type="checkbox" checked={selected.sharedUrls.includes(selected.baseUrl)} onChange={(event) => setActiveAddressShared(event.target.checked)} />
                   将此地址写入账本的加密服务器目录，供其他设备发现。公网 HTTPS 默认开启；localhost 或局域网地址默认仅当前设备，手动共享前请确认其他设备也能访问该地址。
                 </label>
@@ -1856,13 +1855,13 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
               {selectedHealth?.registrationMode === 'invite' && <div><label className="zc-label">邀请码</label><input aria-label="邀请码" className="zc-input" value={cred.inviteCode} disabled={vault.kind === 'native-stronghold' && !vault.unlocked} onChange={(e) => patchCredential(selected.id, { inviteCode: e.target.value })} /></div>}
             </div>
             {selectedHealth && (
-              <div style={{ margin: '-2px 0 10px', fontSize: 'var(--fs-meta)', color: !selectedHealth.claimed ? 'var(--positive)' : 'var(--fg-subtle)', fontWeight: !selectedHealth.claimed ? 'var(--fw-bold)' : 'var(--fw-regular)' }}>
+              <div className={`zc-sync-health-hint${!selectedHealth.claimed ? ' is-positive' : ''}`}>
                 {!selectedHealth.claimed
                   ? '尚未初始化：请联系部署者先完成独立管理后台设置。用户端不创建管理员。'
                   : `注册策略：${selectedHealth.registrationMode === 'open' ? '开放注册' : selectedHealth.registrationMode === 'invite' ? '仅邀请码' : '已关闭'}${selected.role ? ` · 当前账号：${selected.role === 'owner' ? '所有者' : selected.role === 'admin' ? '管理员' : '成员'}` : ''}`}
               </div>
             )}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="zc-sync-inline-row">
               <button onClick={() => void testProfile(selected, 'auth')} disabled={busy || testingId === selected.id} className="zc-btn">{testingId === selected.id ? '验证中…' : '验证账号密码'}</button>
               <button onClick={() => void registerProfile(selected)} disabled={selectedIsPrimary || busy || Boolean(testingId) || selectedHealth?.claimed === false || selectedHealth?.registrationMode === 'closed'} className="zc-btn">注册</button>
               <button onClick={() => void submitLogin(selected)} disabled={selectedIsPrimary || busy || Boolean(testingId)} className="zc-btn">登录</button>
@@ -1874,7 +1873,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                 title={vault.kind === 'native-stronghold' && vault.initialized && !vault.unlocked ? '请先解锁 Stronghold，确保同步凭据一并删除' : '删除服务器'}
                 className="zc-btn zc-btn--danger"
               >删除</button>
-              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>
+              <span className="zc-sync-profile-meta">
                 {selected.serverId ? `服务器 ID：${selected.serverId}` : '尚未识别服务器 ID'}
                 {selected.replicaId ? ` · 副本 ID：${selected.replicaId}` : ''}
                 {selected.streamEpoch ? ` · 流世代：${selected.streamEpoch}` : ''}
@@ -1883,13 +1882,13 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
               </span>
             </div>
             {connectionShare && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, alignItems: 'center', marginTop: 14, padding: 12, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--surface)' }}>
-                <img src={connectionShare.qrDataUrl} alt="服务器连接二维码" width={260} height={260} style={{ display: 'block', width: '100%', maxWidth: 260, height: 'auto', imageRendering: 'pixelated' }} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>无秘密连接信息</div>
-                  <div style={{ marginTop: 5, fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', lineHeight: 1.6 }}>只包含应用入口、服务器完整 URL、serverId 和 OPAQUE 公钥指纹；扫码或导入后仍必须单独登录。</div>
-                  <textarea readOnly value={connectionShare.link} aria-label="无秘密连接链接" onFocus={(event) => event.currentTarget.select()} style={{ boxSizing: 'border-box', width: '100%', minHeight: 92, marginTop: 9, padding: 9, resize: 'vertical', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--surface-2)', color: 'var(--text-secondary)', fontSize: 'var(--fs-meta)', userSelect: 'text', WebkitUserSelect: 'text' }} />
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <div className="zc-sync-share-box">
+                <img src={connectionShare.qrDataUrl} alt="服务器连接二维码" width={260} height={260} className="zc-sync-share-qr" />
+                <div className="zc-sync-share-body">
+                  <div className="zc-sync-share-title">无秘密连接信息</div>
+                  <div className="zc-sync-share-desc">只包含应用入口、服务器完整 URL、serverId 和 OPAQUE 公钥指纹；扫码或导入后仍必须单独登录。</div>
+                  <textarea readOnly value={connectionShare.link} aria-label="无秘密连接链接" onFocus={(event) => event.currentTarget.select()} className="zc-sync-share-link" />
+                  <div className="zc-sync-share-actions">
                     <button type="button" onClick={() => void copyTextToClipboard(connectionShare.link).then(() => setSyncNotice('连接链接已复制。')).catch((error) => setSyncNotice(`复制失败：${msg(error)}`))} className="zc-btn">复制链接</button>
                     <button type="button" onClick={() => setConnectionShare(null)} className="zc-btn">关闭</button>
                   </div>
@@ -1901,17 +1900,17 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       </div>}
 
       <div className="zc-card-group">
-        <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div className="zc-responsive-header zc-sync-head">
           <div>
-            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>同步结果</div>
-            <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4 }}>
-              本机设备 · <span style={{ fontWeight: 'var(--fw-bold)', color: 'var(--text-secondary)' }}>{deviceId}</span>
+            <div className="zc-sync-title">同步结果</div>
+            <div className="zc-sync-desc">
+              本机设备 · <span className="zc-sync-device-id">{deviceId}</span>
               {lastSyncAt && <> · 上次同步 {lastSyncAt}</>}
             </div>
           </div>
         </div>
         {enabledProfiles.length === 0 && (
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 12 }}>
+          <div className="zc-sync-desc zc-sync-mt-sm">
             当前没有启用服务器；“同步账本”不会自动使用本地演示云。
           </div>
         )}
@@ -1925,11 +1924,11 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
         </ConfirmDialog>}
         {directoryError && <div role="alert">{directoryError}<button onClick={() => setDirectoryRetry((value) => value + 1)}>重新读取共享目录</button></div>}
         {syncNotice && (
-          <div style={{ fontSize: 'var(--fs-caption)', color: syncNotice.includes('没有启用') ? 'var(--negative)' : 'var(--fg-muted)', marginTop: 10, fontWeight: 'var(--fw-medium)' }}>
+          <div className={`zc-sync-notice${syncNotice.includes('没有启用') ? ' is-negative' : ''}`}>
             {syncNotice}
           </div>
         )}
-        {attachmentTransfer && <div role="status" style={{ fontSize: 'var(--fs-caption)', marginTop: 10 }}>
+        {attachmentTransfer && <div role="status" className="zc-sync-transfer">
           <div>{attachmentTransfer.alias} · 附件{attachmentTransfer.direction === 'upload' ? '上传' : '下载'}
             {' '}{attachmentTransfer.totalBytes > 0
               ? `${Math.min(100, Math.round(attachmentTransfer.transferredBytes / attachmentTransfer.totalBytes * 100))}%`
@@ -1937,12 +1936,12 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
             {' '}{(attachmentTransfer.totalBytes / 1024 / 1024).toFixed(1)} MiB
             {attachmentTransfer.resumedBytes > 0
               && ` · 已续传 ${(attachmentTransfer.resumedBytes / 1024 / 1024).toFixed(1)} MiB`}</div>
-          <div className="zc-quota-meter" role="progressbar" aria-label="附件传输进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={attachmentTransfer.totalBytes > 0 ? Math.min(100, Math.round(attachmentTransfer.transferredBytes / attachmentTransfer.totalBytes * 100)) : 0} style={{ width: '100%', maxWidth: 420, marginTop: 6 }}>
+          <div className="zc-quota-meter zc-sync-transfer-meter" role="progressbar" aria-label="附件传输进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={attachmentTransfer.totalBytes > 0 ? Math.min(100, Math.round(attachmentTransfer.transferredBytes / attachmentTransfer.totalBytes * 100)) : 0}>
             <span style={{ width: `${attachmentTransfer.totalBytes > 0 ? Math.min(100, Math.round(attachmentTransfer.transferredBytes / attachmentTransfer.totalBytes * 100)) : 0}%` }} />
           </div>
         </div>}
         {autoSyncEnabled && attachmentBatch && (
-          <div style={{ fontSize: 'var(--fs-caption)', color: attachmentBatch.error ? 'var(--negative)' : 'var(--text-secondary)', marginTop: 10 }}>
+          <div className={`zc-sync-batch${attachmentBatch.error ? ' is-error' : ''}`}>
             后台附件：{profiles.find((row) => row.id === attachmentBatch.profileId)?.alias ?? attachmentBatch.profileId} ·
             {' '}扫描 {attachmentBatch.scannedThrough}/{attachmentBatch.references} 个对象
             {attachmentBatch.uploaded > 0 && ` · 本批上传 ${attachmentBatch.uploaded} 个（逻辑量 ${(attachmentBatch.bytesUploaded / 1024 / 1024).toFixed(1)} MiB）`}
@@ -1952,29 +1951,29 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
           </div>
         )}
         {mergeNotice && (
-          <div style={{ fontSize: 'var(--fs-caption)', color: mergeNotice.includes('发现') ? 'var(--negative)' : 'var(--positive)', marginTop: 10, fontWeight: 'var(--fw-medium)' }}>
+          <div className={`zc-sync-notice ${mergeNotice.includes('发现') ? 'is-negative' : 'is-positive'}`}>
             {mergeNotice}
           </div>
         )}
         {result && (
           <>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-secondary)', marginTop: 12 }}>
-              本次同步：拉取 <b style={{ color: 'var(--text-primary)' }}>{result.pulled}</b> 个提交，推送 <b style={{ color: 'var(--text-primary)' }}>{result.pushed}</b> 个提交，应用 <b style={{ color: 'var(--text-primary)' }}>{result.applied}</b> 个聚合
-              {result.conflicts > 0 && <>，新增 <b style={{ color: 'var(--negative)' }}>{result.conflicts}</b> 个冲突提交</>}
+            <div className="zc-sync-result-summary">
+              本次同步：拉取 <b>{result.pulled}</b> 个提交，推送 <b>{result.pushed}</b> 个提交，应用 <b>{result.applied}</b> 个聚合
+              {result.conflicts > 0 && <>，新增 <b className="is-negative">{result.conflicts}</b> 个冲突提交</>}
               {result.conflicts === 0 && <>，无新增冲突</>}；共 {result.rounds} 轮，
-              <b style={{ color: result.converged ? 'var(--positive)' : 'var(--negative)' }}>{result.converged ? '已收敛' : '未完全收敛'}</b>
+              <b className={result.converged ? 'is-positive' : 'is-negative'}>{result.converged ? '已收敛' : '未完全收敛'}</b>
             </div>
-            <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 6 }}>
+            <div className="zc-sync-result-attach">
               附件对象 {result.attachmentSync.references} 个 · 本机可用 {result.attachmentSync.localReady} 个 · 按需下载 {result.attachmentSync.localMissing} 个 · 本轮上传 {result.attachmentSync.endpoints.reduce((sum, row) => sum + row.uploaded, 0)} 个
             </div>
             {endpointRows.length > 0 && (
-              <div className="zc-sync-result-grid" style={{ display: 'grid', gridTemplateColumns: '110px 1fr 140px 60px 60px 90px 120px 70px', gap: 8, marginTop: 12, fontSize: 'var(--fs-caption)' }}>
-                <div className="zc-sync-result-head" style={gridHead}>别名</div><div className="zc-sync-result-head" style={gridHead}>端点</div><div className="zc-sync-result-head" style={gridHead}>副本 ID</div><div className="zc-sync-result-head" style={gridHead}>拉取</div><div className="zc-sync-result-head" style={gridHead}>推送</div><div className="zc-sync-result-head" style={gridHead}>游标 / Head</div><div className="zc-sync-result-head" style={gridHead}>附件</div><div className="zc-sync-result-head" style={gridHead}>延迟</div>
+              <div className="zc-sync-result-grid">
+                <div className="zc-sync-result-head">别名</div><div className="zc-sync-result-head">端点</div><div className="zc-sync-result-head">副本 ID</div><div className="zc-sync-result-head">拉取</div><div className="zc-sync-result-head">推送</div><div className="zc-sync-result-head">游标 / Head</div><div className="zc-sync-result-head">附件</div><div className="zc-sync-result-head">延迟</div>
                 {endpointRows.map((row) => (
                   <div key={row.id} className="zc-sync-result-row">
-                    <div data-label="别名" style={{ color: row.error ? 'var(--negative)' : 'var(--fg-muted)', fontWeight: 'var(--fw-bold)' }}>{row.alias}</div>
-                    <div data-label="端点" style={{ color: row.error || row.attachments?.error || row.verificationIssue ? 'var(--negative)' : 'var(--fg-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.url}{row.error ? ` · ${row.error}` : row.attachments?.error ? ` · ${row.attachments.error}` : row.verificationIssue ? ` · ${row.verificationIssue}` : ''}</div>
-                    <div data-label="副本 ID" style={{ color: 'var(--text-secondary)' }}>{row.identity?.replicaId ?? '—'}</div>
+                    <div data-label="别名" className={`zc-sync-result-alias${row.error ? ' is-error' : ''}`}>{row.alias}</div>
+                    <div data-label="端点" className={`zc-sync-result-url${row.error || row.attachments?.error || row.verificationIssue ? ' is-error' : ''}`}>{row.url}{row.error ? ` · ${row.error}` : row.attachments?.error ? ` · ${row.attachments.error}` : row.verificationIssue ? ` · ${row.verificationIssue}` : ''}</div>
+                    <div data-label="副本 ID" className="zc-sync-cell-secondary">{row.identity?.replicaId ?? '—'}</div>
                     <div data-label="拉取">{row.pulled}</div><div data-label="推送">{row.pushed}</div><div data-label="游标 / Head">{row.cursor} / {row.headSeq}</div><div data-label="附件">{row.attachments ? `${row.attachments.available}/${result.attachmentSync.references} · ↑${row.attachments.uploaded}` : '—'}</div><div data-label="延迟">{row.latencyMs}ms</div>
                   </div>
                 ))}
@@ -1985,18 +1984,18 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       </div>
 
       <div className="zc-card-group">
-        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)', marginBottom: 12 }}>设备</div>
-        <div className="zc-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <div className="zc-sync-title zc-sync-title--mb">设备</div>
+        <div className="zc-scroll-x"><table className="zc-sync-table">
           <thead><tr><th style={thStyle}>设备 ID</th><th style={thStyle}>上次同步</th><th style={thStyle}>上次应用</th></tr></thead>
           <tbody>
             {devices.map((d) => (
               <tr key={d.deviceId}>
-                <td style={tdStyle}>{d.deviceId}{d.deviceId === deviceId && <span style={{ color: 'var(--accent)', marginLeft: 6 }}>· 本机</span>}</td>
+                <td style={tdStyle}>{d.deviceId}{d.deviceId === deviceId && <span className="zc-sync-device-local">· 本机</span>}</td>
                 <td style={tdStyle}>{formatDateTime(d.lastSyncAt)}</td>
                 <td style={tdStyle}>{d.applied} 条</td>
               </tr>
             ))}
-            {devices.length === 0 && <tr><td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={3}>还没有设备同步过，点上方同步后这里会出现本机</td></tr>}
+            {devices.length === 0 && <tr><td style={tdStyle} className="zc-sync-cell-empty" colSpan={3}>还没有设备同步过，点上方同步后这里会出现本机</td></tr>}
           </tbody>
         </table></div>
       </div>
@@ -2007,22 +2006,22 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="zc-sync-page">
         {section === 'server' && <>
           <div className="zc-card">
-            <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+            <div className="zc-responsive-header zc-sync-head zc-sync-head--status">
               <div>
-                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>当前设备 · 同步状态</div>
-                <div style={{ fontSize: 'var(--fs-heading)', fontWeight: 'var(--fw-bold)', color: syncStatus.tone, marginTop: 6 }}>{syncStatus.label}</div>
-                <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4, lineHeight: 1.6 }}>{syncStatus.detail}</div>
+                <div className="zc-sync-status-kicker">当前设备 · 同步状态</div>
+                <div className="zc-sync-status-label" style={{ color: syncStatus.tone }}>{syncStatus.label}</div>
+                <div className="zc-sync-desc">{syncStatus.detail}</div>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <div className="zc-sync-actions-end">
                 <button onClick={() => void doSync()} disabled={busy || !ledgerKey.unlocked || enabledProfiles.length === 0} className="zc-btn zc-btn--primary">{busy ? '同步中…' : '同步账本'}</button>
                 <button type="button" onClick={() => onSelectSection('restore')} disabled={!ledgerKey.unlocked} className="zc-btn">恢复数据</button>
               </div>
             </div>
             {enabledProfiles.length === 0 && (
-              <div style={{ marginTop: 14 }}>
+              <div className="zc-sync-mt-md">
                 <button type="button" onClick={() => setShowSettings(true)} className="zc-btn">配置服务器连接</button>
               </div>
             )}
@@ -2037,15 +2036,15 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
 
           {invalidCommits.length > 0 && (
             <div className="zc-card is-alert is-danger">
-              <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', marginBottom: 8 }}>
+              <div className="zc-responsive-header zc-sync-head zc-sync-head--mb-sm">
                 <div>
-                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>有 {invalidCommits.length} 条记录没能同步</div>
-                  <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)', marginTop: 4, lineHeight: 1.6 }}>这些记录没有写进账本，通常是来源设备的数据有问题。修好来源设备后再同步，或导出诊断信息排查。</div>
+                  <div className="zc-sync-title">有 {invalidCommits.length} 条记录没能同步</div>
+                  <div className="zc-sync-desc">这些记录没有写进账本，通常是来源设备的数据有问题。修好来源设备后再同步，或导出诊断信息排查。</div>
                 </div>
                 <button type="button" onClick={exportInvalidCommits} className="zc-btn">导出诊断 JSON</button>
               </div>
               <div className="zc-scroll-x">
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <table className="zc-sync-table">
                   <thead><tr><th style={thStyle}>记录</th><th style={thStyle}>来源设备</th><th style={thStyle}>时间</th><th style={thStyle}>原因</th></tr></thead>
                   <tbody>
                     {invalidCommits.map((commit) => (
@@ -2053,7 +2052,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                         <td style={tdStyle}>{commit.commitId.slice(0, 12)}</td>
                         <td style={tdStyle}>{commit.originDeviceName || commit.originDeviceId}</td>
                         <td style={tdStyle}>{formatDateTime(commit.receivedAt ?? commit.createdAt)}</td>
-                        <td style={{ ...tdStyle, color: 'var(--negative)' }}>{commit.error ?? '未提供错误详情'}</td>
+                        <td style={tdStyle} className="zc-sync-cell-error">{commit.error ?? '未提供错误详情'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -2070,35 +2069,35 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
             */}
           {conflicts.length > 0 && (
             <div className="zc-card is-alert is-danger">
-              <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+              <div className="zc-responsive-header zc-sync-head">
                 <div>
-                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>冲突 <span style={{ color: 'var(--negative)', fontSize: 'var(--fs-caption)' }}>{filteredConflicts.length}/{conflicts.length}</span></div>
-                  <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)', marginTop: 4, lineHeight: 1.6 }}>
+                  <div className="zc-sync-title">冲突 <span className="zc-sync-conflict-count">{filteredConflicts.length}/{conflicts.length}</span></div>
+                  <div className="zc-sync-desc">
                     有两台设备改动了同一条记录。两份都会保留，等你选出要用的那一份；选好后会自动生成一条新记录继续同步。
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <div className="zc-sync-actions-end">
                   <button type="button" onClick={exportConflicts} className="zc-btn">导出 JSON</button>
                   <button type="button" onClick={() => setShowConflicts((value) => !value)} className={showConflicts ? 'zc-btn' : 'zc-btn zc-btn--primary'}>{showConflicts ? '收起' : '去处理'}</button>
                 </div>
               </div>
               {showConflicts && (
                 <>
-                  <div style={{ marginTop: 12, marginBottom: 12 }}><DateRangeBar value={conflictRange} onChange={setConflictRange} compact /></div>
-                  <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginBottom: 12 }}>
+                  <div className="zc-sync-conflict-range"><DateRangeBar value={conflictRange} onChange={setConflictRange} compact /></div>
+                  <div className="zc-sync-desc zc-sync-desc--mb">
                     冲突按原子提交分组，所有设备分支都会保留。可整项选择版本，也可逐字段组合，确认后会生成一条可继续同步的合并提交。
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <div className="zc-sync-conflict-list">
                     {filteredConflicts.map((c) => (
-                      <section key={c.id} style={{ borderTop: '1px solid var(--border)', padding: '16px 0' }}>
-                        <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12, marginBottom: 12 }}>
+                      <section key={c.id} className="zc-sync-conflict-group">
+                        <div className="zc-responsive-header zc-sync-head zc-sync-head--top">
                           <div>
-                            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>冲突组 {c.id.slice(0, 8)} · {conflictAggregates(c).length} 个聚合 · {c.remoteCommitIds.length} 个远端提交</div>
-                            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 4 }}>
+                            <div className="zc-sync-subtitle">冲突组 {c.id.slice(0, 8)} · {conflictAggregates(c).length} 个聚合 · {c.remoteCommitIds.length} 个远端提交</div>
+                            <div className="zc-sync-meta">
                               {formatDateTime(c.at)} · {c.changedPaths.map((path) => path.split('.').map(fieldLabel).join(' / ')).join('，') || '因果分支冲突'}
                             </div>
                           </div>
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                          <div className="zc-sync-actions-end">
                             <button disabled={busy} onClick={() => void keepLocal(c)} className="zc-btn">全部保留本机</button>
                             <button disabled={busy} onClick={() => void keepSelected(c)} className="zc-btn">采用所选分支</button>
                             <button disabled={busy} onClick={() => void mergeByFields(c)} className="zc-btn zc-btn--primary">按字段合并</button>
@@ -2111,18 +2110,18 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                             ?? aggregate.branches[0]?.payload
                             ?? null;
                           return (
-                            <div key={aggregate.key} style={{ padding: '12px 0', borderTop: '1px solid var(--border)' }}>
-                              <div className="zc-responsive-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-                                <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>{aggregateTitle(aggregate.type, aggregate.id, selectedPayload, snap)}</div>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>
+                            <div key={aggregate.key} className="zc-sync-conflict-agg">
+                              <div className="zc-responsive-header zc-sync-head zc-sync-head--mb-sm">
+                                <div className="zc-sync-conflict-agg-title">{aggregateTitle(aggregate.type, aggregate.id, selectedPayload, snap)}</div>
+                                <label className="zc-sync-conflict-picker">
                                   整项采用
-                                  <select className="zc-select" value={selectedId} onChange={(event) => chooseBranch(c.id, aggregate.key, event.target.value)} style={{ height: 32, minWidth: 190 }}>
+                                  <select className="zc-select zc-sync-conflict-select" value={selectedId} onChange={(event) => chooseBranch(c.id, aggregate.key, event.target.value)}>
                                     {aggregate.branches.map((branch, index) => <option key={branch.revisionId} value={branch.revisionId}>{branchLabel(branch, index)}</option>)}
                                   </select>
                                 </label>
                               </div>
-                              <div style={{ overflowX: 'auto' }}>
-                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-caption)' }}>
+                              <div className="zc-scroll-x">
+                                <table className="zc-sync-table zc-sync-table--compact">
                                   <thead><tr>
                                     <th style={thStyle}>字段</th>
                                     {aggregate.branches.map((branch, index) => <th key={branch.revisionId} style={thStyle}>{branchLabel(branch, index)}</th>)}
@@ -2132,9 +2131,9 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                                     {fields.map((field) => (
                                       <tr key={field}>
                                         <td style={tdStyle}>{fieldLabel(field)}</td>
-                                        {aggregate.branches.map((branch) => <td key={branch.revisionId} style={{ ...tdStyle, whiteSpace: 'normal', minWidth: 150 }}>{formatValue(field, branch.payload?.[field], snap)}</td>)}
+                                        {aggregate.branches.map((branch) => <td key={branch.revisionId} style={tdStyle} className="zc-sync-cell-wrap">{formatValue(field, branch.payload?.[field], snap)}</td>)}
                                         <td style={tdStyle}>
-                                          <select aria-label={`冲突字段 ${fieldLabel(field)} 采用`} className="zc-select" value={selectedFieldRevision(c, aggregate, field)} onChange={(event) => chooseField(c.id, aggregate.key, field, event.target.value)} style={{ height: 32, minWidth: 160 }}>
+                                          <select aria-label={`冲突字段 ${fieldLabel(field)} 采用`} className="zc-select zc-sync-conflict-field-select" value={selectedFieldRevision(c, aggregate, field)} onChange={(event) => chooseField(c.id, aggregate.key, field, event.target.value)}>
                                             {aggregate.branches.map((branch, index) => <option key={branch.revisionId} value={branch.revisionId}>{branchLabel(branch, index)}</option>)}
                                           </select>
                                         </td>
@@ -2143,13 +2142,13 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                                   </tbody>
                                 </table>
                               </div>
-                              <details style={{ marginTop: 'var(--sp-2)' }}>
-                                <summary style={{ cursor: 'pointer', color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)', fontWeight: 'var(--fw-medium)' }}>查看各分支原始 JSON</summary>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, marginTop: 8 }}>
+                              <details className="zc-sync-conflict-json">
+                                <summary>查看各分支原始 JSON</summary>
+                                <div className="zc-sync-conflict-branches">
                                   {aggregate.branches.map((branch, index) => (
                                     <div key={branch.revisionId}>
-                                      <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginBottom: 4 }}>{branchLabel(branch, index)} · {branch.commitId.slice(0, 8)}</div>
-                                      <code style={{ display: 'block', color: 'var(--text-secondary)', wordBreak: 'break-all', fontSize: 'var(--fs-meta)' }}>{biz(branch.payload)}</code>
+                                      <div className="zc-sync-conflict-branch-label">{branchLabel(branch, index)} · {branch.commitId.slice(0, 8)}</div>
+                                      <code className="zc-sync-conflict-code">{biz(branch.payload)}</code>
                                     </div>
                                   ))}
                                 </div>
@@ -2159,7 +2158,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                         })}
                       </section>
                     ))}
-                    {filteredConflicts.length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>该时间范围内没有待处理冲突。</div>}
+                    {filteredConflicts.length === 0 && <div className="zc-sync-conflict-empty">该时间范围内没有待处理冲突。</div>}
                   </div>
                 </>
               )}
@@ -2185,9 +2184,9 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
               {!accountProtection() && ledgerKey.unlocked && ledgerKeyCard}
               {!isTauriRuntime() && (
                 <div className="zc-card">
-                  <h3 style={{ fontSize: 'var(--fs-title)', margin: 0 }}>本站登录账号</h3>
+                  <h3 className="zc-sync-account-title">本站登录账号</h3>
                   <p>{primaryConnection?.username} · {primaryConnection?.accountId}</p>
-                  <p style={{ marginBottom: 0 }}>切换同步服务器不会切换本站账号。切换账号请退出后重新登录；不同账号的缓存独立保存。</p>
+                  <p className="zc-sync-account-note">切换同步服务器不会切换本站账号。切换账号请退出后重新登录；不同账号的缓存独立保存。</p>
                 </div>
               )}
             </>}
@@ -2195,19 +2194,6 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
     </div>
   );
 }
-
-const tabBtn = (active: boolean) => ({
-  padding: '9px 16px',
-  borderRadius: 'var(--r-sm)',
-  fontSize: 'var(--fs-body)',
-  fontWeight: 'var(--fw-bold)',
-  cursor: 'pointer',
-  background: active ? 'var(--accent-soft)' : 'var(--surface)',
-  color: active ? 'var(--accent)' : 'var(--fg-muted)',
-  border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-}) as const;
-
-const gridHead = { color: 'var(--text-tertiary)', fontWeight: 'var(--fw-bold)' } as const;
 
 /** Fold detailed server connection controls behind a labeled, accessible button. */
 function SyncSection({ id, title, summary, open, onToggle, children }: {
@@ -2224,15 +2210,15 @@ function SyncSection({ id, title, summary, open, onToggle, children }: {
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 0, border: 0, background: 'transparent', textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer' }}
+        className="zc-sync-section-toggle"
       >
-        <span style={{ minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>{title}</span>
-          <span style={{ display: 'block', fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4 }}>{summary}</span>
+        <span className="zc-sync-section-copy">
+          <span className="zc-sync-section-title">{title}</span>
+          <span className="zc-sync-section-summary">{summary}</span>
         </span>
-        <span aria-hidden="true" style={{ flex: '0 0 auto', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', color: 'var(--accent)' }}>{open ? '收起' : '展开'}</span>
+        <span aria-hidden="true" className="zc-sync-section-action">{open ? '收起' : '展开'}</span>
       </button>
-      {open && <div style={{ marginTop: 'var(--sp-4)' }}>{children}</div>}
+      {open && <div className="zc-sync-section-body">{children}</div>}
     </section>
   );
 }
