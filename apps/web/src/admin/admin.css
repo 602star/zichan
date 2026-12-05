@@ -89,6 +89,27 @@
   min-height: 40px; max-width: 100%; padding: 8px 10px; border-radius: var(--r-sm);
   border: 1px solid var(--border); background: var(--surface); color: var(--text-primary);
 }
+.zc-admin-root .zc-datetime-field,
+.zc-admin-root .zc-calendar-field {
+  min-height: 40px; max-width: 100%; border-radius: var(--r-sm);
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-primary);
+  font-size: var(--fs-body); box-sizing: border-box;
+}
+.zc-admin-root .zc-datetime-field .zc-datetime-input,
+.zc-admin-root .zc-calendar-field .zc-calendar-input {
+  width: auto; min-height: 0; padding: 7px 4px 7px 10px;
+  border: 0; border-radius: 0; background: transparent;
+}
+.zc-admin-root .zc-datetime-field .zc-datetime-picker-btn,
+.zc-admin-root .zc-calendar-field .zc-calendar-icon-btn {
+  flex: 0 0 auto; min-height: 0; min-width: 34px; padding: 0 10px 0 6px;
+  justify-content: center; border: 0; border-radius: 0;
+  background: transparent; color: var(--text-tertiary);
+}
+.zc-admin-root .zc-datetime-field .zc-datetime-picker-btn:hover:not(:disabled),
+.zc-admin-root .zc-calendar-field .zc-calendar-icon-btn:hover:not(:disabled) {
+  border: 0; background: var(--surface-2); color: var(--text-primary);
+}
 .zc-admin-root input[type="number"] { width: 140px; font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
 .zc-admin-field input[type="number"] { width: 100%; }
 /* `--on-accent`, not `white`: dark mode paints the accent light, and white text on it is unreadable. */
@@ -218,8 +239,9 @@
 .zc-admin-filterbar input[type="checkbox"] { width: auto; }
 .zc-admin-filterbar input[type="datetime-local"] { width: auto; max-width: 100%; }
 .zc-admin-time-boundary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.zc-admin-time-boundary > span { color: var(--text-secondary); font-size: var(--fs-sm); }
-.zc-admin-time-boundary input[type="time"] { width: 108px; max-width: 100%; }
+.zc-admin-time-boundary > span:not(.zc-datetime-field):not(.zc-calendar-picker) { color: var(--text-secondary); font-size: var(--fs-sm); }
+.zc-admin-time-boundary input[type="time"]:not(.zc-datetime-input) { width: 108px; max-width: 100%; }
+.zc-admin-time-boundary .zc-datetime-field.zc-datetime-field { width: auto; max-width: 100%; }
 .zc-admin-time-boundary .zc-datetime-trigger { width: auto; min-width: 108px; max-width: 100%; }
 .zc-admin-trend-range { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); width: 100%; min-width: 0; margin-bottom: var(--sp-3); }
 .zc-admin-trend-range > [role="group"] { width: 100%; min-width: 0; }

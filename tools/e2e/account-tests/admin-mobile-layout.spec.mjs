@@ -112,7 +112,7 @@ test('management pages fit phone and iPad touch viewports', async ({ page }) => 
     ]) {
       await page.setViewportSize(viewport);
       await page.evaluate(() => { history.pushState(null, '', '/e2e-private-entry/admin/logs'); dispatchEvent(new Event('zichan:admin:navigate')); });
-      await page.getByRole('button', { name: '起始日期' }).click();
+      await page.getByRole('button', { name: /^(?:选择)?起始日期$/ }).click();
       const calendar = await page.evaluate(() => {
         const popover = document.querySelector('.zc-calendar-popover');
         const rect = popover.getBoundingClientRect();

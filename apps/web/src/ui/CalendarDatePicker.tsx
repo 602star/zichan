@@ -1,5 +1,5 @@
 import { addMonths, calendarDayInfo, localToday } from '@zichan/core';
-import { useId, useState } from 'react';
+import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { DialogShell } from './DialogShell.js';
 import './calendar-date-picker.css';
@@ -8,6 +8,12 @@ import { useCalendarDisplay } from '../calendar-display.js';
 type View = 'year' | 'month' | 'day';
 
 const pad = (value: number) => String(value).padStart(2, '0');
+const touchQuery = '(pointer: coarse)';
+const subscribeTouch = (changed: () => void) => {
+  const media = window.matchMedia(touchQuery);
+  media.addEventListener('change', changed);
+  return () => media.removeEventListener('change', changed);
+};
 
 /** Compact date/month/year picker using the same year → month → day navigation as the ledger timeline. */
 export function CalendarDatePicker({ value, onChange, label, today = localToday(), required = false, granularity = 'day', id, invalid, describedBy }: {
@@ -27,15 +33,24 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
     if (granularity === 'month') return `${raw.slice(0, 7)}-01`;
     return raw;
   };
+  const touch = useSyncExternalStore(subscribeTouch, () => window.matchMedia(touchQuery).matches, () => false);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>(granularity);
   const [cursor, setCursor] = useState(() => toCursor(value));
+  const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const preferences = useCalendarDisplay();
 
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7));
   const select = (next: string) => { onChange(next); setCursor(toCursor(next)); setOpen(false); };
+  const openPicker = () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    inputRef.current?.focus({ preventScroll: true });
+    setCursor(toCursor(value));
+    setView(granularity);
+    setOpen((current) => !current);
+  };
   const move = (direction: -1 | 1) => {
     if (view === 'year') setCursor(`${year + direction * 12}-${pad(month)}-01`);
     else if (view === 'month') setCursor(`${year + direction}-${pad(month)}-01`);
@@ -51,11 +66,53 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const todayValue = granularity === 'year' ? today.slice(0, 4) : granularity === 'month' ? today.slice(0, 7) : today;
   const todayLabel = granularity === 'year' ? '今年' : granularity === 'month' ? '本月' : '今天';
   const availableViews: View[] = granularity === 'year' ? ['year'] : granularity === 'month' ? ['year', 'month'] : ['year', 'month', 'day'];
+  const allowKeyboardInput = granularity === 'day' && !touch;
 
   return <span className="zc-calendar-picker">
-    <button id={id} type="button" className="zc-calendar-trigger" aria-label={label} aria-haspopup="dialog" aria-expanded={open} aria-invalid={invalid || undefined} aria-describedby={describedBy} onClick={() => {
+    {allowKeyboardInput ? <span
+      className="zc-calendar-trigger zc-calendar-field"
+      data-invalid={invalid ? 'true' : undefined}
+      data-expanded={open ? 'true' : undefined}
+    >
+      <input
+        id={id}
+        ref={inputRef}
+        type="date"
+        min="0001-01-01"
+        max="9999-12-31"
+        className="zc-calendar-input"
+        value={value}
+        required={required}
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (!next && required) return;
+          onChange(next);
+          setCursor(toCursor(next));
+        }}
+        onKeyDown={(event) => {
+          if ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4') {
+            event.preventDefault();
+            openPicker();
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="zc-calendar-icon-btn"
+        aria-label={`选择${label}`}
+        title="打开日历选择"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={openPicker}
+      >
+        <CalendarDays size={18} aria-hidden="true" />
+      </button>
+    </span> : <button id={id} type="button" className="zc-calendar-trigger" aria-label={label} aria-haspopup="dialog" aria-expanded={open} aria-invalid={invalid || undefined} aria-describedby={describedBy} onClick={() => {
       setCursor(toCursor(value)); setView(granularity); setOpen((current) => !current);
-    }}>{displayValue} <CalendarDays size={18} aria-hidden="true" /></button>
+    }}>{displayValue} <CalendarDays size={18} aria-hidden="true" /></button>}
     {open ? <DialogShell labelledBy={titleId} onDismiss={() => setOpen(false)}
       backdropClassName="zc-backdrop zc-calendar-backdrop" panelClassName="zc-calendar-popover"
       panelStyle={{ position: 'relative', top: 'auto', left: 'auto', transform: 'none', width: 'min(360px, 100%)' }}

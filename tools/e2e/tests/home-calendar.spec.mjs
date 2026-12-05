@@ -1,3 +1,4 @@
+import { openCalendar } from '../calendar-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
 import { openLedgerSection } from '../ledger-navigation.mjs';
@@ -122,7 +123,7 @@ test('Sunday-first weeks include selected Sundays and agenda filters reset pagin
   await settings.getByRole('combobox', { name: '每周开始', exact: true }).selectOption('0');
   await expect(settings.getByRole('status').filter({ hasText: '日历显示设置已保存到本机' })).toBeVisible();
   await home(page);
-  await calendar.getByRole('button', { name: '日历定位日期', exact: true }).click();
+  await openCalendar(calendar, '日历定位日期');
   const picker = page.getByRole('dialog', { name: '日历定位日期', exact: true });
   await expect(picker.locator('.weekday').first()).toHaveText('日');
   await picker.getByRole('button', { name: '2026-11-22', exact: true }).click();
@@ -140,7 +141,7 @@ test('Sunday-first weeks include selected Sundays and agenda filters reset pagin
   await agenda.getByRole('button', { name: '下一页', exact: true }).click();
   await calendar.getByRole('checkbox', { name: '显示已完成', exact: true }).uncheck();
   await expect(agenda).toContainText('第 1 页');
-  await calendar.getByRole('button', { name: '日历定位日期', exact: true }).click();
+  await openCalendar(calendar, '日历定位日期');
   await picker.getByRole('button', { name: '上一页', exact: true }).click();
   await expect(picker.getByRole('button', { name: '2026-10-01', exact: true })).toHaveAccessibleDescription(/国庆节.*放假/);
   await page.screenshot({ path: test.info().outputPath('calendar-picker-lunar-holiday.png') });
@@ -209,7 +210,7 @@ test('home starts compact, expands in place and preserves the selected date and 
     await page.screenshot({ path: test.info().outputPath(`home-compact-${width}.png`) });
   }
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(page.getByRole('button', { name: '开始日期', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^(?:选择)?开始日期$/ })).toBeHidden();
   const rangeSelect = page.getByRole('combobox', { name: '快捷时间范围', exact: true });
   if (await rangeSelect.isVisible()) {
     await rangeSelect.selectOption('custom');
@@ -217,8 +218,8 @@ test('home starts compact, expands in place and preserves the selected date and 
     await page.getByRole('button', { name: '快捷时间范围', exact: true }).click();
     await page.getByRole('option', { name: '自定义', exact: true }).click();
   }
-  await expect(page.getByRole('button', { name: '开始日期', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '结束日期', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:选择)?开始日期$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:选择)?结束日期$/ })).toBeVisible();
   if (await rangeSelect.isVisible()) {
     await rangeSelect.selectOption('this_month');
   } else {

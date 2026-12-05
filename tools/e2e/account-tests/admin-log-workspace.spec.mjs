@@ -99,8 +99,8 @@ test('all six log modes expose real category fields, scoped export, details and 
       await expect(active).toBeInViewport();
       await expect(page.locator('.zc-admin-log-provenance')).toBeInViewport();
       // Time boundaries stay visible by request; records follow the full filter on narrow screens.
-      await expect(page.getByRole('button', { name: '起始日期', exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: '结束日期', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(?:选择)?起始日期$/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(?:选择)?结束日期$/ })).toBeVisible();
       await page.locator('.zc-admin-log-table tbody tr').first().scrollIntoViewIfNeeded();
       await expect(page.locator('.zc-admin-log-table tbody tr').first()).toBeInViewport();
       await page.screenshot({ path: resolve(review, `${kind}-mobile.png`), fullPage: true });

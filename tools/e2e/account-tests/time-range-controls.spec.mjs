@@ -1,17 +1,18 @@
+import { openCalendar, expectCalendarDate } from '../calendar-controls.mjs';
 import { test, expect } from '../tests/fixtures.mjs';
 import { openLedger, openTransactions } from '../tests/helpers.mjs';
 
 test.use({ timezoneId: 'Asia/Shanghai' });
 
 async function chooseDate(page, label, date) {
-  await page.getByRole('button', { name: label, exact: true }).click();
+  await openCalendar(page, label);
   const picker = page.getByRole('dialog', { name: label, exact: true });
   await picker.getByRole('tab', { name: '年', exact: true }).click();
   await picker.getByRole('button', { name: `${Number(date.slice(0, 4))} 年`, exact: true }).click();
   await picker.getByRole('button', { name: `${Number(date.slice(0, 4))} 年 ${Number(date.slice(5, 7))} 月`, exact: true }).click();
   await picker.getByRole('button', { name: date, exact: true }).click();
   await expect(picker).toBeHidden();
-  await expect(page.getByRole('button', { name: label, exact: true })).toBeFocused();
+  await expect(page.getByLabel(label, { exact: true })).toBeFocused();
 }
 
 async function fits(page, locator) {
@@ -32,7 +33,7 @@ test('touch range selection uses the same calendar without opening text input an
     await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: '收支', exact: true }).tap();
     await page.getByRole('button', { name: '快捷时间范围', exact: true }).tap();
     await page.getByRole('dialog', { name: '快捷时间范围' }).getByRole('option', { name: '自定义' }).tap();
-    const start = page.getByRole('button', { name: '开始日期', exact: true });
+    const start = page.getByRole('button', { name: /^(?:选择)?开始日期$/ });
     const before = await start.innerText();
     await start.tap();
     const picker = page.getByRole('dialog', { name: '开始日期', exact: true });
@@ -54,14 +55,14 @@ test('front-end range fields share the admin calendar and keep preset and clear 
   await chooseDate(page, '开始日期', '2026-11-10');
   await expect(preset).toHaveValue('custom');
   await chooseDate(page, '结束日期', '2026-11-12');
-  const start = page.getByRole('button', { name: '开始日期', exact: true });
-  const end = page.getByRole('button', { name: '结束日期', exact: true });
-  await expect(start).toHaveText('2026-11-10');
-  await expect(end).toHaveText('2026-11-12');
-  await start.click();
+  const start = page.getByLabel('开始日期', { exact: true });
+  const end = page.getByLabel('结束日期', { exact: true });
+  await expectCalendarDate(page, '开始日期', '2026-11-10');
+  await expectCalendarDate(page, '结束日期', '2026-11-12');
+  await openCalendar(page, '开始日期');
   await page.getByRole('dialog', { name: '开始日期', exact: true }).getByRole('button', { name: '下一页' }).click();
   await page.keyboard.press('Escape');
-  await expect(start).toHaveText('2026-11-10');
+  await expectCalendarDate(page, '开始日期', '2026-11-10');
   await expect(start).toBeFocused();
   await preset.selectOption('last_month');
   await expect(preset).toHaveValue('last_month');
@@ -69,7 +70,7 @@ test('front-end range fields share the admin calendar and keep preset and clear 
   for (const [width, dark] of [[1280, false], [390, false], [320, false], [390, true]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
-    await start.click();
+    await openCalendar(page, '开始日期');
     const picker = page.getByRole('dialog', { name: '开始日期', exact: true });
     await fits(page, picker);
     expect(await picker.locator('input, textarea, select').count()).toBe(0);
@@ -80,8 +81,8 @@ test('front-end range fields share the admin calendar and keep preset and clear 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator('.zc-date-range-bar').getByRole('button', { name: '重置', exact: true }).click();
   await expect(preset).toHaveValue('all');
-  await expect(start).toHaveText('选择日期');
-  await expect(end).toHaveText('选择日期');
+  await expectCalendarDate(page, '开始日期', '');
+  await expectCalendarDate(page, '结束日期', '');
 });
 
 test('admin preset dropdowns keep exact local times, UTC boundaries and page-specific options', async ({ page }) => {
@@ -117,7 +118,7 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   await expect(range.getByText('起始时间晚于结束时间', { exact: false })).toBeVisible();
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    await range.getByRole('button', { name: '结束日期', exact: true }).click();
+    await range.getByRole('button', { name: /^(?:选择)?结束日期$/ }).click();
     await fits(page, page.getByRole('dialog', { name: '结束日期', exact: true }));
     await page.screenshot({ path: test.info().outputPath(`admin-calendar-${width}.png`) });
     await page.keyboard.press('Escape');
@@ -143,8 +144,8 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   await traffic.selectOption('90d');
   await expect(page).toHaveURL(/range=90d/);
   await page.goto('/e2e-private-entry/admin/logs');
-  await expect(page.getByRole('button', { name: '起始日期', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '结束日期', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:选择)?起始日期$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:选择)?结束日期$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: '时间范围', exact: true }).getByRole('combobox', { name: '日志时间范围', exact: true })).toBeVisible();
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -153,7 +154,7 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('combobox', { name: '日志时间范围' }).selectOption('custom');
-  await expect(page.getByRole('button', { name: '起始日期', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:选择)?起始日期$/ })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '快捷时间范围', exact: true })).toHaveCount(0);
   await chooseDate(page, '起始日期', '2026-11-10');
   await page.getByLabel('起始时分', { exact: true }).fill('09:15');

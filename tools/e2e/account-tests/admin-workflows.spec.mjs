@@ -111,7 +111,7 @@ for (const width of [1280, 390]) {
       await page.keyboard.press('Escape');
       await page.locator('.zc-admin-log-extra-filters > summary').click();
       const timeRange = page.getByRole('group', { name: '时间范围' });
-      await timeRange.getByRole('button', { name: '起始日期' }).click();
+      await timeRange.getByRole('button', { name: /^(?:选择)?起始日期$/ }).click();
       const calendar = page.getByRole('dialog', { name: '起始日期' });
       await capture('audit-calendar');
       await calendar.getByRole('tab', { name: '年', exact: true }).click();
@@ -122,7 +122,7 @@ for (const width of [1280, 390]) {
       await timeRange.getByLabel('起始时分', { exact: true }).fill('00:00');
       await timeRange.getByRole('button', { name: '应用' }).click();
       await expect(page).toHaveURL(/from=/);
-      await timeRange.getByRole('button', { name: '结束日期' }).click();
+      await timeRange.getByRole('button', { name: /^(?:选择)?结束日期$/ }).click();
       await page.getByRole('dialog', { name: '结束日期' }).getByRole('button', { name: '今天' }).click();
       await timeRange.getByLabel('结束时分', { exact: true }).fill('23:59');
       await timeRange.getByRole('button', { name: '应用' }).click();

@@ -1,3 +1,4 @@
+import { openCalendar } from '../calendar-controls.mjs';
 import { test, expect } from '../tests/fixtures.mjs';
 import { clickAdminLink } from '../admin-navigation.mjs';
 
@@ -5,7 +6,7 @@ test.use({ timezoneId: 'Asia/Shanghai', viewport: { width: 1280, height: 1000 } 
 test.setTimeout(120_000);
 
 async function chooseDate(page, label, day) {
-  await page.getByRole('button', { name: label, exact: true }).click();
+  await openCalendar(page, label);
   const picker = page.getByRole('dialog', { name: label, exact: true });
   await picker.getByRole('tab', { name: '年', exact: true }).click();
   await picker.getByRole('button', { name: `${day.slice(0, 4)} 年`, exact: true }).click();
@@ -26,8 +27,8 @@ test('groups operational navigation and applies bounded custom history windows a
   await expect(sidebar.getByRole('link', { name: '访问与请求', exact: true })).toHaveCount(1);
   await expect(sidebar.getByRole('link', { name: /^(请求分析|访问分析|主机与容器|采集任务)$/ })).toHaveCount(0);
   await clickAdminLink(page, '访问与请求');
-  await expect(page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: '起始日期', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '结束日期', exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: /^(?:选择)?起始日期$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:选择)?结束日期$/ })).toBeVisible();
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('admin-inline-default-1280.png') });
   const initial = page.url();
   await chooseDate(page, '起始日期', '2026-11-10');
@@ -130,7 +131,7 @@ test('groups operational navigation and applies bounded custom history windows a
   await page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: '清除', exact: true }).click();
   await expect(page).toHaveURL(/range=24h/);
   await expect(page.getByRole('combobox', { name: '统计时间范围' })).toHaveValue('24h');
-  await expect(page.getByRole('button', { name: '起始日期', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:选择)?起始日期$/ })).toBeVisible();
   expect(responses.filter(response => response.status !== 200)).toEqual([]);
   expect(errors).toEqual([]);
 });

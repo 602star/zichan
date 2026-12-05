@@ -1,3 +1,4 @@
+import { readCalendarDate, expectCalendarDate } from '../calendar-controls.mjs';
 import { restoreEntryDraft } from './helpers.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedgerSection } from '../ledger-navigation.mjs';
@@ -191,7 +192,7 @@ test('clear other filters preserves dates while resetting drill and advanced con
   await page.getByPlaceholder('筛选名称', { exact: true }).fill('保留的筛选方案');
   await page.getByRole('button', { name: '保存当前筛选', exact: true }).click();
   await expect(page.getByRole('button', { name: '保留的筛选方案', exact: true })).toBeVisible();
-  const dateBeforeClear = await Promise.all(['开始日期', '结束日期'].map((label) => page.getByRole('button', { name: label, exact: true }).innerText()));
+  const dateBeforeClear = await Promise.all(['开始日期', '结束日期'].map((label) => readCalendarDate(page, label)));
   const presetBeforeClear = await page.getByLabel('快捷时间范围', { exact: true }).inputValue();
   await page.getByRole('button', { name: '清除其他筛选', exact: true }).click();
   for (const label of ['流水类型', '流水账户', '流水标签', '流水状态']) {
@@ -202,7 +203,7 @@ test('clear other filters preserves dates while resetting drill and advanced con
     await expect(page.getByLabel(label, { exact: true })).toHaveValue('');
   }
   for (const [index, label] of ['开始日期', '结束日期'].entries()) {
-    await expect(page.getByLabel(label, { exact: true })).toHaveText(dateBeforeClear[index]);
+    await expectCalendarDate(page, label, dateBeforeClear[index]);
   }
   await expect(page.getByLabel('快捷时间范围', { exact: true })).toHaveValue(presetBeforeClear);
   await expect(page.locator('.zc-drill-crumbs')).toHaveCount(0);
@@ -214,8 +215,8 @@ test('clear other filters preserves dates while resetting drill and advanced con
   if (await filterToggle.getAttribute('aria-expanded') === 'false') await filterToggle.click();
   await page.getByRole('button', { name: '清除其他筛选', exact: true }).click();
   await expect(page.getByLabel('流水搜索', { exact: true })).toHaveValue('');
-  await expect(page.getByLabel('开始日期', { exact: true })).toHaveText(dateBeforeClear[0]);
-  await expect(page.getByLabel('结束日期', { exact: true })).toHaveText(dateBeforeClear[1]);
+  await expectCalendarDate(page, '开始日期', dateBeforeClear[0]);
+  await expectCalendarDate(page, '结束日期', dateBeforeClear[1]);
   const timeRangeBtn = page.getByLabel('快捷时间范围', { exact: true });
   if (await timeRangeBtn.evaluate((node) => node.tagName) === 'SELECT') {
     await timeRangeBtn.selectOption('all');
@@ -223,8 +224,8 @@ test('clear other filters preserves dates while resetting drill and advanced con
     await timeRangeBtn.click();
     await page.getByRole('option', { name: '全部时间', exact: true }).click();
   }
-  await expect(page.getByLabel('开始日期', { exact: true })).toHaveText('选择日期');
-  await expect(page.getByLabel('结束日期', { exact: true })).toHaveText('选择日期');
+  await expectCalendarDate(page, '开始日期', '');
+  await expectCalendarDate(page, '结束日期', '');
   if (await timeRangeBtn.evaluate((node) => node.tagName) === 'SELECT') {
     await expect(timeRangeBtn).toHaveValue('all');
   } else {

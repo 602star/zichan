@@ -1,3 +1,4 @@
+import { expectCalendarDate } from '../calendar-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
 import { openLedgerSection } from '../ledger-navigation.mjs';
@@ -56,13 +57,13 @@ for (const device of [
       await expect(form).toBeHidden();
       await page.getByRole('button', { name: '整理以前的记录', exact: true }).first().click();
       const history = page.getByRole('dialog', { name: '整理以前的记录', exact: true });
-      await history.getByRole('button', { name: '开始日期', exact: true }).click();
+      await history.getByRole('button', { name: /^(?:选择)?开始日期$/ }).click();
       picker = page.getByRole('dialog', { name: '开始日期', exact: true });
       await expect(picker).toBeVisible();
       await picker.getByRole('button', { name: '今天', exact: true }).click();
-      await history.getByRole('button', { name: '开始日期', exact: true }).click();
+      await history.getByRole('button', { name: /^(?:选择)?开始日期$/ }).click();
       await page.getByRole('dialog', { name: '开始日期', exact: true }).getByRole('button', { name: '清除', exact: true }).click();
-      await expect(history.getByRole('button', { name: '开始日期', exact: true })).toContainText('选择日期');
+      await expectCalendarDate(history, '开始日期', '');
       await page.screenshot({ path: testInfo.outputPath('history-dates.png') });
       await history.getByRole('button', { name: '完成', exact: true }).click();
     });
@@ -72,7 +73,7 @@ for (const device of [
       await openLedgerSection(page, 'settings', 'ledger');
       const more = page.getByRole('button', { name: /^更多结算选项/ });
       if (await more.isVisible()) await more.click();
-      await page.getByRole('button', { name: '账本日', exact: true }).click();
+      await page.getByRole('button', { name: /^(?:选择)?账本日$/ }).click();
       let picker = page.getByRole('dialog', { name: '账本日', exact: true });
       await expect(picker).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('ledger-date.png') });
