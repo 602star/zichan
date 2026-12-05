@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatDateTime } from '../format.js';
 import type { AdminClient } from './client.js';
 import { adminIdempotencyKey } from './idempotency.js';
 import { Button, message } from './ui.js';
@@ -28,7 +29,7 @@ export function PasswordResetIssuer({ client, accountId, username, onDone }: { c
       const result = await client.request<{ code: string; expiresAt: string }>(`/accounts/${accountId}/password-reset`, {}, { idempotencyKey: adminIdempotencyKey(`password-reset-issue-${accountId}`) });
       setIssued(result); setExpired(false); setConfirm(false); setReviewed(false);
     }}><p>有效期 15 分钟，仅可使用一次。重新发放会使旧码失效。请私下交给已核实的用户；密码重置成功后将撤销该账号所有旧会话，账本密码不变。</p></ConfirmDialog>}
-    {issued && <div><label>本次重置码<textarea aria-label="本次重置码" readOnly value={issued.code} onFocus={(event) => event.target.select()} /></label><p>到期：{new Date(issued.expiresAt).toLocaleString()}。离开此详情后不再显示。</p><Button onClick={() => setIssued(undefined)}>隐藏重置码</Button></div>}
+    {issued && <div><label>本次重置码<textarea aria-label="本次重置码" readOnly value={issued.code} onFocus={(event) => event.target.select()} /></label><p>到期：{formatDateTime(issued.expiresAt)}。离开此详情后不再显示。</p><Button onClick={() => setIssued(undefined)}>隐藏重置码</Button></div>}
     {expired && <p role="status">重置码已到期并自动隐藏。如仍需恢复，请重新核实身份后发放。</p>}
     <p><Button disabled={busy} onClick={() => { void revokeUnusedCode(); }}>撤销未使用的重置码</Button></p>
     {revokeError ? <p role="alert" style={{ color: 'var(--negative)' }}>撤销失败：{revokeError}</p> : null}

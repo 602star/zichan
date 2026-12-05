@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatDateTime } from '../format.js';
 import { requestJson, type SqlLedgerStore, type SyncReplicaIdentity } from '@zichan/db';
 import { saveLedgerBackup } from '../db/backups.js';
 import { authenticateSyncProfile } from '../sync-auth.js';
@@ -121,7 +122,7 @@ export function ReplacementRecoveryPanel({ store, profile }: { store: SqlLedgerS
         <label>恢复点 <select value={selected} disabled={busy || restored}
           onChange={(event) => setSelected(event.target.value)}>
           {catalog.checkpoints.map((row) => <option key={row.checkpointId} value={row.checkpointId}>
-            {row.ledgerId} · {row.headSeq} 条提交 · {new Date(row.createdAt).toLocaleString()}
+            {row.ledgerId} · {row.headSeq} 条提交 · {formatDateTime(row.createdAt)}
           </option>)}
         </select></label>
         <p>请输入“恢复旧账本”确认：</p>

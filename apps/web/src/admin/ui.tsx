@@ -1,5 +1,6 @@
 /** Shared presentation pieces for every management page. */
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { formatDateTime } from '../format.js';
 import { AdminError } from './client.js';
 
 export const panel: CSSProperties = { padding: 'var(--sp-5)', borderRadius: 'var(--r-md)', background: 'var(--surface)', border: '1px solid var(--border)', marginTop: 12 };
@@ -695,5 +696,5 @@ export function quotaLimit(value: number | null): string {
 }
 
 export function when(value: string | null | undefined): string {
-  return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '暂无数据';
+  return value ? formatDateTime(value) : '暂无数据';
 }

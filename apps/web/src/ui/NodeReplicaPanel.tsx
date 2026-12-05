@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatDateTime } from '../format.js';
 import { buildSyncBaseUrl, type SyncConnection } from '../sync-config.js';
 import { authenticateSyncProfile } from '../sync-auth.js';
 
@@ -44,7 +45,7 @@ async function serverRequest<T>(profile: SyncConnection, path: string): Promise<
 }
 
 function readableTime(value?: string): string {
-  return value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString() : '尚无报告';
+  return value && Number.isFinite(Date.parse(value)) ? formatDateTime(value) : '尚无报告';
 }
 
 export function NodeReplicaPanel({ profile, profiles, ledgerId, onConfigureServers, onSyncBrowser }: {

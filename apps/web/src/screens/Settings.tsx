@@ -19,7 +19,7 @@ import { type AsOfMode, type LotMethod, type Setting, localToday, isLegacyExtern
 import { useStore } from '../db/store.js';
 import { useSnapshot } from '../db/snapshot.js';
 import { baseAsset } from '../db/derive.js';
-import { setBaseSymbol } from '../format.js';
+import { formatDateTime, setBaseSymbol } from '../format.js';
 import { iconBtn, td as tdStyle, th as thStyle } from '../ui/styles.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { AS_OF_MODE_LABELS, asOfSummary, earliestRecordedDay, ledgerAsOf, needsAsOfAttention } from '../as-of.js';
@@ -993,11 +993,11 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                   </div>
                 )}
                 <div className="zc-card-band is-inset zc-settings-health-grid">
-                  <HealthTile label="最近备份" value={latestBackup ? new Date(latestBackup.createdAt).toLocaleString() : '暂无'} tone={latestBackup ? 'var(--positive)' : 'var(--negative)'} />
-                  <HealthTile label="自动备份" value={latestAuto ? new Date(latestAuto.createdAt).toLocaleString() : '暂无'} tone={latestAuto ? 'var(--positive)' : 'var(--fg-subtle)'} />
+                  <HealthTile label="最近备份" value={latestBackup ? formatDateTime(latestBackup.createdAt) : '暂无'} tone={latestBackup ? 'var(--positive)' : 'var(--negative)'} />
+                  <HealthTile label="自动备份" value={latestAuto ? formatDateTime(latestAuto.createdAt) : '暂无'} tone={latestAuto ? 'var(--positive)' : 'var(--fg-subtle)'} />
                   <HealthTile label="最近演练" value={safetyState.lastRehearsalAt ? `${safetyState.lastRehearsalOk ? '通过' : '未通过'} · ${safetyState.lastRehearsalLabel ?? ''}` : '未运行'} tone={safetyState.lastRehearsalOk ? 'var(--positive)' : safetyState.lastRehearsalAt ? 'var(--negative)' : 'var(--fg-subtle)'} />
                   <HealthTile label="本机备份" value={`${backups.length} 份 · ${backupSize({ sizeBytes: localBackupBytes })}`} tone={backups.length > 0 ? 'var(--positive)' : 'var(--fg-subtle)'} />
-                  <HealthTile label="独立副本最近成功" value={hasIndependentBackup ? (safetyState.lastExternalBackupAt ? new Date(safetyState.lastExternalBackupAt).toLocaleString() : '本次已写入') : '暂无'} tone={hasIndependentBackup ? 'var(--positive)' : 'var(--negative)'} />
+                  <HealthTile label="独立副本最近成功" value={hasIndependentBackup ? (safetyState.lastExternalBackupAt ? formatDateTime(safetyState.lastExternalBackupAt) : '本次已写入') : '暂无'} tone={hasIndependentBackup ? 'var(--positive)' : 'var(--negative)'} />
                   <HealthTile
                     label={storageBackend === 'native-sqlite' ? '原生存储' : '浏览器存储'}
                     value={storageBackend === 'native-sqlite' ? 'ledger.sqlite + 文件' : storageEstimate?.quota ? `${(storageEstimate.usage / 1024 / 1024).toFixed(1)} / ${(storageEstimate.quota / 1024 / 1024).toFixed(0)} MB` : '不可用'}
@@ -1009,7 +1009,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 {externalStatus.kind === 'portable' && <p className="zc-meta" style={{ overflowWrap: 'anywhere' }}>{externalStatus.desktopMode === 'installed' ? '安装版本地备份' : '便携本地备份'}：{externalStatus.label}。请启用同步服务器备份，或用“分享 / 下载”复制到其他磁盘。</p>}
                 {backupNote && <p className="zc-caption" style={{ color: backupNote.includes('未通过') || backupNote.includes('失败') ? 'var(--negative)' : 'var(--positive)', fontWeight: 'var(--fw-bold)' }}>{backupNote}</p>}
                 {compact && <>
-                  <TaskList title="本机恢复点" items={visibleBackups.map((entry) => ({ label: entry.label, note: `${new Date(entry.createdAt).toLocaleString()} · ${reasonLabel(entry.reason)}${entry.verifiedAt ? ' · 已通过恢复演练' : ''}`, value: backupSize(entry), onClick: () => setBackupDetailId(entry.id) }))} />
+                  <TaskList title="本机恢复点" items={visibleBackups.map((entry) => ({ label: entry.label, note: `${formatDateTime(entry.createdAt)} · ${reasonLabel(entry.reason)}${entry.verifiedAt ? ' · 已通过恢复演练' : ''}`, value: backupSize(entry), onClick: () => setBackupDetailId(entry.id) }))} />
                   {!visibleBackups.length && <p className="zc-caption">{backups.length ? '当前筛选下没有备份。' : '还没有备份，可先创建手动备份。'}</p>}
                   {backupDetailId && (() => {
                     const entry = backups.find((row) => row.id === backupDetailId);
@@ -1021,7 +1021,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                       { label: '选择此恢复点', disabled: backupBusy !== null, onSelect: () => choose(() => openRestorePicker(`local:${entry.id}`)) },
                       ...(storageBackend === 'browser-indexeddb' ? [{ label: '删除本机副本', disabled: backupBusy !== null, onSelect: () => choose(() => setPendingLocalDelete(entry)) }] : []),
                     ]}>
-                      <div className="zc-record-sheet-facts"><CardFact label="时间" value={new Date(entry.createdAt).toLocaleString()} /><CardFact label="来源" value={reasonLabel(entry.reason)} /><CardFact label="大小" value={backupSize(entry)} /><CardFact label="恢复演练" value={entry.verifiedAt ? `已通过 · ${new Date(entry.verifiedAt).toLocaleString()}` : '尚未通过演练'} /></div>
+                      <div className="zc-record-sheet-facts"><CardFact label="时间" value={formatDateTime(entry.createdAt)} /><CardFact label="来源" value={reasonLabel(entry.reason)} /><CardFact label="大小" value={backupSize(entry)} /><CardFact label="恢复演练" value={entry.verifiedAt ? `已通过 · ${formatDateTime(entry.verifiedAt)}` : '尚未通过演练'} /></div>
                       <p className="zc-caption">演练不会替换当前账本；正式恢复仍需核对变更并确认。</p>
                     </ActionSheet>;
                   })()}
@@ -1036,12 +1036,12 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                         <tr key={b.id}>
                           <td style={tdStyle}>
                             <div style={{ fontWeight: 'var(--fw-bold)' }}>{b.label}</div>
-                            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>{new Date(b.createdAt).toLocaleString()}</div>
+                            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>{formatDateTime(b.createdAt)}</div>
                           </td>
                           <td style={tdStyle}>
                             <div>{reasonLabel(b.reason)} · {b.kind === 'device' ? '完整设备' : '可移植账本'} · {b.tier === 'pinned' ? '固定保留' : b.tier === 'hourly' ? '小时层' : b.tier === 'daily' ? '日层' : '周层'}</div>
                             <div style={{ fontSize: 'var(--fs-meta)', color: b.externalSaved ? 'var(--positive)' : 'var(--fg-subtle)', marginTop: 3 }}>{b.externalSaved ? '创建时已写入远端 / 外部副本' : storageBackend === 'native-sqlite' ? '便携目录内本地备份；远端副本见服务器列表' : '仅本机存储'}</div>
-                            {b.verifiedAt && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--positive)', marginTop: 3 }}>已通过恢复演练 · {new Date(b.verifiedAt).toLocaleString()}</div>}
+                            {b.verifiedAt && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--positive)', marginTop: 3 }}>已通过恢复演练 · {formatDateTime(b.verifiedAt)}</div>}
                           </td>
                           <td style={tdStyle}>{backupSize(b)}</td>
                           <td style={{ ...tdStyle, color: b.preflightKnown === false ? 'var(--text-secondary)' : b.preflight.ok ? 'var(--positive)' : 'var(--negative)' }}>
@@ -1133,7 +1133,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                             <td style={tdStyle}>
                               <div style={{ fontWeight: 'var(--fw-bold)' }}>{row.backup.label}</div>
                               <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>
-                                {new Date(row.backup.createdAt).toLocaleString()}
+                                {formatDateTime(row.backup.createdAt)}
                               </div>
                             </td>
                             <td style={tdStyle}>{row.profile.alias}</td>
@@ -1198,7 +1198,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                   <div className="zc-section-head zc-responsive-header">
                     <div>
                       <div className="zc-caption" style={{ fontWeight: 'var(--fw-bold)' }}>{lastCheck.count === 0 ? '自检通过' : `发现 ${lastCheck.count} 个问题`}</div>
-                      <p className="zc-meta">最近检查：{new Date(lastCheck.at).toLocaleString()}</p>
+                      <p className="zc-meta">最近检查：{formatDateTime(lastCheck.at)}</p>
                     </div>
                     <span style={{ color: lastCheck.count === 0 ? 'var(--positive)' : 'var(--negative)', fontSize: 'var(--fs-heading)', fontWeight: 'var(--fw-bold)' }}>{lastCheck.count === 0 ? '✓' : '!'}</span>
                   </div>
@@ -1255,7 +1255,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
           <select id="restore-source" className="zc-select" value={restoreSourceKey} onChange={(event) => setRestoreSourceKey(event.target.value)} style={{ width: '100%', marginTop: 6 }}>
             <option value="">请选择备份</option>
             <optgroup label="本机备份">
-              {backups.map((entry) => <option key={entry.id} value={`local:${entry.id}`}>{entry.label} · {new Date(entry.createdAt).toLocaleString()}</option>)}
+              {backups.map((entry) => <option key={entry.id} value={`local:${entry.id}`}>{entry.label} · {formatDateTime(entry.createdAt)}</option>)}
             </optgroup>
             <optgroup label="服务器备份">
               {remoteBackups.map((row) => <option key={`${row.profile.id}:${row.backup.archiveId}`} value={`remote:${row.profile.id}:${row.backup.archiveId}`}>{row.profile.alias} · {row.backup.label}</option>)}

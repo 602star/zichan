@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { formatDateTime } from '../format.js';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localToday, parseAmountExpression, type Asset, type Transaction, type TransactionTemplate } from '@zichan/core';
 import {
@@ -383,7 +384,7 @@ export function QuickExpenseModal({
 
         {draftRestoredAt && (
           <div role="status" style={{ marginTop: 14, padding: '8px 10px', border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text-secondary)', fontSize: 'var(--fs-caption)' }}>
-            已恢复 {new Date(draftRestoredAt).toLocaleString()} 自动保存的支出草稿。
+            已恢复 {formatDateTime(draftRestoredAt)} 自动保存的支出草稿。
           </div>
         )}
         {draftReady && dirty && <FormDraftStatus status={draftAutosave.status} />}

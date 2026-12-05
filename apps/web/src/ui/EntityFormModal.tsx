@@ -1,4 +1,5 @@
 import { readEntryCloseDraftBehavior, readRestoreEntryDraft } from '../draft-preferences.js';
+import { formatDateTime } from '../format.js';
 import { LedgerAttachmentField } from './LedgerAttachmentField.js';
 import { changedCaptureFields } from '../order-capture/attachment-review.js';
 import type { AttachmentApplication } from './AttachmentProcessing.js';
@@ -809,7 +810,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
       </div>}
       {draftRestoredAt && (
         <div role="status" className="zc-entry-draft zc-entry-draft--restored">
-          <span title={new Date(draftRestoredAt).toLocaleString()}>已恢复草稿，请核对日期和时间</span>
+          <span title={formatDateTime(draftRestoredAt)}>已恢复草稿，请核对日期和时间</span>
           <button type="button" className="zc-entry-text-action" aria-label="收起草稿恢复提示" onClick={() => setDraftRestoredAt('')}><X size={16} aria-hidden="true" /></button>
         </div>
       )}

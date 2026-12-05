@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type InputHTMLAttributes } from 'react';
 import { DialogShell } from './DialogShell.js';
 import { SegmentedDateInput, type SegmentedDateInputHandle } from './SegmentedDateInput.js';
+import { SegmentedTimeInput, type SegmentedTimeInputHandle } from './SegmentedTimeInput.js';
 import { useCalendarDisplay } from '../calendar-display.js';
 import './calendar-date-picker.css';
 
@@ -27,10 +28,11 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
   const touch = useSyncExternalStore(subscribe, () => window.matchMedia(touchQuery).matches, () => false);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const dateInput = useRef<SegmentedDateInputHandle>(null);
+  const timeInput = useRef<SegmentedTimeInputHandle>(null);
   const titleId = useId();
   const isDate = type === 'date';
+  const showSeconds = String(props.step) === '1';
   const minBound = isDate ? (props.min ?? '0001-01-01') : props.min;
   const maxBound = isDate ? (props.max ?? '9999-12-31') : props.max;
   const label = props['aria-label'] ?? (isDate ? '日期' : '时间');
@@ -39,11 +41,11 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
   const openPicker = () => {
     // End text entry before mounting the picker. Touch returns focus only to its button.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    (touch ? trigger.current : isDate ? dateInput.current : input.current)?.focus({ preventScroll: true });
+    (touch ? trigger.current : isDate ? dateInput.current : timeInput.current)?.focus({ preventScroll: true });
     setOpen(true);
   };
   const choose = (next: string) => { onChange(next); setOpen(false); };
-  const { min: _min, max: _max, onBlur: propOnBlur, onKeyDown: propOnKeyDown, style: propStyle, ...inputProps } = props;
+  const { style: propStyle } = props;
   return <>
     {!touch ? <span
       className={`${props.className ?? 'zc-input'} zc-datetime-field zc-datetime-field--${type}`}
@@ -69,24 +71,20 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
           onOpenPicker={openPicker}
         />
       ) : (
-        <input
-          {...inputProps}
-          style={undefined}
-          ref={input}
-          type={type}
-          min={minBound}
-          max={maxBound}
-          value={value}
-          aria-label={label}
+        <SegmentedTimeInput
+          id={props.id}
+          name={props.name}
+          inputRef={timeInput}
           className="zc-datetime-input"
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={propOnBlur}
-          onKeyDown={(event) => {
-            propOnKeyDown?.(event);
-            if (!event.defaultPrevented && ((event.altKey && event.key === 'ArrowDown') || event.key === 'F4')) {
-              event.preventDefault(); openPicker();
-            }
-          }}
+          value={value}
+          onChange={onChange}
+          label={label}
+          seconds={showSeconds}
+          required={props.required}
+          disabled={props.disabled}
+          invalid={Boolean(props['aria-invalid'])}
+          describedBy={props['aria-describedby']}
+          onOpenPicker={openPicker}
         />
       )}
       <button type="button" className="zc-datetime-picker-btn" aria-label={`选择${label}`}
@@ -99,7 +97,7 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
       style={propStyle} aria-label={label} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
       aria-haspopup="dialog" aria-expanded={open} disabled={props.disabled}
       onClick={openPicker}>
-      <span>{displayValue || (isDate && value ? value.replace(/-/g, '/') : value) || (isDate ? 'YYYY/MM/DD' : '选择时间')}</span><Icon size={18} aria-hidden="true" />
+      <span>{displayValue || (isDate && value ? value.replace(/-/g, '/') : value) || (isDate ? 'YYYY/MM/DD' : showSeconds ? 'HH:MM:SS' : 'HH:MM')}</span><Icon size={18} aria-hidden="true" />
     </button>}
     {open && <DialogShell labelledBy={titleId} onDismiss={() => setOpen(false)} panelClassName="zc-datetime-panel" backdropClassName="zc-backdrop zc-datetime-backdrop"
       header={<> <div className="zc-datetime-heading"><h2 id={titleId}>选择{label}</h2><button type="button" className="zc-btn" data-dialog-initial-focus onClick={() => setOpen(false)}>取消</button></div> </>}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatDateTime } from '../format.js';
 import type { AdminClient } from './client.js';
 import { Button, CopyValue, Field, Loading, Notice, Panel, TextInput,
   message, muted, row, useResource } from './ui.js';
@@ -69,7 +70,7 @@ export function ServerGroupPanel({ client, role }: { client: AdminClient; role: 
         同步组共有 {status.data?.members.length ?? 0} 台服务器，本站保存 {status.data?.ledgerCount ?? 0} 本账本。</p>
       <p style={muted}>主节点：{group.mainUrl}（{group.mainNodeId}）</p>
       {status.data?.progress?.lastSuccessAt ? <p style={muted}>最近目录同步：
-        {new Date(status.data.progress.lastSuccessAt).toLocaleString()}</p> : null}
+        {formatDateTime(status.data.progress.lastSuccessAt)}</p> : null}
       {status.data?.progress?.lastError ? <Notice tone="bad">同步组目录处理失败：
         {status.data.progress.lastError}</Notice> : null}
       <ul>{status.data?.members.map((member) =>

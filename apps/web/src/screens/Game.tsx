@@ -431,7 +431,25 @@ export function Game() {
         </select>
         </>}
       </div>
-      <DateRangeBar value={dateRange} onChange={setDateRange} />
+      <DateRangeBar
+        value={dateRange}
+        onChange={setDateRange}
+        extraActions={vm.season?.startDate ? (
+          <button
+            type="button"
+            className={`zc-btn${dateRange.from === vm.season.startDate && (dateRange.to ?? '') === (vm.season.endDate ?? '') ? ' zc-btn--primary' : ''}`}
+            aria-pressed={dateRange.from === vm.season.startDate && (dateRange.to ?? '') === (vm.season.endDate ?? '')}
+            onClick={() => {
+              const active = dateRange.from === vm.season!.startDate && (dateRange.to ?? '') === (vm.season!.endDate ?? '');
+              setDateRange(active
+                ? dateRangeValue('all')
+                : { preset: 'custom', from: vm.season!.startDate, to: vm.season!.endDate || undefined });
+            }}
+          >
+            本赛季时间
+          </button>
+        ) : undefined}
+      />
       {(serverFilter || accountFilter || recordTypeFilter !== 'all') && <button className="zc-btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setServerFilter(''); setAccountFilter(''); setRecordTypeFilter('all'); }}>清除其他筛选</button>}
       {saveNotice && <div role="status" className="zc-meta">{saveNotice}</div>}
       {vm.activeId === UNASSIGNED_GAME_RECORDS && <p className="zc-meta">这些记录尚未分配赛季。点击记录编辑，即可选择所属赛季；不会自动改动历史归属。</p>}

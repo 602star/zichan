@@ -1,5 +1,6 @@
 /** Trend chart for the metrics buckets, drawn as plain SVG so the console needs no chart library. */
 import { muted } from './ui.js';
+import { formatDateTime } from '../format.js';
 import { trendGeometry, trendSummary, type TrendPoint } from './trend.js';
 
 const BAR_VIEW_WIDTH = 640;
@@ -11,7 +12,7 @@ const MAX_BAR_WIDTH = 34;
 function formatBucketLabel(at: string): string {
   if (/^\d{4}-\d{2}(?:-\d{2})?$/.test(at)) return at;
   const parsed = Date.parse(at);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : at;
+  return Number.isFinite(parsed) ? formatDateTime(parsed) : at;
 }
 
 function formatAxisDate(at: string): string {

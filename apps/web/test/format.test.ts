@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { money, signedMoney, pct, amount, num, setBaseSymbol, significant } from '../src/format.js';
+import { money, signedMoney, pct, amount, num, setBaseSymbol, significant, formatDateTime } from '../src/format.js';
 
 describe('format', () => {
   it('money groups and fixes 2 decimals', () => {
@@ -37,5 +37,12 @@ describe('format', () => {
     expect(money('10')).toBe('$10.00');
     setBaseSymbol('£'); // restore for other tests
     expect(money('10')).toBe('£10.00');
+  });
+
+  it('formatDateTime renders canonical 24-hour YYYY-MM-DD HH:mm:ss timestamps', () => {
+    expect(formatDateTime('2026-11-16T08:52:31Z', { timeZone: 'Asia/Shanghai' })).toBe('2026-11-16 16:52:31');
+    expect(formatDateTime('2026-11-16T16:00:00Z', { timeZone: 'Asia/Shanghai', seconds: false })).toBe('2026-11-17 00:00');
+    expect(formatDateTime('')).toBe('');
+    expect(formatDateTime(null)).toBe('');
   });
 });

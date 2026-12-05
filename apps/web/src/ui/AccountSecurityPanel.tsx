@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatDateTime } from '../format.js';
 import { fetchAuthMe, loginAccount, registerAccount, requestJson } from '@zichan/db';
 import { accountProtection } from '../account-protection.js';
 import { authenticateSyncProfile } from '../sync-auth.js';
@@ -93,7 +94,7 @@ export function AccountSecurityPanel({ onExit }: { onExit?: () => Promise<void> 
       <button type="button" className="zc-btn" disabled={busy} onClick={() => void run(refresh)}>{busy ? '读取中…' : '刷新登录设备'}</button>
       {devices?.map((device) => <div key={device.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)', overflowWrap: 'anywhere', display: 'grid', gap: 6 }}>
         <strong>{device.deviceName || '未命名设备'}{device.id === current ? ' · 当前设备' : ''}</strong>
-        <div className="zc-caption">最近访问：{new Date(device.lastSeenAt).toLocaleString()} · {device.active ? '有效' : '已失效'}</div>
+        <div className="zc-caption">最近访问：{formatDateTime(device.lastSeenAt)} · {device.active ? '有效' : '已失效'}</div>
         {device.active && device.id !== current && <div><button type="button" className="zc-btn zc-btn--sm zc-btn--danger" disabled={busy} onClick={() => void run(async () => { await api(`devices/${encodeURIComponent(device.id)}/revoke`); await refresh(); setNotice('已撤销该设备的登录会话。'); })}>退出此设备</button></div>}
       </div>)}
       <p>退出当前设备请使用“退出记账账号”。</p>

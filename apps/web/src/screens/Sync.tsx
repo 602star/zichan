@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { formatDateTime } from '../format.js';
 import { useCompactView } from '../ui/useCompactView.js';
 import { TaskList } from '../ui/MobilePage.js';
 import {
@@ -1209,7 +1210,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       const sharedServers = await loadSharedSyncDirectory(store);
       // Read device state after the await so newly added connections survive.
       setProfiles(mergeSharedSyncDirectory(loadSyncConnections(), sharedServers));
-      setLastSyncAt(new Date(res.finishedAt).toLocaleString());
+      setLastSyncAt(formatDateTime(res.finishedAt));
       if (res.endpoints.some((row) => row.error || row.attachments?.error || row.verificationIssue)) {
         setSyncNotice(res.endpoints.flatMap((row) => [row.error, row.attachments?.error,
           row.verificationIssue].filter((value): value is string => Boolean(value)).map((value) => `${row.alias}：${value}`)).join('；'));
@@ -1318,7 +1319,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       setInvalidCommits(await store.listSyncCommits({ state: 'invalid', includeInvalid: true }));
       setResult(null);
       setEndpointRows([]);
-      setLastSyncAt(new Date(joinedAt).toLocaleString());
+      setLastSyncAt(formatDateTime(joinedAt));
       setSyncNotice(`已安全加入远端账本；预检并拉取 ${prepared.pulled} 条提交，本机原账本已保存为导入前保护备份。`);
       bump();
     } catch (error) {
@@ -1347,7 +1348,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       setAutoSyncStatus(detail.errors.length
         ? `自动同步部分失败 · ${detail.finishedAt ? new Date(detail.finishedAt).toLocaleTimeString() : ''}`
         : `上次自动同步 ${new Date(detail.finishedAt).toLocaleTimeString()}`);
-      setLastSyncAt(new Date(detail.finishedAt).toLocaleString());
+      setLastSyncAt(formatDateTime(detail.finishedAt));
       setDevices(listDevices());
       void Promise.all([
         store.listConflicts(),
@@ -1382,7 +1383,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       recomputed = true;
       final = await checkConsistency(store);
     }
-    const time = new Date().toLocaleString();
+    const time = formatDateTime(new Date());
     if (final.length === 0) {
       setMergeNotice(`冲突处理后自检通过${recomputed ? '，已自动重算缓存' : ''} · ${time}`);
     } else {
@@ -1991,7 +1992,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
             {devices.map((d) => (
               <tr key={d.deviceId}>
                 <td style={tdStyle}>{d.deviceId}{d.deviceId === deviceId && <span style={{ color: 'var(--accent)', marginLeft: 6 }}>· 本机</span>}</td>
-                <td style={tdStyle}>{new Date(d.lastSyncAt).toLocaleString()}</td>
+                <td style={tdStyle}>{formatDateTime(d.lastSyncAt)}</td>
                 <td style={tdStyle}>{d.applied} 条</td>
               </tr>
             ))}
@@ -2051,7 +2052,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                       <tr key={commit.commitId}>
                         <td style={tdStyle}>{commit.commitId.slice(0, 12)}</td>
                         <td style={tdStyle}>{commit.originDeviceName || commit.originDeviceId}</td>
-                        <td style={tdStyle}>{new Date(commit.receivedAt ?? commit.createdAt).toLocaleString()}</td>
+                        <td style={tdStyle}>{formatDateTime(commit.receivedAt ?? commit.createdAt)}</td>
                         <td style={{ ...tdStyle, color: 'var(--negative)' }}>{commit.error ?? '未提供错误详情'}</td>
                       </tr>
                     ))}
@@ -2094,7 +2095,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                           <div>
                             <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>冲突组 {c.id.slice(0, 8)} · {conflictAggregates(c).length} 个聚合 · {c.remoteCommitIds.length} 个远端提交</div>
                             <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 4 }}>
-                              {new Date(c.at).toLocaleString()} · {c.changedPaths.map((path) => path.split('.').map(fieldLabel).join(' / ')).join('，') || '因果分支冲突'}
+                              {formatDateTime(c.at)} · {c.changedPaths.map((path) => path.split('.').map(fieldLabel).join(' / ')).join('，') || '因果分支冲突'}
                             </div>
                           </div>
                           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

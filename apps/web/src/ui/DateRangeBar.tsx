@@ -6,7 +6,7 @@ import {
   type DateRange,
   type DateRangePreset,
 } from '@zichan/core';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { CalendarDatePicker } from './CalendarDatePicker.js';
 import { TimeRangeSelect } from './TimeRangeSelect.js';
@@ -90,8 +90,9 @@ export function DateRangeBar(props: {
   views?: { value: TimelineViewMode; label: string }[];
   compact?: boolean;
   collapseDatesOnMobile?: boolean;
+  extraActions?: ReactNode;
 }) {
-  const { value, onChange, anchor = localToday(), view, onViewChange, views = TIMELINE_VIEWS, compact = false, collapseDatesOnMobile = false } = props;
+  const { value, onChange, anchor = localToday(), view, onViewChange, views = TIMELINE_VIEWS, compact = false, collapseDatesOnMobile = false, extraActions } = props;
   const changePreset = (preset: DateRangePreset) => {
     onChange(preset === 'custom' ? { ...value, preset } : dateRangeValue(preset, anchor));
   };
@@ -101,6 +102,7 @@ export function DateRangeBar(props: {
   const changeTo = (to: string) => {
     onChange({ preset: 'custom', from: to && value.from && to < value.from ? to : value.from, to: to || undefined });
   };
+  const showBoundaries = value.preset !== 'all' || Boolean(value.from || value.to);
   const showReset = value.preset === 'custom' && Boolean(value.from || value.to);
 
   return (
@@ -123,20 +125,25 @@ export function DateRangeBar(props: {
       )}
       <div className="zc-date-preset-row">
         <TimeRangeSelect className="zc-date-preset" value={value.preset} onChange={(preset) => changePreset(preset as DateRangePreset)} options={DATE_PRESETS} />
+        {extraActions}
         {showReset && (
           <button type="button" className="zc-btn zc-date-reset" onClick={() => onChange(dateRangeValue('all', anchor))}>
             重置
           </button>
         )}
       </div>
-      <label className="zc-date-boundary" style={dateLabel}>
-        <span>从</span>
-        <CalendarDatePicker label="开始日期" value={value.from ?? ''} onChange={changeFrom} today={anchor} />
-      </label>
-      <label className="zc-date-boundary" style={dateLabel}>
-        <span>至</span>
-        <CalendarDatePicker label="结束日期" value={value.to ?? ''} onChange={changeTo} today={anchor} />
-      </label>
+      {showBoundaries && (
+        <>
+          <label className="zc-date-boundary" style={dateLabel}>
+            <span>从</span>
+            <CalendarDatePicker label="开始日期" value={value.from ?? ''} onChange={changeFrom} today={anchor} />
+          </label>
+          <label className="zc-date-boundary" style={dateLabel}>
+            <span>至</span>
+            <CalendarDatePicker label="结束日期" value={value.to ?? ''} onChange={changeTo} today={anchor} />
+          </label>
+        </>
+      )}
     </div>
   );
 }

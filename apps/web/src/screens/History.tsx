@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatDateTime } from '../format.js';
 import { useCompactView } from '../ui/useCompactView.js';
 import { MobilePageHeader, useMobileSection } from '../ui/MobilePage.js';
 import { FIXED_STATUS_LABELS, FIXED_EVENT_LABELS, addDays, isDateInRange, localToday, type AuditBatch, type OperationLogEntry, type OperationType, type SyncConflictResolution, type Transaction } from '@zichan/core';
@@ -886,8 +887,7 @@ function resolutionActionLabel(action: SyncConflictResolution['action']): string
 }
 
 function formatTime(iso: string): string {
-  const d = new Date(iso);
-  return Number.isFinite(d.getTime()) ? d.toLocaleString() : iso;
+  return formatDateTime(iso) || iso;
 }
 
 function prettyJson(value: string): string {

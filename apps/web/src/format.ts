@@ -47,3 +47,30 @@ export function significant(v: Numeric, digits = 8): string {
 export function pct(weight: Numeric, decimals = 1): string {
   return `${num(D(weight).times(100), decimals)}%`;
 }
+
+/** Format an instant or Date as canonical local `YYYY-MM-DD HH:mm:ss` (24-hour, no locale slash/AM-PM variance). */
+export function formatDateTime(
+  value: string | number | Date | null | undefined,
+  options?: { seconds?: boolean; timeZone?: string },
+): string {
+  if (value === null || value === undefined || value === '') return '';
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return typeof value === 'string' ? value : '';
+  const seconds = options?.seconds ?? true;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
+    hour12: false,
+    timeZone: options?.timeZone,
+  }).formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+  const rawHour = pick('hour');
+  const hour = rawHour === '24' ? '00' : rawHour;
+  const datePart = `${pick('year')}-${pick('month')}-${pick('day')}`;
+  const timePart = seconds ? `${hour}:${pick('minute')}:${pick('second')}` : `${hour}:${pick('minute')}`;
+  return `${datePart} ${timePart}`;
+}

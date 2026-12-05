@@ -52,7 +52,7 @@ import {
   budgetCategoryForm, categoryForm, payeeForm, scheduledTransactionForm,
   transactionForm, transactionSplitForm, transactionTemplateForm, type AttachmentDraft, type TransactionFormValue,
 } from '../forms.js';
-import { amount as fmtAmount, money, num, signedMoney } from '../format.js';
+import { amount as fmtAmount, formatDateTime, money, num, signedMoney } from '../format.js';
 import { amountColor, selectBase, tag as tagStyle, td as tdStyle, th as thStyle } from '../ui/styles.js';
 import { ChartLegend, CompositionDonut, TrendBars, type ChartSlice } from '../ui/charts.js';
 import { CATEGORY_COLORS, OTHER_CATEGORY_COLOR } from '../theme.js';
@@ -2028,10 +2028,10 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                           color: execution.status === 'created' ? 'var(--positive)' : execution.status === 'failed' ? 'var(--negative)' : 'var(--fg-subtle)',
                           fontWeight: 'var(--fw-bold)',
                         }}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
-                        <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? new Date(execution.attemptedAt).toLocaleString() : '—'}</td>
+                        <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? formatDateTime(execution.attemptedAt) : '—'}</td>
                         <td data-label="详情" style={{ ...tdStyle, maxWidth: 320 }}>
-                          {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? `流水 ${execution.transactionId.slice(0, 8)}` : '未生成流水，具体处理原因见操作历史')}
-                          {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${new Date(execution.nextRetryAt).toLocaleString()}` : ''}</div>}
+                          {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? '已生成关联流水' : '未生成流水，具体处理原因见操作历史')}
+                          {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
                         </td>
                         <td data-label="操作" style={{ ...tdStyle, textAlign: 'right' }}>
                           {execution.status === 'failed' && (
@@ -2066,10 +2066,10 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                         color: execution.status === 'created' ? 'var(--positive)' : execution.status === 'failed' ? 'var(--negative)' : 'var(--fg-subtle)',
                         fontWeight: 'var(--fw-bold)',
                       }}>{execution.status === 'created' ? '已生成' : execution.status === 'failed' ? '失败' : '未入账（标记或跳过）'}</td>
-                      <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? new Date(execution.attemptedAt).toLocaleString() : '—'}</td>
+                      <td data-label="尝试时间" style={tdStyle}>{execution.attemptedAt ? formatDateTime(execution.attemptedAt) : '—'}</td>
                       <td data-label="详情" style={{ ...tdStyle, maxWidth: 320 }}>
-                        {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? `流水 ${execution.transactionId.slice(0, 8)}` : '未生成流水，具体处理原因见操作历史')}
-                        {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${new Date(execution.nextRetryAt).toLocaleString()}` : ''}</div>}
+                        {execution.lastError ?? (execution.status === 'failed' ? '未知错误' : execution.transactionId ? '已生成关联流水' : '未生成流水，具体处理原因见操作历史')}
+                        {execution.status === 'failed' && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>已重试 {execution.retryCount ?? 0} 次{execution.nextRetryAt ? ` · 下次 ${formatDateTime(execution.nextRetryAt)}` : ''}</div>}
                       </td>
                       <td data-label="操作" style={{ ...tdStyle, textAlign: 'right' }}>
                         {execution.status === 'failed' && (

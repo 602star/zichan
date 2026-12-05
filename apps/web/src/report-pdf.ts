@@ -1,4 +1,5 @@
 import type { Table } from './selectors/reports.js';
+import { formatDateTime } from './format.js';
 
 const PAGE_WIDTH = 1240;
 const PAGE_HEIGHT = 1754;
@@ -365,7 +366,7 @@ async function renderPages(input: ReportPdfInput): Promise<PdfPageImage[]> {
         context.font = `18px ${FONT_TEXT}`;
         context.fillStyle = PDF_INK_SECONDARY;
         context.fillText(`统计范围：${input.range}`, MARGIN, 140);
-        context.fillText(`立册时间：${generatedAt.toLocaleString('zh-CN')} · 本位币：${input.table.reportCurrencyCode ?? '未设置'}`, MARGIN, 170);
+        context.fillText(`立册时间：${formatDateTime(generatedAt)} · 本位币：${input.table.reportCurrencyCode ?? '未设置'}`, MARGIN, 170);
 
         if (input.table.valuationComplete === false) {
           context.fillStyle = PDF_WARNING;

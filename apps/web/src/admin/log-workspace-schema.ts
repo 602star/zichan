@@ -1,4 +1,5 @@
 import { JOB_TYPES, type LogEntry } from './types.js';
+import { formatDateTime } from '../format.js';
 import { AUDIT_ACTION_LABELS } from './audit-presentation.js';
 import { hasLogAction, LOG_ACTION_OPTIONS, logActionTitle, logSummary } from './log-presentation.js';
 export type LogCategory = 'system' | 'access' | 'login' | 'operations' | 'tasks' | 'containers';
@@ -99,7 +100,7 @@ export function logFieldText(field: LogField, value: unknown, record?: Record<st
   if (field.key === 'target' && operationTargetLabels[String(value)]) return operationTargetLabels[String(value)]!;
   const option = field.options?.find(([key]) => key === String(value));
   if (option) return option[1];
-  if (field.kind === 'time') return new Date(String(value)).toLocaleString('zh-CN', { hour12: false });
+  if (field.kind === 'time') return formatDateTime(String(value));
   if (field.kind === 'duration') return Number(value).toFixed(1);
   if (typeof value === 'object') return JSON.stringify(value, null, 2);
   return String(value);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatDateTime } from '../format.js';
 import { Channel } from '@tauri-apps/api/core';
 import { isTauriRuntime, tauriInvoke } from '../tauri.js';
 interface ClientUpdateInfo {
@@ -129,14 +130,14 @@ export function ClientUpdatePanel() {
       <h3 className="zc-section-title">本机更新记录</h3>
       <ul style={{ paddingInlineStart: 'var(--sp-5)', marginBottom: 0 }}>
         {history.slice(0, 5).map((entry) => <li key={entry.id} style={{ overflowWrap: 'anywhere' }}>
-          {new Date(entry.startedAt).toLocaleString()} · {entry.target} · {attemptLabel[entry.state]}
+          {formatDateTime(entry.startedAt)} · {entry.target} · {attemptLabel[entry.state]}
           {entry.detail && entry.state !== 'success' ? ` · ${entry.detail}` : ''}
         </li>)}
       </ul>
       {history.length > 5 ? <details style={{ marginTop: 'var(--sp-2)' }}>
         <summary>查看更多记录（{history.length - 5}）</summary>
         <ul style={{ paddingInlineStart: 'var(--sp-5)' }}>{history.slice(5).map((entry) => <li key={entry.id} style={{ overflowWrap: 'anywhere' }}>
-          {new Date(entry.startedAt).toLocaleString()} · {entry.target} · {attemptLabel[entry.state]}
+          {formatDateTime(entry.startedAt)} · {entry.target} · {attemptLabel[entry.state]}
           {entry.detail && entry.state !== 'success' ? ` · ${entry.detail}` : ''}
         </li>)}</ul>
       </details> : null}
