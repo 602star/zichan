@@ -78,10 +78,12 @@ async function saveExpense(page, amount, note) {
   await expect(page.locator('.zc-app-shell')).toBeVisible();
   await page.locator('.zc-sidebar').getByText('流水', { exact: true }).click();
   await page.getByRole('button', { name: /^\+ 记(支出|账)$/ }).click();
-  await page.getByRole('textbox', { name: /^金额/ }).fill(amount);
-  await page.getByLabel('描述').fill(note);
-  await page.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(page.getByText(note, { exact: true })).toBeVisible();
+  const form = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
+  await form.getByRole('textbox', { name: /^金额/ }).fill(amount);
+  await form.getByLabel('描述', { exact: true }).fill(note);
+  await form.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(page.locator('.zc-transaction-row').getByText(note, { exact: true })).toBeVisible();
 }
 
 async function inventory(store, username, ledgerId) {
