@@ -34,7 +34,7 @@ test('filters daily transactions with the same category control as the record di
    * 用锤定正则而不是 `toContainText`：后者会先把期望串 `trim()` 再当子串找，
    * 「周围没有空格」这种事只能靠 `^…$` 管住。
    */
-  await expect(filter).toHaveText(/^交通出行\s*›\s*加油\/充电\s*[▲▼]$/);
+  await expect(filter).toHaveText(/^交通出行\s*›\s*加油\/充电$/);
 
   // 「全部分类」= 清空筛选，恢复默认状态。
   await filter.click();
@@ -65,7 +65,7 @@ test('picks an advanced-query category value with the searchable category contro
   await expect(panel).toBeVisible();
   await panel.getByLabel('搜索分类', { exact: true }).fill('加油');
   await panel.getByRole('option').first().click();
-  await expect(value).toHaveText(/^交通出行\s*›\s*加油\/充电\s*[▲▼]$/);
+  await expect(value).toHaveText(/^交通出行\s*›\s*加油\/充电$/);
 
   // 查询预览用的还是同一套标签，说明选项集没有换掉。
   await expect(page.getByText(/当前查询：.*加油\/充电/)).toBeVisible();
