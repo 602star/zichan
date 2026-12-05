@@ -36,11 +36,11 @@ export function FixedInventoryCard({ item, icon, selected, onChoose, onOpen, onU
       </div>
     </div>
     <div className="zc-fixed-card-context">
-      <span><MapPin size={16} aria-hidden="true" />{item.locationPath}</span>
-      <span><CalendarDays size={16} aria-hidden="true" />{item.raw.purchaseDate.slice(0, 4)} 年购置</span>
+      {item.locationPath && item.locationPath !== '未设置位置' && <span><MapPin size={16} aria-hidden="true" />{item.locationPath}</span>}
+      <span><CalendarDays size={16} aria-hidden="true" />{item.raw.purchaseDatePrecision === 'year' ? `${item.raw.purchaseDate.slice(0, 4)} 年购置` : `${item.raw.purchaseDate.slice(0, 4)} 年 ${Number(item.raw.purchaseDate.slice(5, 7))} 月购置`}</span>
     </div>
     <div className="zc-card-band is-inset zc-fixed-card-costs">
-      <CardMetric label="累计净投入" value={money(item.net, item.currencySymbol)} note={D(item.operatingCost).gt(0) ? `含使用费用 ${money(item.operatingCost, item.currencySymbol)}` : item.installedComponents.length ? '含已归属配件' : undefined} />
+      <CardMetric label="实际净耗" value={money(item.net, item.currencySymbol)} note={D(item.recovered).gt(0) ? `投入 ${money(item.invested, item.currencySymbol)} · 回收 ${money(item.recovered, item.currencySymbol)}` : D(item.operatingCost).gt(0) ? `含使用费用 ${money(item.operatingCost, item.currencySymbol)}` : item.installedComponents.length ? `含 ${item.installedComponents.length} 件配件` : undefined} />
       <CardMetric label={primary ? '单位使用成本' : '持有日均'} value={<>{cost}{unit && <span className="zc-fixed-card-unit"> / {unit}</span>}</>} note={costNote} />
     </div>
     <div className={`zc-fixed-card-reminder${pending ? ' has-pending' : ''}`}>

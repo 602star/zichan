@@ -651,16 +651,38 @@ button,
 .zc-card-inset-head { padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--border); }
 
 .zc-dashboard-hero-grid,
-.zc-dashboard-detail-grid,
-.zc-game-overview-grid {
+.zc-dashboard-detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: var(--sp-4);
 }
+.zc-game-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.zc-game-record-stream {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.zc-game-record-stream-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
 .zc-dashboard-detail-grid.is-single {
   grid-template-columns: minmax(0, 1fr);
 }
-.zc-game-detail-grid,
+.zc-game-detail-grid {
+  display: grid;
+  gap: var(--sp-4);
+}
 .zc-budget-grid,
 .zc-sync-wizard-grid {
   display: grid;
@@ -2708,6 +2730,13 @@ input[type="radio"] {
   color: var(--text-tertiary);
   opacity: 1;
 }
+.zc-input--readonly {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
 .zc-input:focus,
 .zc-select:focus {
   border-color: var(--accent);
@@ -3329,15 +3358,14 @@ input[type="radio"] {
 .zc-fixed-check { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
 .zc-fixed-check input, .zc-fixed-inventory-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
 .zc-fixed-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.zc-fixed-summary > button { background: transparent; color: var(--fg); text-align: left; cursor: pointer; border: 0; border-left: 1px solid var(--border); border-radius: 0; }
-.zc-fixed-summary > button:first-child { border-left: 0; }
-.zc-fixed-summary > button:hover { background: var(--surface-2); }
-.zc-fixed-summary > button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); }
-.zc-fixed-query { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(0, 3fr); gap: var(--sp-3); align-items: end; }
+.zc-fixed-summary > * { border-left: 1px solid var(--border); }
+.zc-fixed-summary > *:first-child { border-left: 0; }
+.zc-fixed-attention-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-left: 3px solid var(--warning, var(--accent)); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-caption); color: var(--text-primary); }
+.zc-fixed-query { display: grid; grid-template-columns: minmax(200px, 1.4fr) minmax(0, 3.6fr); gap: var(--sp-3); align-items: end; }
 .zc-fixed-filter-details { min-width: 0; }
 .zc-fixed-filter-details > summary { display: none; cursor: pointer; overflow-wrap: anywhere; }
 .zc-fixed-filter-details > .zc-fixed-actions { margin-top: var(--sp-2); }
-.zc-fixed-filter-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); align-items: end; }
+.zc-fixed-filter-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); align-items: end; }
 .zc-fixed-filter-fields > label { display: grid; gap: var(--sp-1); min-width: 0; }
 .zc-fixed-page-view { display: none; }
 .zc-fixed-item-detail .zc-fixed-metric-empty { font-size: var(--fs-body); font-weight: var(--fw-regular); }
@@ -3477,8 +3505,8 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
   .zc-fixed-page-view { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
   .zc-fixed-facts .zc-card-fact:nth-last-child(2) { border-bottom: 1px solid var(--border); }
   .zc-fixed-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .zc-fixed-summary > button:nth-child(3) { border-left: 0; }
-  .zc-fixed-summary > button:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .zc-fixed-summary > *:nth-child(3) { border-left: 0; }
+  .zc-fixed-summary > *:nth-child(n+3) { border-top: 1px solid var(--border); }
   .zc-fixed-detail-metrics, .zc-fixed-facts { grid-template-columns: 1fr; }
   .zc-fixed-record-row { grid-template-columns: minmax(0, 1fr) minmax(60px, 110px); }
   .zc-fixed-record-row > :first-child { grid-column: 1 / -1; }

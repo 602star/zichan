@@ -139,10 +139,12 @@ export function FormField(props: {
     !error && hint ? hintId : undefined,
   ].filter(Boolean).join(' ') || undefined;
 
+  const isSingleSummary = f.type === 'select' && f.singleOptionSummary && options.length === 1;
+
   return (
     <div className={`zc-form-field${hasError ? ' has-error' : ''}`} key={f.key} data-form-field={fieldId} style={{ gridColumn: f.half ? 'span 1' : 'span 2' }}>
-      <label className={props.compactContext ? 'zc-sr-only' : 'zc-label'} htmlFor={fieldId}>{f.type === 'payee' && payeeType === 'income' ? '付款方' : f.label}{f.required && <span style={{ color: 'var(--negative)', marginLeft: 3 }}>*</span>}</label>
-      {f.type === 'select' && f.singleOptionSummary && options.length === 1 ? <output id={fieldId} aria-label={f.label} style={{ display: 'block', padding: '8px 0' }}>{options[0]!.label}</output> : f.type === 'select' ? (
+      <label className={props.compactContext ? 'zc-sr-only' : 'zc-label'} htmlFor={fieldId}>{f.type === 'payee' && payeeType === 'income' ? '付款方' : f.label}{f.required && !isSingleSummary && <span style={{ color: 'var(--negative)', marginLeft: 3 }}>*</span>}</label>
+      {isSingleSummary ? <output id={fieldId} aria-label={f.label} className="zc-input zc-input--readonly">{options[0]!.label}</output> : f.type === 'select' ? (
         <ValuePicker id={fieldId} name={f.key} label={f.label} required={f.required} disabled={presetBusy} invalid={hasError} describedBy={describedBy} value={value} onChange={(next) => void chooseSelect(next)} options={[
           ...(f.allowEmpty ? [{ value: '', label: '（无）' }] : []),
           ...options.map((option) => ({ value: option.value, label: option.label, group: option.groupName })),

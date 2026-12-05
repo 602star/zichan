@@ -4,7 +4,7 @@ import { organizeFixedAssets, restoreFixedAssetArchive, updateFixedWorkspace } f
 import type { Snapshot } from '../db/snapshot.js';
 import { useStore } from '../db/store.js';
 import { loadFixedInventoryFilters, saveFixedInventoryFilters } from '../fixed-inventory-preferences.js';
-import { filterFixedInventory, fixedInventoryCsv, fixedInventoryTable } from '../selectors/fixed-inventory.js';
+import { filterFixedInventory, fixedInventoryCsv, fixedInventoryTable, summarizeFixedInventory } from '../selectors/fixed-inventory.js';
 import type { FixedCardVM } from '../selectors/fixed.js';
 import { downloadReportPdf } from '../report-pdf.js';
 import { money } from '../format.js';
@@ -41,6 +41,21 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
   const hasFilters = !!filters.query || filters.categoryId !== 'all' || filters.year !== 'all' || filters.locationId !== 'all' || filters.status !== 'all' || filters.attentionOnly;
   const selected = rows.filter((item) => selection.includes(item.id));
   const roots = items.filter((item) => !item.isComponent && !item.raw.archivedAt);
+  const summary = summarizeFixedInventory(rows);
+  const rootAttentionCount = roots.filter((item) => item.reminders.length > 0 || item.consumables.some((row) => row.needsAttention)).length;
+  const statusFilterValue = filters.attentionOnly ? 'attention' : filters.status;
+  const statusNote = [
+    summary.activeCount > 0 ? `使用中 ${summary.activeCount}` : '',
+    summary.storedCount > 0 ? `闲置 ${summary.storedCount}` : '',
+    summary.disposedCount > 0 ? `已处置 ${summary.disposedCount}` : '',
+  ].filter(Boolean).join(' · ') || '暂无物品';
+  const netNote = summary.mixedCurrency
+    ? '多币种请分别筛选'
+    : summary.totalRecovered && D(summary.totalRecovered).gt(0)
+      ? `投入 ${money(summary.totalInvested!, summary.currencySymbol)} · 回收 ${money(summary.totalRecovered, summary.currencySymbol)}`
+      : summary.totalInvested !== undefined
+        ? `累计投入 ${money(summary.totalInvested, summary.currencySymbol)}`
+        : undefined;
   const selectedAssets = selected.map((item) => ({ id: item.id, version: item.raw.version }));
   const years = [...new Set((showArchived ? items.filter((item) => item.raw.archivedAt) : roots).map((item) => item.raw.purchaseDate.slice(0, 4)))].sort().reverse();
   const categories = snap.fixedAssetCategories.filter((category) => category.isActive && category.parentId);
@@ -71,11 +86,16 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `物品清单-${snap.setting?.asOfDate ?? '全部'}.csv`; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
-  const purchase = (item: FixedCardVM) => `${item.raw.purchaseDate.slice(0, 4)} 年购置 · ${item.locationPath}`;
+  const purchaseDateLabel = (item: FixedCardVM) => item.raw.purchaseDatePrecision === 'year'
+    ? `${item.raw.purchaseDate.slice(0, 4)} 年购置`
+    : `${item.raw.purchaseDate.slice(0, 4)} 年 ${Number(item.raw.purchaseDate.slice(5, 7))} 月购置`;
+  const purchase = (item: FixedCardVM) => item.locationPath && item.locationPath !== '未设置位置'
+    ? `${purchaseDateLabel(item)} · ${item.locationPath}`
+    : purchaseDateLabel(item);
   const unitCost = (item: FixedCardVM) => {
     const primary = item.metrics.find((metric) => metric.raw.isPrimary) ?? item.metrics[0];
-    return primary ? D(primary.total).gt(0) ? <>{money(primary.perUnit, item.currencySymbol)}<small>/ {primary.unitLabel} · 累计 {primary.total} {primary.unitLabel}</small></> : <>尚未记录用量<small>添加用量后计算单位成本</small></>
-      : item.perDay === undefined ? <>待补准确日期<small>只记年份，暂不计算日均</small></> : <>{money(item.perDay, item.currencySymbol)}<small>/ 天 · 持有 {item.days} 天</small></>;
+    return primary ? D(primary.total).gt(0) ? <>{money(primary.perUnit, item.currencySymbol)} / {primary.unitLabel}<small>累计 {primary.total} {primary.unitLabel}</small></> : <>尚未记录用量<small>添加用量后计算单位成本</small></>
+      : item.perDay === undefined ? <>待补准确日期<small>只记年份，暂不计算日均</small></> : <>{money(item.perDay, item.currencySymbol)} / 天<small>持有 {item.days} 天</small></>;
   };
   const actions = (item: FixedCardVM) => item.raw.archivedAt ? <button type="button" className="zc-btn" onClick={() => restore(item)}>恢复档案</button> : <button type="button" className="zc-btn zc-btn--sm" onClick={() => item.metrics.length && ['active', 'stored'].includes(item.raw.status) ? onUsage(item) : onOpen(item)}>{item.metrics.length && ['active', 'stored'].includes(item.raw.status) ? '记录使用' : item.sold ? '查看结算' : '查看详情'}</button>;
   const batchSpec: EntityFormSpec<{ value: string }> = {
@@ -85,30 +105,37 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
         : categoryOptions, required: batch === 'category' }],
     toValues: (value) => value, fromValues: (value) => ({ value: value.value ?? '' }),
   };
-  const locationControls = <><label className="zc-fixed-check"><input type="checkbox" checked={filters.attentionOnly} onChange={(event) => update({ attentionOnly: event.target.checked })} />只看待处理</label><button type="button" className="zc-btn" onClick={onLocations}>管理位置</button></>;
   return <div className="zc-fixed-inventory">
-    <div className="zc-fixed-toolbar zc-fixed-toolbar--head"><div><h2>物品清单</h2>{!compact && <p className="zc-caption">购入、使用、维护与处置，共用一份物品档案。</p>}</div><div className="zc-fixed-actions"><button type="button" className={compact ? 'zc-btn zc-btn--sm' : 'zc-btn'} onClick={onFromExpense}>从支出登记</button><button type="button" className={compact ? 'zc-btn zc-btn--primary zc-btn--sm' : 'zc-btn zc-btn--primary'} onClick={onNew}>+ 新增物品</button></div></div>
-    {!showArchived && <div className="zc-card-band zc-fixed-summary">{[
-      ['整件物品', roots.length, filters.status === 'all' && !filters.attentionOnly, () => update({ status: 'all', attentionOnly: false })],
-      ['使用中', roots.filter((item) => item.raw.status === 'active').length, filters.status === 'active' && !filters.attentionOnly, () => update({ status: 'active', attentionOnly: false })],
-      ['闲置', roots.filter((item) => item.raw.status === 'stored').length, filters.status === 'stored' && !filters.attentionOnly, () => update({ status: 'stored', attentionOnly: false })],
-      ['待处理', roots.filter((item) => item.reminders.length || item.consumables.some((row) => row.needsAttention)).length, filters.attentionOnly, () => update({ attentionOnly: true, status: 'all' })],
-    ].map(([label, count, active, action]) => <button type="button" key={String(label)} aria-pressed={Boolean(active)} onClick={action as () => void}><CardMetric label={String(label)} value={`${count} 件`} /></button>)}</div>}
+    <div className="zc-fixed-toolbar zc-fixed-toolbar--head"><div><h2>物品清单</h2>{!compact && <p className="zc-caption">购入、使用、维护与处置，共用一份物品档案。</p>}</div><div className="zc-fixed-actions"><button type="button" className={compact ? 'zc-btn zc-btn--sm' : 'zc-btn'} onClick={onLocations}>管理位置</button><button type="button" className={compact ? 'zc-btn zc-btn--sm' : 'zc-btn'} onClick={onFromExpense}>从支出登记</button><button type="button" className={compact ? 'zc-btn zc-btn--primary zc-btn--sm' : 'zc-btn zc-btn--primary'} onClick={onNew}>+ 新增物品</button></div></div>
+    {!showArchived && <div className="zc-card-band zc-fixed-summary">
+      <CardMetric label="整件物品" value={`${summary.count} 件`} note={statusNote} />
+      <CardMetric label="实际净耗" value={summary.mixedCurrency ? '多币种' : summary.totalNet !== undefined ? money(summary.totalNet, summary.currencySymbol) : '—'} note={netNote} />
+      <CardMetric label="平均持有成本" value={summary.mixedCurrency ? '多币种' : summary.perItemDay !== undefined ? `${money(summary.perItemDay, summary.currencySymbol)} / 件·天` : '—'} note={summary.totalItemDays > 0 ? `累计持有 ${summary.totalItemDays} 件·天` : '补齐准确日期后计算'} />
+      <CardMetric label="总体日均成本" value={summary.mixedCurrency ? '多币种' : summary.overallPerDay !== undefined ? `${money(summary.overallPerDay, summary.currencySymbol)} / 天` : '—'} note={summary.spanDays > 0 ? `统计跨度 ${summary.spanDays} 天` : '补齐准确日期后计算'} />
+    </div>}
+    {!showArchived && rootAttentionCount > 0 && (
+      <div className="zc-fixed-attention-bar" role="status">
+        <span>有 {rootAttentionCount} 件物品待处理（保修、保养或耗材提醒）</span>
+        <button type="button" className="zc-btn zc-btn--sm" onClick={() => update({ attentionOnly: !filters.attentionOnly, status: 'all' })}>
+          {filters.attentionOnly ? '查看全部物品' : '只看待处理'}
+        </button>
+      </div>
+    )}
     <div className="zc-fixed-query"><label>{!compact && '查找物品'}<input className="zc-input" aria-label="搜索物品" placeholder="搜索物品名称、品牌、型号或位置" value={filters.query} onChange={(event) => update({ query: event.target.value })} /></label>
       <details className="zc-fixed-filter-details" open={!compact || showFilters} onToggle={(event) => { if (compact) setShowFilters(event.currentTarget.open); }}>
-        <summary>筛选：分类、年份与位置{filters.year !== 'all' ? ` · ${filters.year} 年` : ''}{filters.locationId !== 'all' ? ` · ${filters.locationId === 'unset' ? '未设置位置' : fixedLocationPath(preferences.locations, filters.locationId)}` : ''}{filters.attentionOnly ? ' · 待处理' : ''}</summary>
+        <summary>筛选：状态、分类、年份与位置{filters.status !== 'all' ? ` · ${{ active: '使用中', stored: '闲置', terminal: '已处置' }[filters.status]}` : ''}{filters.year !== 'all' ? ` · ${filters.year} 年` : ''}{filters.locationId !== 'all' ? ` · ${filters.locationId === 'unset' ? '未设置位置' : fixedLocationPath(preferences.locations, filters.locationId)}` : ''}{filters.attentionOnly ? ' · 待处理' : ''}</summary>
         <div className="zc-fixed-filter-fields">
-      {compact && <label>物品状态<select className="zc-select" aria-label="物品状态筛选" value={filters.status} onChange={(event) => update({ status: event.target.value as FixedInventoryFilters['status'] })}><option value="all">全部状态</option><option value="active">使用中</option><option value="stored">闲置</option><option value="terminal">已处置</option></select></label>}
+      <label>物品状态<select className="zc-select" aria-label="物品状态筛选" value={statusFilterValue} onChange={(event) => {
+        const next = event.target.value;
+        if (next === 'attention') update({ status: 'all', attentionOnly: true });
+        else update({ status: next as FixedInventoryFilters['status'], attentionOnly: false });
+      }}><option value="all">全部状态</option><option value="active">使用中</option><option value="stored">闲置</option><option value="terminal">已处置</option><option value="attention">待处理</option></select></label>
       <label>物品分类<CategoryPicker fieldId="fixed-filter-category" name="fixedCategory" ariaLabel="物品分类" value={filters.categoryId === 'all' ? '' : filters.categoryId} allowEmpty allowParentSelection emptyLabel="全部分类" placeholder="全部分类" defaultShowHidden={snap.setting?.categoryPickerDefaultScope === 'all'}
         options={categoryOptions} onChange={(value) => update({ categoryId: value || 'all' })} /></label>
       <label>购置年份<select className="zc-select" aria-label="购置年份" value={filters.year} onChange={(event) => update({ year: event.target.value })}><option value="all">全部年份</option>{years.map((year) => <option key={year} value={year}>{year} 年</option>)}</select></label>
       <label>存放位置<select className="zc-select" aria-label="存放位置" value={filters.locationId} onChange={(event) => update({ locationId: event.target.value })}><option value="all">全部位置（含下级）</option>{preferences.locations.filter((row) => !row.archived).map((row) => <option key={row.id} value={row.id}>{fixedLocationPath(preferences.locations, row.id)}</option>)}<option value="unset">未设置位置</option></select></label>
-      </div>{compact && <div className="zc-fixed-actions">{locationControls}{hasFilters && <button type="button" className="zc-btn" onClick={() => update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort })}>清除筛选</button>}</div>}</details>
+      </div>{compact && hasFilters && <div className="zc-fixed-actions"><button type="button" className="zc-btn" onClick={() => update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort })}>清除筛选</button></div>}</details>
     </div>
-    {!compact && (
-      <div className="zc-fixed-toolbar"><div className="zc-fixed-actions" role="group" aria-label="物品状态">{(['all', 'active', 'stored', 'terminal'] as const).map((status) => <button key={status} type="button" className={filters.status === status ? 'zc-btn is-active' : 'zc-btn'} aria-pressed={filters.status === status} onClick={() => update({ status })}>{{ all: '全部', active: '使用中', stored: '闲置', terminal: '已处置' }[status]}</button>)}</div>
-        <div className="zc-fixed-actions">{locationControls}{hasFilters && <button type="button" className="zc-btn" onClick={() => update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort })}>清除筛选</button>}</div></div>
-    )}
     <details className="zc-fixed-view-options"><summary>{compact ? `视图、排序与批量（${rows.length} 件）` : '视图、排序与导出'}</summary><div className="zc-fixed-actions">
       {compact && <div role="group" aria-label="物品展示方式" className="zc-fixed-actions">{(['cards', 'list'] as const).map((display) => <button type="button" className="zc-btn" key={display} aria-pressed={filters.display === display} onClick={() => update({ display })}>{display === 'list' ? '清单' : '卡片'}</button>)}</div>}
       <label>排序<select className="zc-select" value={filters.sort} onChange={(event) => update({ sort: event.target.value as FixedInventoryFilters['sort'] })}><option value="newest">购入时间：新到旧</option><option value="oldest">购入时间：旧到新</option><option value="net_desc">净投入：按币种从高到低</option><option value="name">名称</option></select></label>
@@ -120,7 +147,7 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
     {!!preferences.views.length && <div className="zc-fixed-actions" aria-label="常用物品视图">{preferences.views.map((view) => <span key={view.id} className="zc-fixed-saved-view"><button type="button" className="zc-btn" onClick={() => update(view.filters)}>{view.name}</button><button type="button" className="zc-btn" aria-label={`删除视图 ${view.name}`} onClick={() => setRemoveView(view.id)}>删除</button></span>)}</div>}
     {error && <CardAlert tone="danger">{error}</CardAlert>}
     {!compact && (
-      <div className="zc-fixed-toolbar"><div className="zc-fixed-actions"><div role="group" aria-label="物品展示方式" className="zc-fixed-actions">{(['cards', 'list'] as const).map((display) => <button type="button" className="zc-btn" key={display} aria-pressed={filters.display === display} onClick={() => update({ display })}>{display === 'list' ? '清单' : '卡片'}</button>)}</div><span className="zc-caption" role="status">找到 {rows.length} 件{showArchived ? '已归档' : '独立'}物品{selected.length ? ` · 已选 ${selected.length} 件` : ''}</span></div><label className="zc-fixed-check"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort }); }} />查看已归档</label>{!!rows.length && !showArchived && <label className="zc-fixed-check"><input type="checkbox" aria-label="全选当前物品" checked={selected.length === rows.length} onChange={(event) => setSelection(event.target.checked ? rows.map((item) => item.id) : [])} />全选当前结果</label>}</div>
+      <div className="zc-fixed-toolbar"><div className="zc-fixed-actions"><div role="group" aria-label="物品展示方式" className="zc-fixed-actions">{(['cards', 'list'] as const).map((display) => <button type="button" className="zc-btn" key={display} aria-pressed={filters.display === display} onClick={() => update({ display })}>{display === 'list' ? '清单' : '卡片'}</button>)}</div><span className="zc-caption" role="status">找到 {rows.length} 件{showArchived ? '已归档' : '独立'}物品{selected.length ? ` · 已选 ${selected.length} 件` : ''}</span>{hasFilters && <button type="button" className="zc-btn zc-btn--sm" onClick={() => update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort })}>清除筛选</button>}</div><div className="zc-fixed-actions"><label className="zc-fixed-check"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort }); }} />查看已归档</label>{!!rows.length && !showArchived && <label className="zc-fixed-check"><input type="checkbox" aria-label="全选当前物品" checked={selected.length === rows.length} onChange={(event) => setSelection(event.target.checked ? rows.map((item) => item.id) : [])} />全选当前结果</label>}</div></div>
     )}
     {!!selected.length && !showArchived && <div className="zc-fixed-actions"><button type="button" className="zc-btn" onClick={() => setBatch('location')}>批量移动位置</button><button type="button" className="zc-btn" onClick={() => setBatch('category')}>批量修改分类</button><button type="button" className="zc-btn" onClick={() => setBatch('archive')}>归档所选档案</button><button type="button" className="zc-btn" onClick={() => setSelection([])}>取消选择</button></div>}
     {!rows.length ? <Card><CardEmpty>没有符合条件的物品，可调整筛选或新增一件。</CardEmpty></Card> : filters.display === 'cards' ? <div className="zc-fixed-photo-grid">{rows.map((item) => {
@@ -143,6 +170,6 @@ function FixedInventoryRows({ item, parts, selected, onChoose, onOpen, action, u
   action: React.ReactNode; unitCost: React.ReactNode; purchase: string;
 }) {
   return <><tr className="zc-fixed-inventory-row" data-fixed-item={item.id}><td><label className="zc-check-target"><input type="checkbox" disabled={!!item.raw.archivedAt} aria-label={`选择 ${item.name}`} checked={selected} onChange={onChoose} /></label></td><td><button type="button" className="zc-workspace-link" onClick={() => onOpen(item)}>{item.name}</button><small>{item.categoryParent} / {item.category}</small><small>{purchase}</small></td>
-    <td data-label="累计净投入">{money(item.net, item.currencySymbol)}{item.installedComponents.length > 0 && <small>含已归属配件</small>}</td><td data-label="参考现值">{item.referenceValue !== undefined ? money(item.referenceValue, item.currencySymbol) : '未记录'}</td><td data-label="使用成本">{unitCost}</td><td data-label="状态与提醒">{item.status}{item.reminders.map((reminder) => <small className="zc-fixed-warning" key={reminder.id}>{reminder.label} · {reminder.days < 0 ? `逾期 ${-reminder.days} 天` : `剩 ${reminder.days} 天`}</small>)}{item.consumables.some((row) => row.needsAttention) && <small className="zc-fixed-warning">有耗材待处理</small>}</td><td>{action}</td></tr>
+    <td data-label="累计净投入">{money(item.net, item.currencySymbol)}{D(item.recovered).gt(0) && <small>投入 {money(item.invested, item.currencySymbol)} · 回收 {money(item.recovered, item.currencySymbol)}</small>}{item.installedComponents.length > 0 && <small>含 {item.installedComponents.length} 件配件</small>}</td><td data-label="参考现值">{item.referenceValue !== undefined ? money(item.referenceValue, item.currencySymbol) : '未记录'}</td><td data-label="使用成本">{unitCost}</td><td data-label="状态与提醒">{item.status}{item.reminders.map((reminder) => <small className="zc-fixed-warning" key={reminder.id}>{reminder.label} · {reminder.days < 0 ? `逾期 ${-reminder.days} 天` : `剩 ${reminder.days} 天`}</small>)}{item.consumables.some((row) => row.needsAttention) && <small className="zc-fixed-warning">有耗材待处理</small>}</td><td>{action}</td></tr>
     {parts.map((part) => <tr className="zc-fixed-part-row" key={part.id}><td /><td><button type="button" className="zc-workspace-link" onClick={() => onOpen(part)}>配件：{part.name}</button></td><td colSpan={5}>费用已计入 {item.name}，不另行汇总。{part.installedIn ? ` 当前安装于 ${part.installedIn}` : ' 当前未安装'}</td></tr>)}</>;
 }

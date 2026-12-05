@@ -204,8 +204,8 @@ describe('game record ownership', () => {
     ];
     const vm = buildGameSeason(snap, snap.ids.game, null)!;
     expect(vm.records.map((row) => row.nativeAmount)).toEqual([
-      '100 通货 · 成交 1 GBP≈2 通货 · 估值 50 GBP',
       '10 通货 · 成交 1 GBP≈10 通货 · 估值 1 GBP',
+      '100 通货 · 成交 1 GBP≈2 通货 · 估值 50 GBP',
     ]);
     expect(vm.net).toBe(0);
   });
@@ -225,6 +225,19 @@ describe('game record ownership', () => {
     expect(manual?.settlementCategoryId).toBe('shopping');
     const switched = form.onFieldChange?.({ recordType: 'withdraw', settlementCategoryId: 'shopping' }, 'recordType', new Set(['recordType', 'settlementCategoryId']));
     expect(switched?.settlementCategoryId).toBe('other_income');
+  });
+
+  it('orders game records newest-first by date and creation time', () => {
+    const snap = makeSnapshot();
+    const base = snap.gameRecords[0]!;
+    snap.gameRecords = [
+      { ...base, id: 'r-old', date: '2026-04-16', createdAt: '2026-04-16T08:00:00Z' },
+      { ...base, id: 'r-mid-1', date: '2026-07-16', createdAt: '2026-07-16T08:00:00Z' },
+      { ...base, id: 'r-mid-2', date: '2026-07-16', createdAt: '2026-07-16T09:00:00Z' },
+      { ...base, id: 'r-new', date: '2026-12-05', createdAt: '2026-12-05T10:00:00Z' },
+    ];
+    const vm = buildGameSeason(snap, snap.ids.game, ALL_GAME_RECORDS)!;
+    expect(vm.records.map((r) => r.raw.id)).toEqual(['r-new', 'r-mid-2', 'r-mid-1', 'r-old']);
   });
 
   it('shows unassigned records without mixing other games or assigning history automatically', () => {
@@ -339,7 +352,7 @@ describe('game record ownership', () => {
       { label: '国际服', net: 60 },
       { label: '国服', net: 0 },
     ]);
-    expect(allVm.records.map((row) => row.acc)).toEqual(['国服 · 主号', '国际服 · 主号']);
+    expect(allVm.records.map((row) => row.acc)).toEqual(['国际服 · 主号', '国服 · 主号']);
 
     const cnVm = buildGameSeason(snap, snap.ids.game, null, { serverName: '国服' })!;
     expect(cnVm.records.map((row) => row.raw.id)).toEqual(['r-cn']);

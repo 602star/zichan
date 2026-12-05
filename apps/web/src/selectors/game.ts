@@ -102,7 +102,7 @@ export function buildGameSeason(snap: Snapshot, gameId: string | null, selectedI
     .filter((r) => !filters.serverName || (r.gameAccountId ? accountServerById.get(r.gameAccountId) === filters.serverName : false))
     .filter((r) => !filters.accountId || r.gameAccountId === filters.accountId)
     .filter((r) => !filters.recordType || filters.recordType === 'all' || r.recordType === filters.recordType)
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
   const summary = seasonActivitySummary(records, season, ledgerAsOfDate(snap), { accountServerById });
   const filtered = Boolean(dateRange.from || dateRange.to || filters.serverName || filters.accountId || (filters.recordType && filters.recordType !== 'all'));
   const filteredDays = dateRange.from && dateRange.to ? Math.max(1, daysBetween(dateRange.from, dateRange.to) + 1) : summary.days;

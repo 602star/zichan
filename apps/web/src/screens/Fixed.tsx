@@ -406,7 +406,8 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
         const attachments = existing ? snap.attachments.filter((row) => row.entityType === 'fixed_asset' && row.entityId === existing.id) : [];
         const purchase = existing ? snap.fixedEvents.find((row) => row.fixedAssetId === existing.id && row.type === 'purchase') : undefined;
         const baseSpec = fixedAssetForm(snap, attachments, purchase);
-        const hostCategory = isComponent ? snap.fixedAssetCategories.find((row) => row.id === snap.fixedAssets.find((asset) => asset.id === assetModal.hostId)?.categoryId) : undefined;
+        const hostAsset = isComponent ? snap.fixedAssets.find((asset) => asset.id === assetModal.hostId) : undefined;
+        const hostCategory = isComponent ? snap.fixedAssetCategories.find((row) => row.id === hostAsset?.categoryId) : undefined;
         const componentCategoryId = hostCategory?.parentId === 'fixed-electronics' ? 'fixed-electronics-component' : 'fixed-other-component';
         const chosenCategoryId = isPreset ? assetModal.categoryId : isComponent
           ? snap.fixedAssetCategories.some((row) => row.id === componentCategoryId && !row.isDeleted && row.isActive)
@@ -419,15 +420,24 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
           ? {
             ...baseSpec,
             title: isComponent ? assetModal.bundled ? '登记原配件' : '购入配件' : baseSpec.title,
+            draftKey: isComponent ? `fixed-component:${assetModal.hostId}:${assetModal.bundled ? 'bundled' : 'bought'}` : baseSpec.draftKey,
+            summary: isComponent && hostAsset
+              ? () => assetModal.bundled
+                ? `归属整机：${hostAsset.name}。整机原价已包含此配件，不重复计入投入。`
+                : `归属整机：${hostAsset.name}。购入后自动安装并归属到该整机。`
+              : baseSpec.summary,
             fields: baseSpec.fields.map((field) => field.key === 'categoryId'
               ? { ...field, defaultValue: chosenCategoryId }
               : field.key === 'role' && isComponent ? { ...field, defaultValue: 'component' }
               : field.key === 'bundledFromAssetId' && isComponent && assetModal.bundled ? { ...field, defaultValue: assetModal.hostId }
+              : field.key === 'purchaseDatePrecision' && isComponent && assetModal.bundled && hostAsset ? { ...field, defaultValue: hostAsset.purchaseDatePrecision ?? 'day' }
+              : field.key === 'purchaseDate' && isComponent && assetModal.bundled && hostAsset ? { ...field, defaultValue: hostAsset.purchaseDate }
+              : field.key === 'purchaseYear' && isComponent && assetModal.bundled && hostAsset ? { ...field, defaultValue: hostAsset.purchaseDate.slice(0, 4) }
               : field.key === 'purchaseAmount' && isComponent && assetModal.bundled ? { ...field, defaultValue: '0', hidden: true }
               : field.key === 'baseCurrencyAssetId' && isComponent ? {
                 ...field,
-                defaultValue: snap.fixedAssets.find((row) => row.id === assetModal.hostId)?.baseCurrencyAssetId,
-                options: snap.assets.filter((row) => row.id === snap.fixedAssets.find((asset) => asset.id === assetModal.hostId)?.baseCurrencyAssetId)
+                defaultValue: hostAsset?.baseCurrencyAssetId,
+                options: snap.assets.filter((row) => row.id === hostAsset?.baseCurrencyAssetId)
                   .map((row) => ({ value: row.id, label: row.code })),
                 singleOptionSummary: true,
               }
@@ -444,7 +454,7 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
         } : {};
         const spec = { ...preparedSpec, summary: existing ? () => `当前状态：${FIXED_STATUS_LABELS[existing.status]}。状态变更请使用“记录生命周期事件”；归档只隐藏档案。` : preparedSpec.summary, fields: preparedSpec.fields.map((field) => field.key === 'status' ? existing ? { ...field, hidden: true } : { ...field, options: [{ value: 'active', label: FIXED_STATUS_LABELS.active }, { value: 'stored', label: FIXED_STATUS_LABELS.stored }] } : sourceExpense && field.key in sourceDefaults
           ? { ...field, defaultValue: sourceDefaults[field.key] }
-          : isComponent && field.key === 'storageLocationId' ? { ...field, defaultValue: snap.fixedAssets.find((row) => row.id === assetModal.hostId)?.storageLocationId } : field) };
+          : isComponent && field.key === 'storageLocationId' ? { ...field, defaultValue: hostAsset?.storageLocationId } : field) };
         return <EntityFormModal spec={spec} initial={existing} onSave={saveAsset} onDelete={existing ? async () => deleteAsset(existing) : undefined} deleteLabel="归档档案" onClose={() => setAssetModal(null)} />;
       })()}
       {operatingModal && <EntityFormModal spec={fixedOperatingCostForm(snap, operatingModal.assetId, operatingModal, operatingModal.event)} initial={operatingModal.event} onSave={saveEventValue} onDelete={operatingModal.event ? async () => {

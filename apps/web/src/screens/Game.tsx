@@ -463,7 +463,7 @@ export function Game() {
 
         <div className="zc-card">
           <CardHeader title={`${vm.scopeName} · 记录流`} note="不强制库存 · 允许卖出 > 买入" />
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="zc-game-record-stream">
             {!vm.records.length && <p className="zc-meta">当前范围没有记录，可查看“全部记录”或调整筛选。</p>}
             {vm.records.map((r) => (
               <div id={`game-record-${r.raw.id}`} className="zc-game-record-row" key={r.raw.id} role="button" tabIndex={0} aria-label={`查看游戏记录 ${r.item || REC_LABEL[r.type]}`} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRecord(r.raw); } }} onClick={() => openRecord(r.raw)} title="查看记录">
@@ -480,10 +480,15 @@ export function Game() {
               </div>
             ))}
           </div>
+          {vm.records.length > 5 && (
+            <div className="zc-game-record-stream-footer">
+              <button type="button" className="zc-btn zc-btn--sm" onClick={() => setView('list')}>查看全部 {vm.records.length} 条记录</button>
+            </div>
+          )}
         </div>
       </div>
 
-      <MobileDisclosure title={vm.byServer.length > 1 ? '区服、账号效率与类型拆分' : '账号效率与类型拆分'}><div className="zc-game-detail-grid" style={{ gridTemplateColumns: vm.byServer.length > 1 ? 'repeat(auto-fit, minmax(260px, 1fr))' : accountOptions.length > 0 ? '1fr 1fr' : '1fr' }}>
+      <MobileDisclosure title={vm.byServer.length > 1 ? '区服、账号效率与类型拆分' : '账号效率与类型拆分'}><div className="zc-game-detail-grid" style={{ gridTemplateColumns: vm.byServer.length > 1 ? 'repeat(auto-fit, minmax(260px, 1fr))' : accountOptions.length > 0 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }}>
         {vm.byServer.length > 1 && <EfficiencyPanel title="区服效率" rows={vm.byServer.map((r) => ({ ...r, label: r.label }))} />}
         {accountOptions.length > 0 && <EfficiencyPanel title="账号效率" rows={vm.byAccount.map((r) => ({ ...r, label: r.label }))} />}
         <EfficiencyPanel title="类型拆分" rows={vm.byType.map((r) => ({ ...r, label: REC_LABEL[r.id as GameRecordType] ?? r.label }))} />

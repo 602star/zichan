@@ -1,7 +1,102 @@
-import { D, fixedLocationContains, type FixedInventoryFilters, type FixedWorkspacePreferences } from '@zichan/core';
+import { addDays, D, fixedLocationContains, heldDays, safeDiv, type FixedInventoryFilters, type FixedWorkspacePreferences } from '@zichan/core';
 import type { FixedCardVM } from './fixed.js';
 import type { Table } from './reports.js';
 import { money } from '../format.js';
+
+export interface FixedInventorySummary {
+  count: number;
+  activeCount: number;
+  storedCount: number;
+  disposedCount: number;
+  attentionCount: number;
+  mixedCurrency: boolean;
+  currencyCode?: string;
+  currencySymbol?: string;
+  totalInvested?: string;
+  totalRecovered?: string;
+  totalNet?: string;
+  datedCount: number;
+  totalItemDays: number;
+  spanDays: number;
+  /** Weighted average holding cost across dated items: sum(net) / sum(heldDays), in currency / item / day. */
+  perItemDay?: string;
+  /** Overall daily cost across the calendar span of dated items: sum(net) / spanDays, in currency / day. */
+  overallPerDay?: string;
+}
+
+export function summarizeFixedInventory(items: FixedCardVM[]): FixedInventorySummary {
+  const activeCount = items.filter((item) => item.raw.status === 'active').length;
+  const storedCount = items.filter((item) => item.raw.status === 'stored').length;
+  const disposedCount = items.filter((item) => ['sold', 'scrapped', 'retired', 'gifted'].includes(item.raw.status)).length;
+  const attentionCount = items.filter((item) => item.reminders.length > 0 || item.consumables.some((row) => row.needsAttention)).length;
+  const currencies = [...new Set(items.map((item) => item.currencyCode).filter(Boolean))];
+  if (items.length === 0 || currencies.length > 1) {
+    return {
+      count: items.length,
+      activeCount,
+      storedCount,
+      disposedCount,
+      attentionCount,
+      mixedCurrency: currencies.length > 1,
+      datedCount: 0,
+      totalItemDays: 0,
+      spanDays: 0,
+    };
+  }
+  const currencyCode = currencies[0];
+  const currencySymbol = items[0]?.currencySymbol ?? currencyCode ?? '';
+  const totalInvested = items.reduce((acc, item) => acc.plus(item.invested), D(0));
+  const totalRecovered = items.reduce((acc, item) => acc.plus(item.recovered), D(0));
+  const totalNet = items.reduce((acc, item) => acc.plus(item.net), D(0));
+  const dated = items.filter((item): item is FixedCardVM & { days: number } => item.days !== undefined && item.days > 0);
+  if (dated.length === 0) {
+    return {
+      count: items.length,
+      activeCount,
+      storedCount,
+      disposedCount,
+      attentionCount,
+      mixedCurrency: false,
+      currencyCode,
+      currencySymbol,
+      totalInvested: totalInvested.toString(),
+      totalRecovered: totalRecovered.toString(),
+      totalNet: totalNet.toString(),
+      datedCount: 0,
+      totalItemDays: 0,
+      spanDays: 0,
+    };
+  }
+  const datedNet = dated.reduce((acc, item) => acc.plus(item.net), D(0));
+  const totalItemDays = dated.reduce((acc, item) => acc + item.days, 0);
+  let minStart = dated[0]!.raw.activatedDate ?? dated[0]!.raw.purchaseDate;
+  let maxEnd = addDays(minStart, dated[0]!.days - 1);
+  for (const item of dated.slice(1)) {
+    const start = item.raw.activatedDate ?? item.raw.purchaseDate;
+    const end = addDays(start, item.days - 1);
+    if (start < minStart) minStart = start;
+    if (end > maxEnd) maxEnd = end;
+  }
+  const spanDays = heldDays(minStart, maxEnd);
+  return {
+    count: items.length,
+    activeCount,
+    storedCount,
+    disposedCount,
+    attentionCount,
+    mixedCurrency: false,
+    currencyCode,
+    currencySymbol,
+    totalInvested: totalInvested.toString(),
+    totalRecovered: totalRecovered.toString(),
+    totalNet: totalNet.toString(),
+    datedCount: dated.length,
+    totalItemDays,
+    spanDays,
+    perItemDay: safeDiv(datedNet, totalItemDays).toString(),
+    overallPerDay: safeDiv(datedNet, spanDays).toString(),
+  };
+}
 
 export function filterFixedInventory(items: FixedCardVM[], filters: FixedInventoryFilters, preferences: FixedWorkspacePreferences, archivedOnly = false): FixedCardVM[] {
   const query = filters.query.trim().toLocaleLowerCase();

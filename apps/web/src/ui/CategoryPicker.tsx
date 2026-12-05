@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { DialogShell } from './DialogShell.js';
 import { EntityIcon, categoryIconValue, categoryOptionIcon } from './EntityIcon.js';
@@ -190,7 +190,7 @@ export function CategoryPicker(props: {
           : selectedParentName ? <><b>{selectedParentName}</b><small> · 全部</small></>
             : placeholder}
       </span>
-      <span aria-hidden="true">{open ? '▲' : '▼'}</span>
+      <ChevronDown size={16} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-tertiary)', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s ease' }} />
     </button>
     {open && <DialogShell labelledBy={titleId} onDismiss={() => setOpen(false)}
       initialFocusRef={typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? closeButton : undefined}
