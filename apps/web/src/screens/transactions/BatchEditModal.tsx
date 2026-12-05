@@ -1,11 +1,11 @@
-import { useId, useMemo, useState, type ChangeEvent } from 'react';
-import { accountBalanceTiming, isLegacyExternalAccount, type Transaction } from '@zichan/core';
+import { useId, useState, type ChangeEvent } from 'react';
+import { accountBalanceTiming, type Transaction } from '@zichan/core';
 import type { Snapshot } from '../../db/snapshot.js';
 import { CategoryPicker } from '../../ui/EntityFormModal.js';
 import { ExistingPayeePicker } from '../../ui/PayeePicker.js';
 import { DialogShell } from '../../ui/DialogShell.js';
-import { categoryLabel, categoryOptions, categoryType as metaCategoryType, TYPE_LABEL } from '../../transactionMeta.js';
-import { categoryType, transactionIsReconciled } from '../../selectors/transactions.js';
+import { categoryLabel, categoryType as metaCategoryType, TYPE_LABEL } from '../../transactionMeta.js';
+import { categoryType } from '../../selectors/transactions.js';
 import { categoryValueOptions } from './AdvancedQueryBuilder.js';
 import { buttonCls, isLeafTransactionCategory, primaryCls, selectStyle, STATUS_OPTIONS, tagLabel } from './shared.js';
 

@@ -1,21 +1,19 @@
 import {
-  D, formatGameAccountLabel, formatGameSeasonLabel, isValidDay,
+  D, isValidDay,
   type Game, type GameAccount, type GameSeason, type GameRecord, type GameCashflowMode, type GameCashflowRole,
 } from '@zichan/core';
 import { amountExpressionHint, parseAmountInput } from '../form-number.js';
 import type { Snapshot } from '../db/snapshot.js';
-import type { EntityFormSpec, FieldDef } from '../ui/EntityFormModal.js';
+import type { EntityFormSpec } from '../ui/EntityFormModal.js';
 import { categoryLabel, categoryOptions } from '../transactionMeta.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
 import {
-  S, base, assetOpts, accountOpts, directionAccountOpts, payeeFields, locationOpts,
-  categoryPickerPreference, settlementOpts, gameOpts, seasonOpts, gameAccountOpts, fixedCategoryOpts,
-  ASSET_TYPES, REC_TYPES, FIXED_STATUS, FIXED_EVENTS, FIXED_USAGE_UNITS, FIXED_ENTRY_MODES,
-  GACC_STATUS, SEASON_STATUS, CATEGORY_TYPES, TX_TYPES_STANDARD, TX_TYPES, TX_TYPES_BASIC,
-  SCHEDULE_FREQ, SCHEDULE_STATUS, DCA_FREQ, DCA_STATUS,
-  defaultSettlementAssetId, currentTime, currentDate, currentTimezone, splitList, parseAttachmentDrafts,
-  type LedgerFormOptions, type AttachmentDraft, type TransactionFormValue, type GameRecordFormValue,
-  type FixedAssetFormValue, type FixedCashflowFormFields, type FixedAssetEventFormValue, type FixedAssetConsumableFormValue,
+  S, base, directionAccountOpts, payeeFields,
+  categoryPickerPreference, settlementOpts, gameOpts, seasonOpts, gameAccountOpts,
+  REC_TYPES,
+  GACC_STATUS, SEASON_STATUS,
+  currentDate,
+  type GameRecordFormValue,
 } from './shared.js';
 
 export function gameForm(): EntityFormSpec<Game> {

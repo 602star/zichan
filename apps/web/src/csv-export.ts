@@ -92,3 +92,34 @@ export function gameRecordsToCsv(rows: readonly GameRecordCsvRow[]): string {
     ]),
   );
 }
+
+export interface ConversionCsvRow {
+  date: string;
+  time?: string;
+  typeLabel: string;
+  path: string;
+  title: string;
+  result: string;
+  deltaLabel: string;
+  delta: string;
+  stepCount: number;
+  note?: string;
+}
+
+export function conversionsToCsv(rows: readonly ConversionCsvRow[]): string {
+  return buildCsv(
+    ['日期', '时间', '类型', '路径', '标题', '结果', '指标', '变动/盈亏', '步骤数', '备注'],
+    rows.map((row) => [
+      row.date,
+      row.time ?? '',
+      row.typeLabel,
+      row.path,
+      row.title,
+      row.result,
+      row.deltaLabel,
+      row.delta,
+      row.stepCount,
+      row.note ?? '',
+    ]),
+  );
+}

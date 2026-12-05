@@ -18,6 +18,8 @@ import { CostBasisOpeningModal } from './CostBasisOpeningModal.js';
 import { HoldingPriceModal } from './HoldingPriceModal.js';
 import { assetConversionActions } from '../conversion-entry.js';
 import { DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
+import { conversionsToCsv } from '../csv-export.js';
+import { downloadText } from '../download-text.js';
 import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { useUndo } from '../ui/UndoToast.js';
 import { useTabSet } from '../ui/useTabSet.js';
@@ -192,6 +194,33 @@ export function Convert() {
           {CONVERT_VIEWS.map((mode) => <button key={mode} type="button" {...viewTabs.tabProps(mode)} className={`zc-tab${view === mode ? ' is-active' : ''}`}>{mode === 'overview' ? '持仓概览' : mode === 'list' ? '时间线' : mode === 'year' ? '年度' : mode === 'month' ? '月历' : '单日'}</button>)}
         </div>
         <div className="zc-convert-toolbar-actions">
+          <button
+            type="button"
+            disabled={timeline.length === 0}
+            onClick={() => {
+              const seen = new Set<string>();
+              const rows = timeline
+                .filter(({ chain }) => {
+                  if (seen.has(chain.chain.id)) return false;
+                  seen.add(chain.chain.id);
+                  return true;
+                })
+                .map(({ chain }) => ({
+                  date: chain.chain.date,
+                  time: chain.chain.time,
+                  typeLabel: TYPE_LABEL[chain.chain.type] ?? chain.chain.type,
+                  path: chain.chips.join(' → '),
+                  title: chain.title,
+                  result: chain.result,
+                  deltaLabel: chain.deltaLabel,
+                  delta: chain.delta,
+                  stepCount: chain.steps.length,
+                  note: chain.chain.note,
+                }));
+              downloadText(`资产转换-${localToday()}.csv`, conversionsToCsv(rows), 'text/csv;charset=utf-8');
+            }}
+            className="zc-btn"
+          >导出 CSV</button>
           <button onClick={() => setOpeningCost(true)} className="zc-btn">{snap.costState ? '核对成本起点' : '启用统一成本核算'}</button>
           <button onClick={() => setAdding({})} className="zc-btn zc-btn--primary">+ 新增转换</button>
         </div>

@@ -1,6 +1,5 @@
-import { ExistingPayeePicker } from '../ui/PayeePicker.js';
 import { suggestAttachmentFileName, type AttachmentNamingContext } from '../attachment-presentation.js';
-import { ChevronDown, ChevronRight, FileText, MoreHorizontal, Pencil, Undo2 } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { EarlierBalancePanel } from '../ui/EarlierBalancePanel.js';
 import { AccountSetupPanel } from '../ui/AccountSetupPanel.js';
 import { AccountHistoryPanel } from '../ui/AccountHistoryPanel.js';
@@ -8,16 +7,16 @@ import { AccountsWorkspace } from '../ui/AccountsWorkspace.js';
 import { useTransactionEditor } from '../use-transaction-editor.js';
 import { accountSessionStorage } from '../account-storage.js';
 import { completeOnboarding, readOnboarding, updateOnboarding, ONBOARDING_CHANGED_EVENT, type OnboardingState } from '../onboarding.js';
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { continuedEntryFields } from '../desktop-workspace.js';
 import { DcaPlans } from './DcaPlans.js';
 import { useWorkspaceState } from '../ui/useWorkspaceState.js';
 import { QueryGeneration } from '../query-generation.js';
-import { isRecentTransactionDay, loadTransactionBrowseRange } from '../transaction-browse-range.js';
+import { loadTransactionBrowseRange } from '../transaction-browse-range.js';
 import {
-  D, accountBalanceTiming, isLegacyExternalAccount, dateRangeForPreset, isDateInRange, isTransactionActive, localToday, dayOfInstant, newId, nextUnhandledScheduleOccurrence,
+  D, isLegacyExternalAccount, dateRangeForPreset, isTransactionActive, localToday, dayOfInstant, newId, nextUnhandledScheduleOccurrence,
   type Account, type BudgetCategory, type Category, type Payee, type ReconciliationSession,
-  type ScheduledTransaction, type Transaction, type TransactionSavedView, type TransactionSplit, type TransactionTemplate, type TransactionType,
+  type ScheduledTransaction, type Transaction, type TransactionSavedView, type TransactionSplit, type TransactionTemplate,
 } from '@zichan/core';
 import {
   archiveMasterData,
@@ -47,38 +46,28 @@ import {
 } from '@zichan/db';
 import { useStore } from '../db/store.js';
 import { useSnapshot, type Snapshot } from '../db/snapshot.js';
-import { CategoryPicker, EntityFormModal } from '../ui/EntityFormModal.js';
+import { EntityFormModal } from '../ui/EntityFormModal.js';
 import {
   budgetCategoryForm, categoryForm, payeeForm, scheduledTransactionForm,
   transactionForm, transactionSplitForm, transactionTemplateForm, type AttachmentDraft, type TransactionFormValue,
 } from '../forms.js';
-import { amount as fmtAmount, formatDateTime, money, num, signedMoney } from '../format.js';
-import { amountColor, selectBase, tag as tagStyle, td as tdStyle, th as thStyle } from '../ui/styles.js';
-import { ChartLegend, CompositionDonut, TrendBars, type ChartSlice } from '../ui/charts.js';
-import { CATEGORY_COLORS, OTHER_CATEGORY_COLOR } from '../theme.js';
+import { amount as fmtAmount, money, num } from '../format.js';
+import { amountColor, tag as tagStyle } from '../ui/styles.js';
 import { allCategories, CATEGORY_PACKS, categoryPackState, categoryLabel, categoryName, categoryOptions, categoryType as metaCategoryType, rootCategoryId, transactionSummaryTitle, TYPE_LABEL } from '../transactionMeta.js';
 import {
   buildBudgetMonth,
   buildBudgetMonthFromAggregates,
   buildScheduleOccurrences,
-  buildTransactions,
   buildTransactionsFromReadModel,
   categoryType,
-  type AdvancedQueryCondition,
-  type AdvancedQueryField,
-  type AdvancedQueryOperator,
-  type AdvancedTransactionQuery,
   type TransactionFilters,
   transactionIsReconciled,
   transactionDateRange,
   type AccountBalanceVM,
-  historicalCategoryValueOptions,
 } from '../selectors/transactions.js';
 import { optionalTransactionFields } from '../transactionFormPrefs.js';
 import { ledgerAsOfDate } from '../as-of.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
-import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
-import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { DATE_PRESETS, DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
 import { downloadText } from '../download-text.js';
 import { transactionsToCsv } from '../csv-export.js';
@@ -89,7 +78,7 @@ import { AdvancedQueryBuilder, Filters } from './transactions/AdvancedQueryBuild
 import { SummaryGrid, TransactionList } from './transactions/TransactionList.js';
 import { RefundHistoryDialog } from './transactions/RefundHistoryDialog.js';
 import { applyBatchPatch, BatchEditModal, batchSummary, type BatchPatch } from './transactions/BatchEditModal.js';
-import { ExpenseCompositionCard, Table, Trend } from './transactions/TransactionCharts.js';
+import { ExpenseCompositionCard, Trend } from './transactions/TransactionCharts.js';
 import { BudgetTab } from './transactions/BudgetTab.js';
 import { BillsTab } from './transactions/BillsTab.js';
 
@@ -109,13 +98,11 @@ import { ReconciliationModal } from './ReconciliationModal.js';
 import { DialogShell } from '../ui/DialogShell.js';
 import { useCompactView } from '../ui/useCompactView.js';
 
-import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { QuickExpenseModal, type QuickExpenseDraft } from '../ui/QuickExpenseModal.js';
 import { ActionSheet } from '../ui/ActionSheet.js';
 import { CardFact } from '../ui/Card.js';
-import { useRecordGestures } from '../ui/useRecordGestures.js';
 import { canNavigateWorkspace, navigateTo, rememberScreenTarget, useScreenTarget } from '../screen-target.js';
-import { TaskList, useMobileSection } from '../ui/MobilePage.js';
+import { useMobileSection } from '../ui/MobilePage.js';
 
 
 const defaultTransactionRange = dateRangeValue('this_month');
@@ -172,8 +159,6 @@ function trendRange(month: string, months: number): { from: string; to: string }
 function mergeAccountLedgerPage(current: AccountLedgerPage, page: AccountLedgerPage): AccountLedgerPage {
   return { ...page, rows: [...current.rows, ...page.rows] };
 }
-
-const selectStyle = selectBase;
 
 
 type Tab = 'records' | 'accounts' | 'budget' | 'bills' | 'dca';
@@ -825,6 +810,33 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
       }
     }
     setEditingTx(transaction);
+  }
+
+  function duplicateTransaction(transaction: Transaction) {
+    if (!canNavigateWorkspace()) return;
+    setEntryGeneration((current) => current + 1);
+    setEntryFields({
+      type: transaction.type,
+      date: localToday(),
+      amount: '',
+      assetId: transaction.assetId,
+      category: transaction.category ?? '',
+      accountId: transaction.accountId ?? '',
+      transferAccountId: transaction.transferAccountId ?? '',
+      transferAssetId: transaction.transferAssetId ?? '',
+      payeeId: transaction.payeeId ?? '',
+      merchant: transaction.merchant ?? '',
+      description: transaction.description ?? '',
+      locationId: transaction.locationId ?? '',
+      locationName: transaction.locationName ?? '',
+      tagIds: (transaction.tagIds ?? []).join(','),
+      note: transaction.note ?? '',
+    });
+    setQuickExpenseOpen(false);
+    setQuickTemplate(null);
+    setRefundDraft(null);
+    setTemplateDraft(null);
+    setEditingTx('new');
   }
 
   /** The refund rows of one expense, newest first. Available even on a 支出-scoped page. */
@@ -1746,6 +1758,7 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                 revealMatches={readyTransactionRead.revealMatches}
                 initialDetailId={screenTarget?.tab === 'records' ? screenTarget.id : undefined}
                 onEdit={openTransaction}
+                onDuplicate={duplicateTransaction}
                 usesAccounts={usesAccounts}
                 tagName={tagName}
                 locationName={locationName}

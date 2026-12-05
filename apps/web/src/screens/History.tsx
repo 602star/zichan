@@ -19,6 +19,7 @@ import { useStore } from '../db/store.js';
 import { useSnapshot, type Snapshot } from '../db/snapshot.js';
 import { selectBase, tag as tagStyle, td as tdStyle, th as thStyle } from '../ui/styles.js';
 import { categoryLabel, TYPE_LABEL } from '../transactionMeta.js';
+import { ENTITY_LABELS, ENTITY_STATUS_LABELS, FIELD_LABELS } from '../entity-labels.js';
 import { DateRangeBar, localDateOfInstant, localDateRangeToUtc, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
 import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
@@ -32,46 +33,6 @@ type HistoryEvent =
   | { kind: 'operation'; id: string; at: string; log: OperationLogEntry }
   | { kind: 'resolution'; id: string; at: string; resolution: SyncConflictResolution };
 
-const ENTITY_LABELS: Record<string, string> = {
-  asset: '资产',
-  account: '账户',
-  setting: '设置',
-  conversion_chain: '转换链路',
-  conversion_operation: '连续资产转换',
-  cost_basis_opening: '成本起点',
-  conversion_chain_steps: '转换步骤',
-  transaction: '流水',
-  transaction_split: '拆分',
-  transaction_tag: '标签',
-  transaction_location: '地点',
-  transaction_template: '模板',
-  transaction_saved_view: '保存筛选',
-  category: '分类',
-  payee: '交易对象',
-  attachment: '附件',
-  budget_category: '预算',
-  scheduled_transaction: '定期交易',
-  calendar_entry: '日历事项',
-  calendar_occurrence_state: '日历处理状态',
-  reconciliation_session: '对账',
-  price_mark: '价格标记',
-  lot: '持仓批次',
-  lot_consumption: '批次消耗',
-  dca_plan: '定投计划',
-  dca_execution: '定投执行',
-  game: '游戏',
-  game_account: '游戏账号',
-  game_season: '游戏赛季',
-  game_record: '游戏记录',
-  fixed_asset: '物品资产',
-  fixed_asset_category: '物品分类',
-  fixed_asset_event: '物品事件',
-  fixed_asset_usage_metric: '使用指标',
-  fixed_asset_usage_log: '使用记录',
-  fixed_asset_consumable: '耗材',
-  fixed_asset_goal: '使用成本目标',
-};
-
 const OP_LABEL: Record<OperationType, string> = { create: '新增', update: '修改', delete: '删除' };
 const SOURCE_LABEL: Record<string, string> = {
   local: '本地',
@@ -81,21 +42,7 @@ const SOURCE_LABEL: Record<string, string> = {
   conflict_resolution: '冲突解决',
 };
 const VALUE_LABELS: Record<string, Record<string, string>> = {
-  status: {
-    pending: '待核实',
-    cleared: '已记录',
-    reconciled: '已对账',
-    active: '启用',
-    paused: '暂停',
-    ended: '结束',
-    open: '打开',
-    closed: '已关闭',
-    sold: '已售出',
-    scrapped: '已报废',
-    stored: '闲置',
-    retired: '已清退',
-    gifted: '已赠出',
-  },
+  status: ENTITY_STATUS_LABELS,
   type: TYPE_LABEL,
   frequency: {
     daily: '每日',
@@ -105,70 +52,6 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   },
   source: SOURCE_LABEL,
   recordState: { active: '有效', voided: '已作废' },
-};
-
-const FIELD_LABELS: Record<string, string> = {
-  id: 'ID',
-  name: '名称',
-  title: '标题',
-  code: '代码',
-  date: '日期',
-  time: '时间',
-  timezone: '时区',
-  type: '类型',
-  category: '分类',
-  categoryId: '物品分类',
-  parentId: '上级分类',
-  amount: '金额',
-  assetId: '资产',
-  accountId: '账户',
-  transferAssetId: '转入资产',
-  transferAccountId: '转入账户',
-  transferAmount: '转入金额',
-  status: '状态',
-  payeeId: '交易对象',
-  merchant: '交易对象名称',
-  description: '描述',
-  note: '备注',
-  tagIds: '标签',
-  locationId: '地点',
-  locationName: '地点文本',
-  latitude: '纬度',
-  longitude: '经度',
-  locationAccuracyMeters: '定位精度（米）',
-  month: '月份',
-  plannedAmount: '预算金额',
-  price: '价格',
-  source: '来源',
-  fromAssetId: '来源资产',
-  toAssetId: '目标资产',
-  fees: '手续费明细',
-  feeAssetId: '手续费资产',
-  feeAmount: '手续费',
-  referenceRate: '参考汇率',
-  sourceAmountMode: '来源金额口径',
-  targetAmountMode: '目标金额口径',
-  bookValueInBase: '账面折算',
-  finalAssetId: '最终资产',
-  settlementAssetId: '结算资产',
-  gameId: '游戏',
-  seasonId: '赛季',
-  payeeName: '交易对象名称',
-  isActive: '启用',
-  isDeleted: '已删除',
-  valueMode: '残值录入口径',
-  enteredAmount: '原始输入金额',
-  targetUsage: '目标使用量',
-  targetUnitCost: '目标单位成本',
-  refundForId: '关联原支出',
-  refundAppliedAmount: '冲减原支出金额',
-  refundAppliedAssetId: '冲减币种',
-  refundAttributionMode: '退款统计归属',
-  recordState: '记录状态',
-  voidedAt: '作废时间',
-  voidReason: '作废原因',
-  lotMethod: '卖出匹配方式',
-  manualLotIds: '手动匹配批次',
 };
 
 const selectStyle = selectBase;

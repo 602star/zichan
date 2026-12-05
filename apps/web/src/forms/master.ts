@@ -6,14 +6,13 @@ import type { EntityFormSpec, FieldDef } from '../ui/EntityFormModal.js';
 import { categoryOptions } from '../transactionMeta.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
 import {
-  S, base, assetOpts, accountOpts, directionAccountOpts, payeeFields, locationOpts,
-  categoryPickerPreference, settlementOpts, gameOpts, seasonOpts, gameAccountOpts, fixedCategoryOpts,
-  ASSET_TYPES, REC_TYPES, FIXED_STATUS, FIXED_EVENTS, FIXED_USAGE_UNITS, FIXED_ENTRY_MODES,
-  GACC_STATUS, SEASON_STATUS, CATEGORY_TYPES, TX_TYPES_STANDARD, TX_TYPES, TX_TYPES_BASIC,
-  SCHEDULE_FREQ, SCHEDULE_STATUS, DCA_FREQ, DCA_STATUS,
-  defaultSettlementAssetId, currentTime, currentDate, currentTimezone, splitList, parseAttachmentDrafts,
-  type LedgerFormOptions, type AttachmentDraft, type TransactionFormValue, type GameRecordFormValue,
-  type FixedAssetFormValue, type FixedCashflowFormFields, type FixedAssetEventFormValue, type FixedAssetConsumableFormValue,
+  S, base, assetOpts, accountOpts, payeeFields, locationOpts,
+  categoryPickerPreference, settlementOpts,
+  ASSET_TYPES,
+  CATEGORY_TYPES, TX_TYPES_STANDARD,
+  DCA_FREQ, DCA_STATUS,
+  defaultSettlementAssetId, currentDate, splitList,
+  type LedgerFormOptions,
 } from './shared.js';
 
 export function assetForm(): EntityFormSpec<Asset> {

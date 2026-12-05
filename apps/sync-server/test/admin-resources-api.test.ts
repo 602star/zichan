@@ -65,11 +65,15 @@ describe('resource and database endpoints', () => {
       expect(body.system.scope).toBe(body.system.mode === 'docker' ? 'container' : 'host');
       expect(Date.parse(body.system.sampledAt)).toBeGreaterThan(0);
       expect(body.system.memoryUsedBytes).toBeGreaterThan(0);
-      if (process.platform === 'win32') {
-        expect(body.system.diskReadBytesPerSecond).toBeGreaterThanOrEqual(0);
-        expect(body.system.diskWriteBytesPerSecond).toBeGreaterThanOrEqual(0);
-      }
       expect(Array.isArray(body.system.unavailable)).toBe(true);
+      if (process.platform === 'win32') {
+        if (body.system.diskReadBytesPerSecond !== null || body.system.diskWriteBytesPerSecond !== null) {
+          expect(body.system.diskReadBytesPerSecond).toBeGreaterThanOrEqual(0);
+          expect(body.system.diskWriteBytesPerSecond).toBeGreaterThanOrEqual(0);
+        } else {
+          expect(body.system.unavailable).toContain('磁盘 I/O 计数器暂不可读');
+        }
+      }
       for (const item of body.system.topProcesses) {
         expect(item).toEqual(expect.objectContaining({ pid: expect.any(Number), name: expect.any(String), rssBytes: expect.any(Number) }));
         expect(item).not.toHaveProperty('command');

@@ -43,6 +43,7 @@ import { DialogShell } from './ui/DialogShell.js';
 import { TaskList } from './ui/MobilePage.js';
 import { hasMobileDialog, isMobileDialogHistorySettling } from './ui/mobile-dialog-history.js';
 import { canNavigateWorkspace, navigateTo, rememberScreenTarget, type ScreenTarget } from './screen-target.js';
+import { installDesktopShortcuts } from './ui/keyboard-shortcuts.js';
 import { installSyncLifecycle } from './background-sync.js';
 import { finishStartupTiming } from './startup-timing.js';
 import { connectionLinkFromLocation } from './connection-link.js';
@@ -57,7 +58,7 @@ import { isTauriRuntime } from './tauri.js';
 import { reportPageView } from './traffic-view.js';
 import { syncAddressPresetUrl } from './sync-config.js';
 import type { SettingsSection } from './screens/Settings.js';
-import { X, ArrowLeft, ArrowLeftRight, BarChart3, Ellipsis, Gamepad2, Grid2X2, History as HistoryIcon, Settings2, UserRound, Cloud, Wallet, CalendarDays, ReceiptText, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, BarChart3, Ellipsis, Gamepad2, Grid2X2, History as HistoryIcon, Settings2, UserRound, Cloud, Wallet, CalendarDays, ReceiptText, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import {
   NAVIGATION_ITEMS,
   navigationLabel,
@@ -452,6 +453,16 @@ export function App() {
     if (preview) return;
     return installSyncLifecycle(store, () => bumpRef.current());
   }, [store, preview]);
+
+  const quickTransactionRef = useRef(quickTransaction);
+  quickTransactionRef.current = quickTransaction;
+  useEffect(() => {
+    if (preview) return;
+    return installDesktopShortcuts({
+      onQuickTransaction: () => quickTransactionRef.current(),
+      canAct: () => canNavigateWorkspace(),
+    });
+  }, [preview]);
 
 
   async function doExport() {
@@ -924,6 +935,7 @@ function Sidebar(props: {
         })}
       </nav>
       <button type="button" className="zc-sidebar-collapse" onClick={onToggle} aria-label={collapsed ? '展开侧栏' : '收起侧栏'}>{collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}<span className="zc-sidebar-nav-label">收起侧栏</span></button>
+      <div className="zc-sidebar-shortcuts" aria-hidden="true">快捷键：<kbd>N</kbd> 记一笔 · <kbd>/</kbd> 搜索</div>
 
       {/*
        * Wide-rail and compact-rail variants of the same action. Keeping one

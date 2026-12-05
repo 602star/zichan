@@ -1,3 +1,4 @@
+import { Copy } from 'lucide-react';
 import { CardAlert, CardFact, CardMetric } from '../ui/Card.js';
 import { MobileDisclosure, MobilePageHeader, useMobileSection } from '../ui/MobilePage.js';
 import { withCashflowPayee } from '../payee-recording.js';
@@ -168,6 +169,7 @@ export function Game() {
   const [gameId, setGameId] = useState<string | null>(null);
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const [editRec, setEditRec] = useState<GameRecord | 'new' | null>(null);
+  const [duplicateRecFields, setDuplicateRecFields] = useState<Record<string, string> | undefined>();
   const [editSeason, setEditSeason] = useState<GameSeason | 'new' | null>(null);
   const [endingSeason, setEndingSeason] = useState<GameSeason | null>(null);
   const [mergingSeason, setMergingSeason] = useState<GameSeason | null>(null);
@@ -326,7 +328,7 @@ export function Game() {
           >导出 CSV</button>
           <button onClick={() => setAddAccount(true)} className="zc-btn">+ 账号</button>
           <button onClick={() => setEditSeason('new')} className="zc-btn">+ 赛季</button>
-          <button onClick={() => setEditRec('new')} className="zc-btn zc-btn--primary">+ 记录</button>
+          <button onClick={() => { setDuplicateRecFields(undefined); setEditRec('new'); }} className="zc-btn zc-btn--primary">+ 记录</button>
         </div>
       </div>
 
@@ -513,6 +515,30 @@ export function Game() {
                   </span>
                   <span className="zc-game-record-detail" title={detail || undefined}>{detail || '—'}</span>
                   <span className="zc-game-record-acc">{r.acc}</span>
+                  <button
+                    type="button"
+                    className="zc-btn zc-btn--sm zc-game-record-dup"
+                    aria-label={`复制游戏记录 ${r.item || REC_LABEL[r.type]}`}
+                    title="复制为新记录"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setDuplicateRecFields({
+                        gameId: r.raw.gameId,
+                        seasonId: r.raw.seasonId ?? '',
+                        gameAccountId: r.raw.gameAccountId ?? '',
+                        recordType: r.raw.recordType,
+                        date: localToday(),
+                        gameCurrencyName: r.raw.gameCurrencyName ?? '',
+                        gameCurrencyAmount: '',
+                        settlementAssetId: r.raw.settlementAssetId ?? '',
+                        settlementAmount: '',
+                        feeAssetId: r.raw.feeAssetId ?? '',
+                        feeAmount: '',
+                        note: r.raw.note ?? '',
+                      });
+                      setEditRec('new');
+                    }}
+                  ><Copy size={13} aria-hidden="true" /></button>
                 </div>
               );
             })}
@@ -571,6 +597,7 @@ export function Game() {
         <EntityFormModal
           spec={gameRecordForm(snap, { gameId: selectedGameId, seasonId: vm.season?.id, gameAccountId: accountFilter || (accountOptions.some((a) => a.id === preferredAccountId) ? preferredAccountId : undefined) })}
           initial={editRec === 'new' ? undefined : editRec}
+          initialFieldValues={editRec === 'new' ? duplicateRecFields : undefined}
           onSave={async (value) => {
             const saved = await store.runInAuditBatch('保存游戏记录与交易对象', async (transactionStore) => saveGameRecordAggregate(transactionStore, {
               record: gameRecordEntity(value),
@@ -588,6 +615,7 @@ export function Game() {
             setFocusDate(saved.record.date);
             setView('overview');
             setSaveNotice('已定位到保存的记录，并重置日期、账号和类型筛选。');
+            setDuplicateRecFields(undefined);
             bump();
             if (editRec === 'new') {
               undo.offer('游戏记录已保存', async () => {
@@ -606,7 +634,7 @@ export function Game() {
               bump();
             });
           } : undefined}
-          onClose={() => setEditRec(null)}
+          onClose={() => { setEditRec(null); setDuplicateRecFields(undefined); }}
         />
       )}
       {addAccount && <EntityFormModal spec={gameAccountForm(snap, selectedGameId)}

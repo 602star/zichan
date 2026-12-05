@@ -1,5 +1,5 @@
-import { useId, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
-import { isLegacyExternalAccount, newId } from '@zichan/core';
+import { useId, useState, type Dispatch, type SetStateAction } from 'react';
+import { newId } from '@zichan/core';
 import type { Snapshot } from '../../db/snapshot.js';
 import { CategoryPicker } from '../../ui/EntityFormModal.js';
 import { ExistingPayeePicker } from '../../ui/PayeePicker.js';
@@ -14,7 +14,7 @@ import {
   type AdvancedTransactionQuery,
   type TransactionFilters,
 } from '../../selectors/transactions.js';
-import { BASIC_TYPE_OPTIONS, buttonCls, selectStyle, STATUS_OPTIONS, tagLabel, TYPE_OPTIONS } from './shared.js';
+import { BASIC_TYPE_OPTIONS, buttonCls, selectStyle, STATUS_OPTIONS, TYPE_OPTIONS } from './shared.js';
 
 const ADVANCED_FIELD_OPTIONS: { value: AdvancedQueryField; label: string; accountsOnly?: boolean }[] = [
   { value: 'time', label: '时间' },

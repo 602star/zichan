@@ -28,6 +28,7 @@ import {
 } from '../db/cloud.js';
 import { td as tdStyle, th as thStyle } from '../ui/styles.js';
 import { categoryLabel, TYPE_LABEL } from '../transactionMeta.js';
+import { ENTITY_LABELS, ENTITY_STATUS_LABELS as STATUS_LABELS, FIELD_LABELS } from '../entity-labels.js';
 import { dateRangeValue, localDateOfInstant, type DateRangeValue } from '../ui/DateRangeBar.js';
 import { isTauriRuntime } from '../tauri.js';
 import { LedgerKeyCard } from './sync/LedgerKeyCard.js';
@@ -139,104 +140,6 @@ function biz(o: Record<string, unknown> | null): string {
   for (const k of Object.keys(o)) if (!BASE_KEYS.has(k)) r[k] = o[k];
   return JSON.stringify(r);
 }
-
-const ENTITY_LABELS: Record<string, string> = {
-  asset: '资产',
-  account: '账户',
-  setting: '设置',
-  price_mark: '价格记录',
-  lot: '持仓批次',
-  dca_plan: '定投计划',
-  dca_execution: '定投执行',
-  game: '游戏',
-  game_account: '游戏账号',
-  game_record: '游戏记录',
-  fixed_asset: '物品资产',
-  fixed_asset_category: '物品分类',
-  fixed_asset_event: '物品事件',
-  fixed_asset_usage_metric: '使用指标',
-  fixed_asset_usage_log: '使用记录',
-  fixed_asset_consumable: '耗材',
-  fixed_asset_goal: '使用成本目标',
-  conversion_chain: '资产转换',
-  conversion_operation: '连续资产转换',
-  cost_basis_opening: '成本起点',
-  conversion_chain_steps: '资产转换步骤',
-  category: '分类',
-  categoryId: '物品分类',
-  payee: '交易对象',
-  transaction: '流水',
-  transaction_split: '流水拆分',
-  transaction_tag: '标签',
-  transaction_location: '地点',
-  transaction_template: '交易模板',
-  transaction_saved_view: '保存筛选',
-  budget_category: '预算',
-  scheduled_transaction: '周期流水',
-  calendar_entry: '日历事项',
-  calendar_occurrence_state: '日历处理状态',
-  reconciliation_session: '对账记录',
-  attachment: '附件',
-};
-
-const FIELD_LABELS: Record<string, string> = {
-  name: '名称',
-  alias: '别名',
-  code: '代码',
-  date: '日期',
-  time: '时间',
-  timezone: '时区',
-  type: '类型',
-  category: '分类',
-  parentId: '上级分类',
-  amount: '金额',
-  assetId: '资产',
-  accountId: '账户',
-  transferAssetId: '转入资产',
-  transferAccountId: '转入账户',
-  transferAmount: '转入金额',
-  status: '状态',
-  payeeId: '交易对象',
-  merchant: '交易对象名称',
-  description: '描述',
-  note: '备注',
-  tagIds: '标签',
-  locationId: '地点',
-  locationName: '地点文本',
-  latitude: '纬度',
-  longitude: '经度',
-  locationAccuracyMeters: '定位精度（米）',
-  month: '月份',
-  plannedAmount: '预算金额',
-  price: '价格',
-  source: '来源',
-  fromAssetId: '来源资产',
-  toAssetId: '目标资产',
-  fees: '手续费明细',
-  feeAssetId: '手续费资产',
-  feeAmount: '手续费',
-  referenceRate: '参考汇率',
-  sourceAmountMode: '来源金额口径',
-  targetAmountMode: '目标金额口径',
-  bookValueInBase: '账面折算',
-  finalAssetId: '最终资产',
-  settlementAssetId: '结算资产',
-  fileName: '文件名',
-  mimeType: '文件类型',
-  sizeBytes: '文件大小',
-  sha256: '正文校验和',
-  thumbnailSha256: '缩略图校验和',
-};
-const STATUS_LABELS: Record<string, string> = {
-  pending: '待核实',
-  cleared: '已记录',
-  reconciled: '已对账',
-  active: '启用',
-  paused: '暂停',
-  ended: '结束',
-  closed: '已关闭',
-  open: '打开',
-};
 
 function fieldLabel(key: string): string {
   return FIELD_LABELS[key] ?? key;

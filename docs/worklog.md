@@ -9,7 +9,10 @@
 - 代码结构按域拆分与构建告警清理：
   - 将 `styles.css` 拆分为 `styles/{tokens,base,components,layout,responsive,screens}.css`，`forms.tsx` 按业务域拆分为 `forms/{shared,transaction,fixed,game,account,convert}.ts`，`Transactions.tsx` 拆出 `SavedViews`、`AdvancedQueryBuilder`、`TransactionList`、`RefundHistoryDialog`、`BatchEditModal`、`TransactionCharts`、`BudgetTab`、`BillsTab`，`Sync.tsx` 拆出 `SyncSection`、`LedgerKeyCard`、`SyncWizardPanel`、`SyncConflictPanel`。
   - 将 `packages/core/src/crypto-provider.ts` 对 `@noble/hashes/sha2.js` 及 `packages/db/src/{repository,services}.ts` 对 `./account-onboarding.js` 的无效动态导入改为静态导入，消除 Vite 生产构建的 2 条 `INEFFECTIVE_DYNAMIC_IMPORT` 告警。
-- 验证：`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web` 全部通过（无 `INEFFECTIVE_DYNAMIC_IMPORT` 告警）；全工作区测试：`@zichan/core` 210 项、`@zichan/db` 239 项、`@zichan/logger` 7 项、`@zichan/web` 1076 项全部通过；`@zichan/sync-server` 468 项通过、1 项跳过、1 项为已知 Windows 磁盘计数器不可用导致的 `admin-resources-api.test.ts` 失败。
+- 质量门禁、分包与高频效率补齐：
+  - 清零全仓 208 条 ESLint 告警（拆分残留未使用导入及 `App.tsx` / `store.tsx` 2 项历史告警）；对齐 `apps/sync-server/test/admin-resources-api.test.ts` 在 Windows 磁盘 I/O 计数器不可读时的 `unavailable` 降级断言；`apps/web/vite.config.ts` 迁移至 Vite 8 `rolldownOptions.output.codeSplitting`，将 `sync-config`（954 kB）拆分为 `crypto` / `icons` / `ledger-core` / `ledger-db`，消除 `> 500 kB` 告警。
+  - 为「资产转换（Convert）」补齐当前筛选结果 CSV 导出；为「流水」与「游戏记录」新增一键「复制为新记录」；新增桌面端非输入态快捷键（`N` 记一笔、`/` 聚焦搜索）及侧栏提示；将 `Sync.tsx` 与 `History.tsx` 重复的实体／字段中文映射抽至 `apps/web/src/entity-labels.ts`。
+- 验证：`npm run lint`（0 错误、0 告警）、`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web`（无 chunk 体积与动态导入告警）全部通过；`@zichan/core` 210 项、`@zichan/db` 239 项、`@zichan/logger` 7 项、`@zichan/web` 1078 项、`@zichan/sync-server` `admin-resources-api.test.ts` 6 项全部通过。
 
 ## 2026-12-05 — 0.9.1 发布准备
 

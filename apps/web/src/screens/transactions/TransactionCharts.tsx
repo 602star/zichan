@@ -1,11 +1,9 @@
-import { useMemo, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { D } from '@zichan/core';
-import type { Snapshot } from '../../db/snapshot.js';
 import { money, signedMoney } from '../../format.js';
-import { selectBase, td as tdStyle, th as thStyle } from '../../ui/styles.js';
+import { selectBase, th as thStyle } from '../../ui/styles.js';
 import { ChartLegend, CompositionDonut, TrendBars, type ChartSlice } from '../../ui/charts.js';
 import { CATEGORY_COLORS, OTHER_CATEGORY_COLOR } from '../../theme.js';
-import { categoryLabel, categoryName, rootCategoryId } from '../../transactionMeta.js';
 import type { buildTransactions } from '../../selectors/transactions.js';
 import type { CategoryDrill } from './shared.js';
 

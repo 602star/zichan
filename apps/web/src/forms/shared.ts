@@ -1,24 +1,16 @@
-import { ACCOUNT_KINDS } from '../account-fields.js';
-import { transactionFormFieldOptions } from '../transactionFormPrefs.js';
-import { recommendExpenseCategory } from '../category-defaults.js';
-import { readCategoryDefaultPreferences } from '../category-default-preferences.js';
 /**
  * Entity form specs — field definitions + value⇄entity mappers for the generic
  * EntityFormModal. Select options that depend on existing data take the snapshot.
  */
 import {
-  D, formatGameAccountLabel, formatGameSeasonLabel, normalizeOccurrence, parseAmountExpression, transactionCostFingerprint, isValidDay, localToday, newId, isLegacyExternalAccount, defaultTransactionAccount, accountBalanceTiming, scheduleOccurrenceDate, listScheduleOccurrences,
-  parseFixedWorkspace, fixedLocationPath, FIXED_STATUS_LABELS, FIXED_EVENT_LABELS, fixedEventLabel,
-  type Asset, type Account, type Attachment, type BudgetCategory, type Category, type DcaPlan,
-  type PriceMark, type Game, type GameAccount, type GameSeason, type GameRecord, type GameCashflowMode, type GameCashflowRole, type FixedAsset,
-  type FixedAssetCashflowMode, type FixedAssetCategory, type FixedAssetConsumable, type FixedAssetEvent, type FixedAssetGoal,
-  type FixedAssetUsageLog, type FixedAssetUsageMetric, type Payee, type ScheduledTransaction,
-  type Transaction, type TransactionLocation, type TransactionSplit, type TransactionTag, type TransactionTemplate,
+  formatGameAccountLabel, formatGameSeasonLabel, localToday, newId, isLegacyExternalAccount, defaultTransactionAccount,
+  FIXED_STATUS_LABELS, FIXED_EVENT_LABELS,
+  type Attachment, type GameRecord, type GameCashflowMode, type FixedAsset,
+  type FixedAssetCashflowMode, type FixedAssetConsumable, type FixedAssetEvent,
+  type Transaction,
 } from '@zichan/core';
-import { amountExpressionHint, parseAmountInput } from '../form-number.js';
 import type { Snapshot } from '../db/snapshot.js';
-import type { EntityFormSpec, FieldDef } from '../ui/EntityFormModal.js';
-import { categoryLabel, categoryOptions } from '../transactionMeta.js';
+import type { FieldDef } from '../ui/EntityFormModal.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
 import type { AttachmentDraftData } from '../db/attachment-storage.js';
 

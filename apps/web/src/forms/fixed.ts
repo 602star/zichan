@@ -6,18 +6,15 @@ import {
 } from '@zichan/core';
 import { amountExpressionHint, parseAmountInput } from '../form-number.js';
 import type { Snapshot } from '../db/snapshot.js';
-import type { EntityFormSpec, FieldDef } from '../ui/EntityFormModal.js';
+import type { EntityFormSpec } from '../ui/EntityFormModal.js';
 import { categoryLabel, categoryOptions } from '../transactionMeta.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
 import {
-  S, base, assetOpts, accountOpts, directionAccountOpts, payeeFields, locationOpts,
-  categoryPickerPreference, settlementOpts, gameOpts, seasonOpts, gameAccountOpts, fixedCategoryOpts,
-  ASSET_TYPES, REC_TYPES, FIXED_STATUS, FIXED_EVENTS, FIXED_USAGE_UNITS, FIXED_ENTRY_MODES,
-  GACC_STATUS, SEASON_STATUS, CATEGORY_TYPES, TX_TYPES_STANDARD, TX_TYPES, TX_TYPES_BASIC,
-  SCHEDULE_FREQ, SCHEDULE_STATUS, DCA_FREQ, DCA_STATUS,
-  defaultSettlementAssetId, currentTime, currentDate, currentTimezone, splitList, parseAttachmentDrafts,
-  type LedgerFormOptions, type AttachmentDraft, type TransactionFormValue, type GameRecordFormValue,
-  type FixedAssetFormValue, type FixedCashflowFormFields, type FixedAssetEventFormValue, type FixedAssetConsumableFormValue,
+  S, base, directionAccountOpts, payeeFields,
+  categoryPickerPreference, settlementOpts, fixedCategoryOpts,
+  FIXED_STATUS, FIXED_EVENTS, FIXED_USAGE_UNITS, FIXED_ENTRY_MODES,
+  currentDate, parseAttachmentDrafts,
+  type FixedAssetFormValue, type FixedAssetEventFormValue, type FixedAssetConsumableFormValue,
 } from './shared.js';
 
 export function fixedAssetCategoryForm(snap: Snapshot): EntityFormSpec<FixedAssetCategory> {

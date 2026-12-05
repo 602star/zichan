@@ -276,8 +276,9 @@ function DeviceStorageGate(props: {
   const autoPrompted = useRef(false);
   const canSubmit = password.length >= 8 && (!creating || password === confirmation);
 
+  const { busy, onFastUnlock, onUnlock } = props;
   const unlockWithBiometric = useCallback(async () => {
-    if (biometricBusyRef.current || props.busy) return;
+    if (biometricBusyRef.current || busy) return;
     biometricBusyRef.current = true;
     setBiometricBusy(true);
     setBiometricError('');
@@ -289,15 +290,15 @@ function DeviceStorageGate(props: {
         setUsePasswordFallback(true);
         return;
       }
-      if (remembered.kind === 'fast') await props.onFastUnlock(remembered.passphrase);
-      else await props.onUnlock(remembered.passphrase);
+      if (remembered.kind === 'fast') await onFastUnlock(remembered.passphrase);
+      else await onUnlock(remembered.passphrase);
     } catch (reason) {
       setBiometricError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       biometricBusyRef.current = false;
       setBiometricBusy(false);
     }
-  }, [props.busy, props.onFastUnlock, props.onUnlock]);
+  }, [busy, onFastUnlock, onUnlock]);
 
   useEffect(() => {
     if (!isTauriRuntime() || creating || !readDevicePreferences().biometricLock) {

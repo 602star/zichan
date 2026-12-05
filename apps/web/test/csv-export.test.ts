@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { billsToCsv, escapeCsvCell, gameRecordsToCsv, transactionsToCsv } from '../src/csv-export.js';
+import { billsToCsv, conversionsToCsv, escapeCsvCell, gameRecordsToCsv, transactionsToCsv } from '../src/csv-export.js';
 
 const WEB_SRC = new URL('../src/', import.meta.url);
 
@@ -57,6 +57,23 @@ describe('CSV export helpers', () => {
     ]);
     expect(gameCsv).toContain('"SS12 · 明月赛季"');
     expect(gameCsv).toContain('"343.47","CNY"');
+
+    const convertCsv = conversionsToCsv([
+      {
+        date: '2026-12-05',
+        time: '10:15',
+        typeLabel: '买入',
+        path: 'CNY → BTC',
+        title: '定投 BTC',
+        result: '+0.01 BTC',
+        deltaLabel: '投入',
+        delta: '-6500 CNY',
+        stepCount: 1,
+        note: '',
+      },
+    ]);
+    expect(convertCsv.startsWith('\uFEFF')).toBe(true);
+    expect(convertCsv).toContain(`"CNY → BTC","定投 BTC","'+0.01 BTC"`);
   });
 
   it('keeps apps/web/src free of blocking window.confirm/alert/prompt calls', () => {
