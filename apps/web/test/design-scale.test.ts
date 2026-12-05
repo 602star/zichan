@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DARK_THEMES, THEMES } from '../src/theme.js';
 import ts from 'typescript';
+import { readBundledCss } from './helpers/read-css.js';
 
 /*
  * Batch 0 of the visual-density plan: the scale must exist in CSS, and every
@@ -12,7 +13,7 @@ import ts from 'typescript';
  * radius, and six months later the audit finds 27 sizes again.
  */
 
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const css = readBundledCss(new URL('../src/styles.css', import.meta.url));
 const styles = readFileSync(new URL('../src/ui/styles.ts', import.meta.url), 'utf8');
 
 const SRC = new URL('../src/', import.meta.url);

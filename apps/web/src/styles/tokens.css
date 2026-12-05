@@ -1,0 +1,233 @@
+/*
+ * Design tokens.
+ *
+ * The palette mirrors `theme.ts`. The theme still wins at runtime because it is
+ * applied as an inline custom-property set on `.zc-app-shell`, and an inline
+ * declaration on an ancestor overrides `:root` for its whole subtree.
+ *
+ * Everything else — type scale, weights, radii, spacing, text roles — lives
+ * here so CSS can express the same intent as the JSX. Before this existed the
+ * scale only existed inside 1300+ inline style objects, so CSS had no way to
+ * take part and the only tool left was `!important` against itself.
+ */
+:root {
+  --font-display: 'LXGW WenKai Screen', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-body: 'LXGW WenKai Screen', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-numeric: 'DIN Alternate', 'Bahnschrift', 'SF Pro Display', 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, var(--font-body);
+  --sidebar-bg: #25211d;
+  --sidebar-fg: #ebe5da;
+  --sidebar-muted: #b8afa2;
+  --sidebar-active: #3a322b;
+  --sidebar-brand: #ee7868;
+  /* Palette defaults; per-theme values are injected by `theme.ts`. */
+  --bg: #ebe7dc;
+  --surface: #faf8f3;
+  --surface-2: #f2efe6;
+  --fg: #211d18;
+  --fg-muted: #565048;
+  --fg-subtle: #615b52;
+  --border: #d2cbbd;
+  --accent: #b63226;
+  --accent-soft: #f2ded9;
+  --positive: #2b6079;
+  --negative: #a72f24;
+  --warning: #76531c;
+  /* The danger alias: `--negative` is 「支出」 on the ledger screens, so a
+     destructive *action* needs a name of its own rather than borrowing the one
+     that already means something else. */
+  --danger: #a72f24;
+  /* Text that sits on an accent-filled button. Light mode paints the accent dark
+     enough for white; dark mode re-points it at a near-black, because a light
+     accent on a dark surface is the readable pairing there. */
+  --on-accent: #ffffff;
+
+  /* Status surfaces, named once so a badge, a banner or a disabled control can
+     belong to the palette instead of falling back to a hardcoded literal. */
+  --border-strong: #b7ae9d;
+  --surface-muted: #e8e3d8;
+  --ok-surface: #e5edf0;
+  --warn-surface: #f3ead9;
+  --danger-surface: #f4e0dc;
+
+  /*
+   * Shadows and the dialog scrim.
+   *
+   * Named because a dark surface needs a different shadow, not a darker one: on
+   * a near-black page a translucent black drop shadow is invisible, so dark mode
+   * re-points these at a deeper black plus a subtle light edge. The scrim follows
+   * the same logic - over a dark page it has to be *denser* to separate the dialog
+   * from the content behind it, which a fixed literal cannot express.
+   */
+  --shadow-sm: 0 4px 14px rgba(46, 36, 27, .10);
+  --shadow-md: 0 18px 40px rgba(46, 36, 27, .16);
+  --shadow-lg: 0 24px 80px rgba(46, 36, 27, .12);
+  --shadow-up: 0 -10px 30px rgba(15, 23, 42, .08);
+  --shadow-up-strong: 0 -22px 64px rgba(15, 23, 42, .24);
+  --scrim: rgba(20, 16, 12, 0.38);
+
+  /*
+   * `color-scheme` is what makes the *browser's* own chrome follow the palette:
+   * scrollbars, the caret, the focus ring of a native control and the blank page
+   * behind a short document. Declared here and re-pointed per mode at runtime;
+   * without it a dark page keeps light scrollbars and a white overscroll gutter.
+   */
+  color-scheme: light;
+
+  /* Text roles: three levels a reader can actually tell apart, so supporting
+     copy stops reading as a fog of near-identical greys. */
+  --text-primary: var(--fg);
+  --text-secondary: var(--fg-muted);
+  --text-tertiary: var(--fg-subtle);
+  /* The management console asked for this name before anything declared it, so
+     every one of its muted labels was falling through to a literal. */
+  --text-muted: #565048;
+
+  /* Type scale: seven steps, down from 27 ad-hoc sizes. */
+  --fs-meta: 13px;      /* badges and chart axes */
+  --fs-caption: 14px;   /* supporting text and field labels */
+  /* The management console's name for the same step; aliased rather than given
+     its own size so a stray 12.5px cannot appear there. */
+  --fs-sm: var(--fs-caption);
+  --fs-body: 16px;      /* default body and ledger records */
+  --fs-title: 18px;     /* section titles, row emphasis */
+  --fs-heading: 24px;   /* page and dialog titles */
+  --fs-display: 30px;   /* headline metrics */
+  --fs-hero: clamp(28px, 8vw, 40px);
+  --fs-summary-mobile: clamp(22px, 6vw, 28px);
+  --fs-summary-kpi-mobile: clamp(18px, 4.7vw, 20px);
+  /* Control text stays at the iOS focus-zoom threshold. */
+  --fs-input: 16px;
+
+  /* Weights: three steps, down from nine. Hierarchy comes from size and colour,
+     so not every string has to shout. */
+  --fw-regular: 400;
+  --fw-medium: 600;
+  --fw-bold: 700;
+
+  /* Radii: three steps plus a pill and a full circle. */
+  --r-sm: 4px;
+  --r-seal: 2px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+  --r-round: 50%;
+
+  /* Spacing: six steps. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+
+  /* Control metrics. */
+  --control-h: 38px;
+  --control-h-sm: 30px;
+
+  /*
+   * Categorical palette for composition charts (the donut).
+   *
+   * The semantic colours cannot carry a category: `--negative` already means
+   * 「支出」, so painting 食堂 red would claim two different things at once. These
+   * six slots are ordered, not semantic: slot 1 always follows the theme accent,
+   * and the rest keep the same hue so a legend stays recognisable when the theme
+   * changes. `--cat-other` is the 「其他」 bucket: it must read as a leftover
+   * rather than as a category, so it is the only desaturated slot.
+   *
+   * Colour alone never distinguishes a slice - every slice also carries a text
+   * label, a fixed order and a different lightness (see `CompositionDonut`).
+   * `theme.ts` repeats these for all three themes; `design-scale.test.ts` fails
+   * if one theme is left without them.
+   */
+  --cat-1: #2b6079;
+  --cat-2: #697851;
+  --cat-3: #a0793d;
+  --cat-4: #7e6173;
+  --cat-5: #696877;
+  --cat-6: #617b78;
+  --cat-other: #969188;
+}
+
+/* Amounts keep tabular ledger numerals; Chinese units use the shared face. */
+.zc-card-metric-value, .zc-summary-value, .zc-summary-kpi-value,
+.zc-record-sheet-amount, .zc-period-expenses strong, .zc-task-list-value,
+.zc-transaction-table td.is-numeric, .zc-workspace-table .is-numeric,
+.zc-donut-total, .zc-donut-legend-amount, .zc-donut-legend-share,
+input[inputmode="decimal"], input[inputmode="numeric"] {
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+.zc-card-metric-value, .zc-summary-value, .zc-summary-kpi-value,
+.zc-record-sheet-amount, .zc-donut-total {
+  letter-spacing: -0.015em;
+}
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+input, textarea {
+  caret-color: var(--accent);
+}
+
+/*
+ * Pre-hydration dark defaults.
+ *
+ * `theme.ts` paints the chosen palette onto <html> at runtime, but that runs
+ * after the stylesheet is parsed and after React mounts. Without this block a
+ * reader whose system asks for dark gets a full cream page - the splash, the
+ * unlock gate, the first paint - before the palette catches up, which reads as a
+ * flash of the wrong theme on every load. The values are the default family's
+ * dark palette; a reader who picked another family gets one frame of it and then
+ * the chosen one, which is a far smaller cost than a white page.
+ *
+ * Only the default theme is duplicated here on purpose: this is a stopgap for the
+ * first paint, not a second source of truth, and `design-scale.test.ts` checks
+ * that it agrees with `DARK_THEMES.terracotta`.
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1a18;
+    --surface: #262420;
+    --surface-2: #312e29;
+    --fg: #f2eee6;
+    --fg-muted: #c9c1b4;
+    --fg-subtle: #b7aea0;
+    --border: #49443d;
+    --accent: #ee7868;
+    --accent-soft: #4b2925;
+    --positive: #8ec5dc;
+    --negative: #f18c78;
+    --warning: #e1b371;
+    --danger: #f18c78;
+    --on-accent: #211b18;
+    --text-muted: #c9c1b4;
+    --border-strong: #5d564d;
+    --surface-muted: #302d28;
+    --ok-surface: #20343d;
+    --warn-surface: #3a3022;
+    --danger-surface: #412824;
+    --sidebar-bg: #141311;
+    --sidebar-fg: #ece6dc;
+    --sidebar-muted: #b8afa2;
+    --sidebar-active: #312923;
+    --sidebar-brand: #ee7868;
+    --cat-1: #8ec5dc;
+    --cat-2: #b3c98e;
+    --cat-3: #d6b77a;
+    --cat-4: #c7a4b7;
+    --cat-5: #a7a5c5;
+    --cat-6: #9bbfbb;
+    --cat-other: #9e998f;
+    /* A dark page needs a deeper, denser shadow and scrim; the light values are
+       invisible against it. */
+    --shadow-sm: 0 4px 14px rgba(0, 0, 0, .42);
+    --shadow-md: 0 18px 40px rgba(0, 0, 0, .55);
+    --shadow-lg: 0 24px 80px rgba(0, 0, 0, .6);
+    --shadow-up: 0 -10px 30px rgba(0, 0, 0, .5);
+    --shadow-up-strong: 0 -22px 64px rgba(0, 0, 0, .62);
+    --scrim: rgba(0, 0, 0, .58);
+    color-scheme: dark;
+  }
+}
+

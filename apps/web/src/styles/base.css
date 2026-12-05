@@ -1,0 +1,94 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+/*
+ * The page canvas itself.
+ *
+ * `--bg` is applied to the app shell, which only covers as much height as its
+ * content. Everything below a short page - and the whole document while a
+ * pre-login gate or the splash is showing - is painted by the root element's
+ * background, which otherwise falls back to the user agent's white. That is what
+ * makes a dark screen look broken at the bottom of a short page, so the root
+ * carries the palette too and `body` inherits it rather than repeating it.
+ */
+html {
+  background: var(--bg);
+}
+body {
+  background: inherit;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  /* The screen face already has reinforced strokes. Do not manufacture bold
+     or italic glyphs; numeric faces retain their own genuine weight variants. */
+  font-synthesis: none;
+  line-height: 1.6;
+  /* Let the body contain the page when dialogs lock overflow; a fixed 100%
+     height clips it to one viewport and resets the document's scroll position. */
+  height: auto;
+  min-height: 100%;
+}
+
+/*
+ * `overflow-x: hidden` on <body> turned <body> into its own scroll container
+ * (one clipped axis forces the other to `auto`), which silently swallowed
+ * horizontal overflow and made `window.scrollY` / `window.scrollTo` inert.
+ * `clip` on the root alone keeps the viewport as the scroller: no horizontal
+ * jiggle, but documentElement still scrolls so scroll position can be read,
+ * restored, or reset per screen.
+ */
+html {
+  overflow-x: clip;
+}
+
+@supports not (overflow: clip) {
+  html {
+    overflow-x: hidden;
+  }
+}
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+/*
+ * Form controls otherwise inherit the UA default (13.3333px), which showed up
+ * as a stray extra text size in the audit. Give them the named body size; the
+ * coarse-pointer block below raises it to --fs-input for iOS focus zoom.
+ */
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
+  font-size: var(--fs-body);
+}
+
+/*
+ * Headings used to fall through to the UA defaults, so a stray 18.72px
+ * (`<h3>` at 1.17em) appeared as a text size that belonged to no scale step.
+ * Pin the element defaults to the scale; class-based headings still override.
+ */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+}
+
+/*
+ * One control height for every button, from CSS rather than from an inline
+ * style, so the coarse-pointer block can raise it to 44px on touch devices.
+ */
+button,
+[role="button"] {
+  min-height: var(--control-h);
+}
+

@@ -1,10 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readBundledCss } from './helpers/read-css.js';
 
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const css = readBundledCss(new URL('../src/styles.css', import.meta.url));
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const transactions = readFileSync(new URL('../src/screens/Transactions.tsx', import.meta.url), 'utf8');
+const transactionsDir = new URL('../src/screens/transactions/', import.meta.url);
+const transactions = [
+  readFileSync(new URL('../src/screens/Transactions.tsx', import.meta.url), 'utf8'),
+  ...readdirSync(transactionsDir).filter((name) => /\.tsx?$/.test(name)).map((name) => readFileSync(new URL(name, transactionsDir), 'utf8')),
+].join('\n');
 const accounts = readFileSync(new URL('../src/ui/AccountsWorkspace.tsx', import.meta.url), 'utf8');
 const reports = readFileSync(new URL('../src/screens/Reports.tsx', import.meta.url), 'utf8');
 const charts = readFileSync(new URL('../src/ui/charts.tsx', import.meta.url), 'utf8');

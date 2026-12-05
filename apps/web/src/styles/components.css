@@ -1,0 +1,1934 @@
+/* ---------------------------------------------------------------------------
+ * Component vocabulary.
+ *
+ * These are the shapes a screen is allowed to use, so a page stops inventing
+ * its own button, card and caption. They are the CSS half of the same tokens
+ * `src/ui/styles.ts` exports for JSX.
+ * ------------------------------------------------------------------------ */
+
+/* One independent bordered surface; internal groups use divider rules. */
+.zc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--sp-5);
+  min-width: 0;
+}
+
+.zc-card.is-tight {
+  padding: var(--sp-4);
+}
+
+/* A table or list needs the border and radius but not the padding. */
+.zc-card.is-flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.zc-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+.zc-card-head-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+  line-height: 1.35;
+}
+.zc-card-head-note {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+.zc-card-head-action { margin-left: auto; }
+
+.zc-card-foot {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+.zc-card.is-flush > .zc-card-head,
+.zc-card.is-flush > .zc-card-foot {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-5);
+}
+.zc-card.is-flush > .zc-card-head { border-bottom: 1px solid var(--border); }
+.zc-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.zc-card-group + .zc-card-group {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+.zc-card-metric { min-width: 0; container-type: inline-size; }
+.zc-card-metric-label { color: var(--text-secondary); font-size: var(--fs-caption); }
+.zc-card-metric-value {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-display);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.zc-card-metric-note { margin-top: var(--sp-1); color: var(--text-tertiary); font-size: var(--fs-caption); }
+.zc-card-metric-unit { font-size: var(--fs-meta); color: var(--text-tertiary); font-weight: var(--fw-regular); }
+.zc-card-metric.is-detail .zc-card-metric-value { font-size: var(--fs-body); font-weight: var(--fw-medium); }
+.zc-card-band.zc-settings-health-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+.zc-card-band.zc-settings-health-grid > :nth-child(2n + 1) { border-left: 0; }
+.zc-card-band.zc-settings-health-grid > :nth-child(n + 3) { border-top: 1px solid var(--border); }
+.zc-card-band.zc-settings-health-grid > :last-child { grid-column: auto; }
+.zc-card-band.zc-game-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+.zc-report-comparison-note { display: grid; gap: var(--sp-1); }
+.zc-budget-row { min-width: 0; padding: var(--sp-3) 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; user-select: text; }
+.zc-budget-row:hover { background: var(--surface-2); }
+.zc-convert-step { padding: var(--sp-3) 0; }
+.zc-convert-accounting { align-self: start; }
+.zc-entry-list > :last-child { border-bottom: 0 !important; }
+.zc-card-metric-value.is-positive, .zc-card-fact-value.is-positive { color: var(--positive); }
+.zc-card-metric-value.is-negative, .zc-card-fact-value.is-negative { color: var(--negative); }
+.zc-card-metric-value.is-warning, .zc-card-fact-value.is-warning { color: var(--warning); }
+.zc-card-metric-value.is-danger, .zc-card-fact-value.is-danger { color: var(--danger); }
+.zc-card-metric-value.is-accent, .zc-card-fact-value.is-accent { color: var(--accent); }
+.zc-card-fact { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) 0; min-width: 0; }
+.zc-card-fact + .zc-card-fact { border-top: 1px solid var(--border); }
+.zc-card-fact-label { color: var(--text-secondary); font-size: var(--fs-body); }
+.zc-card-fact-value { min-width: 0; text-align: right; overflow-wrap: anywhere; font-weight: var(--fw-medium); }
+.zc-card-empty { margin: 0; color: var(--text-tertiary); font-size: var(--fs-body); line-height: 1.6; }
+
+/* One continuous surface: each cell owns only its top/left separator. */
+.zc-card-band {
+  display: grid;
+  grid-template-columns: repeat(var(--zc-band-columns, 3), minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: inset 0 2px 0 var(--surface), inset 0 3px 0 var(--border);
+}
+.zc-card-band > * { min-width: 0; padding: var(--sp-4); }
+.zc-card-band > * + * { border-left: 1px solid var(--border); }
+.zc-card-band:not(.is-inset) .zc-card-metric-value { font-size: clamp(13px, 11.5cqi, var(--fs-display)); white-space: nowrap; }
+.zc-card-band.zc-settings-health-grid .zc-card-metric-value,
+.zc-card-metric.is-detail .zc-card-metric-value { white-space: normal; }
+.zc-card-band.is-inset { border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
+.zc-card-band.is-inset > * { padding: var(--sp-4) var(--sp-3); }
+.zc-card-band.is-inset > :first-child { padding-left: 0; }
+.zc-card-band.is-inset > :last-child { padding-right: 0; }
+
+/* Semantic surfaces and a short ink rule, rather than a colored border stripe. */
+.zc-alert, .zc-card.is-alert {
+  position: relative;
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--warn-surface);
+  color: var(--text-primary);
+  border: 0;
+  border-radius: var(--r-md);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.zc-alert::before, .zc-card.is-alert::before {
+  content: '';
+  position: absolute;
+  left: var(--sp-2);
+  top: var(--sp-4);
+  height: var(--sp-5);
+  border-left: 1px solid var(--text-primary);
+}
+.zc-alert.is-danger, .zc-card.is-alert.is-danger { background: var(--danger-surface); }
+
+.zc-card-summary { padding: var(--sp-4) var(--sp-5); cursor: pointer; font-size: var(--fs-body); font-weight: var(--fw-medium); }
+.zc-card-body { padding: var(--sp-5); }
+.zc-card.is-flush > .zc-card-body { padding-top: var(--sp-4); }
+.zc-card-inset-head { padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--border); }
+
+.zc-dashboard-hero-grid,
+.zc-dashboard-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+.zc-game-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.zc-game-record-stream {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.zc-game-record-stream-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.zc-dashboard-detail-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.zc-game-detail-grid {
+  display: grid;
+  gap: var(--sp-4);
+}
+.zc-budget-grid,
+.zc-sync-wizard-grid {
+  display: grid;
+  gap: var(--sp-3);
+}
+.zc-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+}
+.zc-settings-category-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+}
+.zc-settings-health-grid:not(.zc-card-band) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.zc-conversion-head-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-3);
+  align-items: end;
+  margin-bottom: var(--sp-3);
+}
+.zc-conversion-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.zc-conversion-sell-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: end;
+}
+.zc-conversion-step-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  align-items: start;
+}
+.zc-fixed-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.zc-dashboard-kpi-grid {
+  --zc-band-columns: 5;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.zc-hero-snapshot { display: flex; flex-direction: column; justify-content: center; }
+.zc-hero-explanation { margin-top: var(--sp-6); padding-top: var(--sp-4); border-top: 1px solid var(--border); color: var(--text-secondary); }
+.zc-card-group.zc-dashboard-activity { flex-direction: row; align-items: center; }
+.zc-task-row + .zc-task-row { border-top: 1px solid var(--border); }
+.zc-fixed-card-metrics { grid-template-columns: 1.3fr 1fr 1fr; margin-top: var(--sp-4); }
+.zc-account-quota-band { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--sp-4); }
+.zc-fixed-kpi-grid {
+  --zc-band-columns: 4;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.zc-fixed-filter-grid {
+  display: grid;
+  grid-template-columns: 160px minmax(220px, 1fr) 220px 180px;
+  gap: var(--sp-2);
+}
+
+/* A group inside a card: divider-separated, no border of its own. */
+.zc-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.zc-section + .zc-section {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-4);
+}
+
+.zc-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.zc-section-title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+/* Supporting copy: one size, one weight, one colour, everywhere. */
+.zc-meta {
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  color: var(--text-tertiary);
+  line-height: 1.6;
+}
+
+.zc-caption {
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+/* Buttons: one shape, four intents. */
+.zc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-height: var(--control-h);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-body);
+  /* Buttons match the tabs and menu items: an action is identified by its shape
+     and colour, so it does not also need to out-shout the data. */
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.zc-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.zc-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.zc-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.zc-btn--primary:hover:not(:disabled) {
+  color: var(--on-accent);
+}
+
+.zc-btn--danger {
+  border-color: var(--negative);
+  color: var(--negative);
+}
+
+.zc-btn--danger:hover:not(:disabled) {
+  border-color: var(--negative);
+  color: var(--negative);
+}
+
+.zc-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.zc-btn--quiet {
+  background: var(--surface-2);
+}
+
+/* Filled modifier: forces the filled (solid background) look on a button that
+   also carries an intent class. Used by ConfirmDialog's danger-tone confirm
+   button, which needs --negative fill + --on-accent text rather than the
+   default outline. */
+.zc-btn--filled {
+  border-color: currentColor;
+  color: var(--on-accent);
+}
+.zc-btn--filled.zc-btn--danger {
+  border-color: var(--negative);
+  background: var(--negative);
+}
+
+.zc-btn--sm {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-caption);
+}
+
+.zc-btn--block {
+  width: 100%;
+}
+
+.zc-btn--icon {
+  width: var(--control-h);
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0;
+}
+
+.zc-btn--outline {
+  background: transparent;
+}
+
+/* Tabs: one row, one active state. */
+.zc-tabs {
+  display: flex;
+  gap: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.zc-tab {
+  flex: 0 0 auto;
+  min-height: var(--control-h);
+  padding: 0 var(--sp-3);
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.zc-tab.is-active {
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: var(--fw-bold);
+}
+
+/* A labelled control: label above, control below, one gap. */
+.zc-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.zc-account-form {
+  display: grid;
+  gap: var(--sp-3);
+  max-width: 480px;
+  margin-top: var(--sp-3);
+}
+
+.zc-account-form .zc-btn {
+  justify-self: start;
+}
+
+.zc-account-ledger-switch {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.zc-account-ledger-switch .zc-field {
+  flex: 1 1 280px;
+  max-width: 480px;
+}
+
+.zc-login-form {
+  max-width: 440px;
+  margin-top: var(--sp-4);
+}
+
+.zc-login-fields,
+.zc-login-actions {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.zc-login-actions {
+  margin-top: var(--sp-4);
+}
+
+.zc-login-actions > .zc-btn {
+  width: 100%;
+}
+
+.zc-login-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.zc-auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-seal);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--border);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: var(--fs-heading);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+}
+
+.zc-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.zc-password-wrap > .zc-input {
+  padding-right: 40px;
+}
+
+.zc-password-toggle {
+  position: absolute;
+  right: 4px;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.zc-auth-privacy {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-caption);
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.zc-auth-privacy > summary {
+  cursor: pointer;
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.zc-auth-privacy > p {
+  margin: 8px 0 0;
+}
+
+.zc-account-ledger-row {
+  cursor: pointer;
+}
+
+.zc-account-ledger-row:hover {
+  background: var(--surface-2);
+}
+
+.zc-quota-meter {
+  height: 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.zc-quota-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
+.zc-quota-meter[data-state="warn"] > span {
+  background: var(--warning);
+}
+
+.zc-quota-meter[data-state="over"] > span {
+  background: var(--negative);
+}
+
+/* Summary strip: the handful of numbers a screen leads with, topped by a ledger double hairline. */
+.zc-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--border-strong);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.zc-summary-metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-4);
+  background: var(--surface);
+  box-shadow: inset 0 2px 0 var(--surface), inset 0 3px 0 var(--border);
+}
+
+.zc-summary-label {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  color: var(--text-tertiary);
+}
+
+.zc-summary-value {
+  font-size: var(--fs-display);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  line-height: 1.15;
+}
+
+.zc-transaction-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  padding: 1px;
+  border-top: 2px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--border);
+}
+.zc-transaction-summary-grid.has-accounts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.zc-transaction-summary-grid.is-simple { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.zc-transaction-summary-grid > div {
+  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+  padding: 16px;
+  box-shadow: inset 0 2px 0 var(--surface), inset 0 3px 0 var(--border);
+}
+.zc-summary-kpi-label { font-size: var(--fs-caption); color: var(--text-secondary); font-weight: var(--fw-medium); }
+.zc-summary-kpi-value { font-size: var(--fs-display); font-weight: var(--fw-bold); margin-top: 10px; white-space: nowrap; }
+.zc-summary-kpi-sub { font-size: var(--fs-caption); color: var(--text-tertiary); margin-top: 5px; font-weight: var(--fw-medium); }
+
+.zc-ledger-more { position: relative; }
+.zc-ledger-more > summary { list-style: none; }
+.zc-ledger-more > summary::-webkit-details-marker { display: none; }
+.zc-ledger-more-panel {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  top: calc(100% + var(--sp-1));
+  min-width: 190px;
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.zc-ledger-more-panel .zc-menu-item { white-space: nowrap; }
+.zc-ledger-searchbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-4);
+}
+.zc-transaction-template-rail { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.zc-ledger-searchbar > .zc-input { flex: 1 1 auto; min-width: 0; }
+.zc-ledger-searchbar .zc-transaction-filter-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  background: var(--surface);
+}
+.zc-transaction-filter-panel:not(.is-open) { display: none; }
+.zc-transaction-filter-panel.is-open {
+  padding: var(--sp-4) 0;
+  border-top: 1px solid var(--border);
+}
+.zc-ledger-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 1px 6px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--r-seal);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  color: var(--accent);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: rotate(-2.5deg);
+}
+.zc-ledger-stamp--session {
+  padding: 2px 8px;
+  letter-spacing: 0.1em;
+  outline: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  outline-offset: 1px;
+  transform: rotate(-1.5deg);
+}
+.zc-ledger-stamp.is-fresh {
+  animation: zc-seal-press 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes zc-seal-press {
+  from {
+    opacity: 0.2;
+    transform: scale(1.18) rotate(-4deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-1.5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zc-ledger-stamp.is-fresh { animation: none; }
+}
+.zc-reconciliation-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.zc-ledger-records { overflow: visible; }
+.zc-appearance-option { min-height: var(--control-h); }
+.zc-ledger-records .zc-transaction-row { background: transparent; }
+.zc-ledger-records .zc-transaction-row:hover { background: var(--surface-2); }
+.zc-ledger-records .zc-transaction-row:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Miniature bound-ledger specimen cards for appearance selection. */
+.zc-theme-specimen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.zc-theme-specimen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.zc-theme-specimen:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.zc-theme-specimen[aria-checked="true"] {
+  border: 2px solid var(--accent);
+  background: var(--surface-2);
+  padding: 9px 11px;
+}
+.zc-theme-specimen-folio {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  flex: 0 0 54px;
+  width: 54px;
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.zc-theme-specimen-spine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+}
+.zc-theme-specimen-mark {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--r-seal);
+}
+.zc-theme-specimen-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 4px;
+  padding: 4px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--r-seal);
+}
+.zc-theme-specimen-rule {
+  display: block;
+  width: 100%;
+  border-top: 2px solid currentColor;
+  opacity: 0.72;
+}
+.zc-theme-specimen-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.zc-theme-specimen-lines > span {
+  display: block;
+  height: 3px;
+  border-radius: var(--r-seal);
+}
+.zc-theme-specimen-lines > span:first-child { width: 72%; }
+.zc-theme-specimen-lines > span:last-child { width: 52%; }
+.zc-theme-specimen-seal {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--r-seal);
+  transform: rotate(-4deg);
+}
+.zc-theme-specimen-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.zc-theme-specimen-copy > strong {
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+.zc-theme-specimen-copy > span {
+  font-size: var(--fs-meta);
+  color: var(--text-tertiary);
+  line-height: 1.35;
+}
+.zc-theme-paper-swatch {
+  display: inline-block;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-seal);
+  box-shadow: inset 5px 0 0 var(--accent);
+}
+
+@media (max-width: 767px) {
+  .zc-summary-bar { grid-template-columns: minmax(0, 1fr); }
+  .zc-summary-metric { min-width: 0; }
+  .zc-summary-value { font-size: var(--fs-summary-mobile); overflow-wrap: anywhere; }
+}
+
+/* Overflow menu, so exports stop being a wall of buttons. */
+.zc-menu {
+  position: relative;
+}
+
+.zc-menu-list {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + var(--sp-1));
+  z-index: 20;
+  min-width: 190px;
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.zc-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0 var(--sp-3);
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  text-align: start;
+  cursor: pointer;
+}
+
+.zc-menu-item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.zc-error-boundary {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--fg);
+  background: var(--bg);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.zc-error-boundary-card {
+  width: min(620px, 100%);
+  padding: clamp(24px, 5vw, 44px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.zc-error-boundary-kicker {
+  color: var(--accent);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  letter-spacing: .08em;
+}
+
+.zc-error-boundary h1 {
+  margin: 9px 0 8px;
+  font-size: var(--fs-hero);
+}
+
+.zc-error-boundary p,
+.zc-error-boundary details,
+.zc-error-boundary [role="status"] {
+  color: var(--text-secondary);
+  font-size: var(--fs-body);
+  line-height: 1.65;
+}
+
+.zc-error-boundary details code {
+  display: block;
+  margin-top: 9px;
+  overflow-wrap: anywhere;
+}
+
+.zc-error-boundary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.zc-error-boundary-actions button {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  color: var(--text-primary);
+  background: var(--surface);
+  font-weight: var(--fw-bold);
+  cursor: pointer;
+}
+
+.zc-error-boundary-actions button:first-child {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.zc-app-shell {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.zc-skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 1000;
+  transform: translateY(-150%);
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.zc-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+#zc-dialog-portal {
+  display: contents;
+}
+
+.zc-app-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zc-sidebar {
+  position: sticky;
+  top: 0;
+  width: 260px;
+  height: 100vh;
+  height: 100dvh;
+  padding: 22px 16px;
+  overflow-y: auto;
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--sidebar-fg) 12%, transparent), 3px 0 10px rgba(20, 16, 12, 0.07);
+}
+.zc-sidebar-nav-row { position: relative; }
+.zc-sidebar-nav-row.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  transform: translateY(-50%);
+  border-radius: var(--r-seal);
+  background: var(--accent);
+}
+.zc-sidebar-nav-item:hover,
+.zc-sidebar-nav-item:focus-visible { color: var(--sidebar-fg); }
+.zc-sidebar-brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 16px; margin-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--sidebar-fg) 14%, transparent); }
+.zc-sidebar-brand .zc-brand-mark { flex: 0 0 38px; color: var(--sidebar-brand); }
+.zc-sidebar-brand-copy { min-width: 0; }
+.zc-sidebar-brand-name { font-family: var(--font-display); font-weight: var(--fw-bold); font-size: var(--fs-title); }
+.zc-sidebar-brand-description { color: var(--sidebar-muted); font-size: var(--fs-meta); white-space: nowrap; }
+
+/*
+ * Rail-only quick action: hidden while the sidebar shows its full-width variant.
+ * The circle itself lives on the button below so the wrapper can stack the
+ * tablet-portrait caption underneath it.
+ */
+.zc-sidebar-quick {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+/*
+ * A circle at every breakpoint, matching the phone bar. This used to be an 8px
+ * rounded rectangle stretched to the rail width, so one control read as a
+ * different object on tablet and on phone.
+ */
+.zc-sidebar-quick-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-round);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--fw-bold);
+  cursor: pointer;
+}
+
+/* Off unless the surrounding rail labels its own items; see the markup note. */
+.zc-sidebar-quick-rail-label {
+  display: none;
+}
+
+/*
+ * Round quick action inside the 日常收支 nav row of the full desktop sidebar.
+ *
+ * Every axis is sized from `--control-h` - width, height, and both floors - so
+ * the box can only ever be square, because a square is the only box that renders
+ * as a true circle. Sizing it with a plain width/height pair is not enough: the
+ * global `button { min-height: var(--control-h) }` baseline outranks a `height`
+ * declaration and stretched it into a 34x38 oval, and
+ * `@media (pointer: coarse) { button { min-width: 44px } }` then widened it to
+ * 44x34 on touch. Both left a control that was meant to be a circle looking
+ * like an egg.
+ *
+ * No font declarations: the mark is an SVG now, not a text glyph (see
+ * PlusIcon), so text metrics no longer have a say in where it lands.
+ */
+.zc-sidebar-quick-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--control-h);
+  height: var(--control-h);
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0;
+  margin-right: 5px;
+  border-radius: var(--r-round);
+  cursor: pointer;
+}
+
+/*
+ * Hold the circle at the 44px touch baseline on a coarse pointer. The base rule
+ * above sizes every axis from `--control-h`, which is 38px, so without this the
+ * control would sit under the touch target the rest of the shell guarantees.
+ * Width and height move together, because widening one axis alone is exactly what
+ * turned this control into an oval.
+ */
+@media (pointer: coarse) {
+  .zc-appearance-option { min-height: 44px; }
+  .zc-sidebar-quick-inline {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.zc-app-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 82px;
+  padding: 20px 34px;
+  background: var(--bg);
+  border-bottom: 2px solid var(--border-strong);
+  box-shadow: 0 2px 0 var(--bg), 0 3px 0 var(--border);
+}
+.zc-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.zc-header-colophon {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+.zc-header-colophon-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 14px;
+  line-height: 1.25;
+}
+.zc-header-colophon-cell + .zc-header-colophon-cell {
+  border-left: 1px solid var(--border);
+  align-items: flex-end;
+}
+.zc-header-colophon-label {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  color: var(--text-tertiary);
+}
+.zc-header-colophon-value {
+  font-family: var(--font-numeric);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+button.zc-header-colophon-value.is-stale {
+  min-height: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--warning);
+  border-radius: var(--r-seal);
+  background: var(--warn-surface);
+  color: var(--warning);
+  cursor: pointer;
+}
+
+.zc-page-content {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 26px 34px 70px;
+}
+
+.zc-mobile-bottom-nav,
+.zc-mobile-drawer-backdrop {
+  display: none;
+}
+
+.zc-scroll-x {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.zc-report-tabs,
+.zc-report-chart-grid,
+.zc-trend-grid {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-bottom: 8px;
+}
+
+.zc-report-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.zc-report-topbar > .zc-report-tabs {
+  flex: 1 1 auto;
+  padding-bottom: 0;
+}
+
+.zc-report-export-menu {
+  flex: 0 0 auto;
+}
+
+.zc-report-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zc-report-tabs > button {
+  flex: 0 0 auto;
+}
+
+.zc-report-composition-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 5px;
+}
+.zc-report-composition-title > span:first-child { white-space: nowrap; }
+.zc-report-composition-title > span:not(:first-child):not(:last-child) { min-width: 0; overflow-wrap: anywhere; }
+.zc-report-composition-title > span:last-child { white-space: nowrap; }
+
+/*
+ * Chart vocabulary.
+ *
+ * 报表 and 日常支出 answer the same three questions - what is the trend, what
+ * makes up this month, and which categories rank highest - so all three charts
+ * are drawn from one set of classes instead of from two look-alikes that drift.
+ *
+ * No class here sizes a hit target: the coarse-pointer block re-floors the row
+ * classes it needs (see `.zc-donut-legend-row`), because a class-based
+ * `min-height` outranks the global `button` baseline exactly the way
+ * `.zc-protection` regressed before.
+ *
+ * `.zc-chart-pair` holds the side-by-side case - today that is the 一级 ring
+ * and the 二级 ring it opens. It uses `auto-fit` instead of a breakpoint,
+ * because its two states need different answers at the same viewport width: a
+ * fixed two-track grid left the second track empty while only one ring was on
+ * screen and squeezed the legend into half a card, which is where the 二级
+ * names started coming out as ellipses. With both rings up they share the width
+ * as soon as each track can hold a ring plus a legend that prints a seven-figure
+ * amount in full, and stack below that - 340px is that floor.
+ */
+.zc-chart-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 18px;
+  min-width: 0;
+  align-items: center;
+}
+
+.zc-chart-drill-placeholder {
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  min-height: 156px;
+  padding: 20px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+  text-align: center;
+  font-size: var(--fs-caption);
+}
+
+.zc-chart-drill-placeholder > strong {
+  color: var(--text-secondary);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+}
+
+/*
+ * Two charts stacked, one per row - the 日常收支 screen draws its composition
+ * above its trend.
+ *
+ * Never side by side: half a page is not enough for a ring plus the legend that
+ * is its only reading, and a legible composition is worth a longer page.
+ */
+.zc-chart-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+
+.zc-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.zc-chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-meta);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.zc-swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-pill);
+}
+
+/* Trend: one column per month, itself the tap target for that month. */
+.zc-trend-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.zc-trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 132px;
+  padding-bottom: 1px;
+  border-bottom: 1.5px solid var(--border-strong);
+  background-image: linear-gradient(to bottom, transparent 49.5%, var(--border) 49.5%, var(--border) 50.5%, transparent 50.5%);
+}
+
+.zc-trend-bar {
+  display: block;
+  width: 18px;
+  border-radius: var(--r-seal) var(--r-seal) 0 0;
+}
+
+.zc-trend-cell-label {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.zc-trend-cell.is-selected .zc-trend-bars {
+  border-bottom-color: var(--accent);
+}
+
+.zc-trend-cell.is-selected .zc-trend-cell-label {
+  color: var(--accent);
+}
+
+/* Rank: one bar per category, used by every reports tab but 日常收支. */
+.zc-rank-track {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 56px;
+  margin-inline: auto;
+  height: 86px;
+  background: var(--surface-2);
+  border-radius: var(--r-seal);
+  border-bottom: 1.5px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.zc-rank-fill {
+  display: block;
+  width: 100%;
+  border-radius: var(--r-seal) var(--r-seal) 0 0;
+}
+
+.zc-rank-label {
+  font-size: var(--fs-meta);
+  color: var(--text-tertiary);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zc-rank-value {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/*
+ * Composition donut: ring plus legend. The legend rows are the accessible drill
+ * path (and the only focusable part), so they are real buttons when the slice is
+ * a category to drill into, and plain rows for the aggregated 「其他」 bucket,
+ * which is not.
+ */
+/*
+ * 分类下钻的面包屑：图表本身不随筛选变化，所以“现在在看哪一层”必须写在屏上。
+ * 已生效的层级是粗体当前项，前面的层级是可点的回退按钮（最后一个不可点）。
+ */
+.zc-drill-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+  font-size: var(--fs-caption);
+  color: var(--text-tertiary);
+}
+
+.zc-drill-crumb {
+  border: none;
+  background: transparent;
+  padding: 3px 6px;
+  border-radius: var(--r-pill);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  color: var(--accent);
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zc-drill-crumb:hover {
+  background: var(--accent-soft);
+}
+
+.zc-drill-crumb.is-current {
+  color: var(--text-primary);
+  font-weight: var(--fw-bold);
+  padding: 3px 6px;
+}
+
+.zc-donut {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+}
+
+.zc-donut-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 180px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.zc-donut-ring {
+  position: relative;
+  flex: 0 0 auto;
+  width: 148px;
+  height: 148px;
+  border-radius: var(--r-round);
+}
+
+.zc-donut-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  shape-rendering: geometricPrecision;
+}
+
+.zc-donut-hole {
+  position: absolute;
+  inset: 26%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-round);
+  background: var(--surface);
+  text-align: center;
+}
+
+.zc-donut-total {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-align: center;
+}
+
+.zc-donut-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/*
+ * One row is one reading: swatch, name, amount, share, packed left.
+ *
+ * The name column is sized to its own text (`max-content`) rather than to the
+ * leftover (`1fr`). With `1fr` on a wide card the name box was 444px while the
+ * name itself was 56px, so the amount that belongs to 「居家生活」 sat a hand's
+ * width away from it - the row read as two columns instead of one line. The row
+ * still spans the full legend width, so the click target is unchanged; the
+ * slack now stays at the right end of the row instead of inside it. A name too
+ * long for the row still ellipsises: `minmax(0, ...)` can shrink to nothing.
+ */
+.zc-donut-legend-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, max-content) auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.zc-donut-legend-row.is-drillable {
+  cursor: pointer;
+}
+
+.zc-donut-legend-row.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.zc-donut-legend-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zc-donut-legend-amount,
+.zc-donut-legend-share {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.zc-donut-legend-share {
+  color: var(--text-tertiary);
+}
+
+.zc-transaction-filter-toggle,
+.zc-transaction-clear-mobile,
+.zc-settings-mobile-toggle {
+  display: none;
+}
+
+.zc-game-season-tabs {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-bottom: 4px;
+}
+
+.zc-game-season-tabs > button {
+  flex: 0 0 auto;
+}
+
+.zc-touch-row {
+  min-height: 44px;
+}
+
+/*
+ * Touch-device baseline. These used to live only inside `max-width: 767px`,
+ * so tablets (768-1199px) and landscape phones fell back to desktop density:
+ * 13px form fields (iOS zooms the whole page on focus) and sub-44px hit areas.
+ * Keying off `pointer: coarse` fixes those widths without densifying desktop.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea,
+  .zc-input,
+  .zc-select {
+    /* 16px is the Safari/Chrome iOS threshold below which focus triggers zoom.
+       `!important` is required because the class-based control styles below
+       (`.zc-input`, `.zc-select`, `.zc-protection input`) are equally or more
+       specific and would otherwise win on tablets and landscape phones. */
+    font-size: var(--fs-input) !important;
+  }
+
+  button,
+  summary,
+  [role="button"],
+  select,
+  textarea,
+  input:not([type="checkbox"]):not([type="radio"]),
+  .zc-input,
+  .zc-select,
+  .zc-device-action {
+    min-height: 44px;
+  }
+
+  button {
+    min-width: 44px;
+  }
+
+  /* Touch rows in the report tables are `tr[role=button]`; min-height does not
+     apply to table rows, so grow the cells instead. The cells carry an inline
+     `padding` on desktop/tablet widths and a compact card padding on phones, so
+     this is scoped to the non-phone widths and uses `!important` to win over the
+     inline shorthand. */
+  @media (min-width: 768px) {
+    .zc-card-table > tbody > tr[role="button"] > td {
+      padding-top: 15px !important;
+      padding-bottom: 15px !important;
+    }
+  }
+
+  /*
+   * Inline checkboxes are only 13x13. Give the whole wrapping row a 44px hit
+   * area instead of inflating the control, so both the box and its label stay
+   * tappable.
+   */
+  .zc-check-row,
+  .zc-check-row > label,
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    min-height: 44px;
+  }
+
+  .zc-check-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .zc-check-row > input[type="checkbox"],
+  .zc-check-row > input[type="radio"] {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+}
+
+/*
+ * The component classes above set `min-height`/`font-size` at class
+ * specificity, which outranks the bare `button` / `select` touch baseline in
+ * the block above. Re-floor them here so a `.zc-btn` is still a 44px target on
+ * a touch device; `--sm` stays visually smaller but keeps a tappable box.
+ */
+@media (pointer: coarse) {
+  .zc-btn,
+  .zc-tab,
+  .zc-menu-item,
+  .zc-manage-other-tab {
+    min-height: 44px;
+  }
+
+  .zc-btn--icon,
+  .zc-category-order-buttons button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .zc-btn--sm {
+    min-height: 36px;
+  }
+  .zc-transaction-table .zc-transaction-actions .zc-btn--sm {
+    min-height: 44px;
+  }
+}
+
+/* Never let an inline checkbox collapse the row it sits in. */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+/* Undo toast: clears the 66px phone bottom navigation instead of hiding behind it. */
+.zc-undo-toast {
+  /* Page feedback stays above bottom navigation (40), below protected dialogs (50+). */
+  z-index: 45;
+  bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 767px) {
+  .zc-undo-toast {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+}
+
+/*
+ * Checkbox hit target. The control stays visually small, but the wrapper is a
+ * 44px box so the tap does not have to land on an 18px square. The wrapper sits
+ * inside a <label> (or stops propagation itself) so tapping it still toggles.
+ */
+.zc-check-target {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+}
+
+.zc-check-target > input[type="checkbox"],
+.zc-check-target > input[type="radio"] {
+  margin: 0;
+}
+
+/*
+ * `.zc-card-table` keeps real table semantics on desktop and turns each row into
+ * a label/value card on phones, using the header text carried in `data-label`.
+ * This replaces the previous "horizontal scroll inside overflow-x: hidden"
+ * treatment, where key columns were only reachable by swiping.
+ */
+@media (max-width: 767px) {
+  .zc-card-table > thead {
+    display: none;
+  }
+
+  .zc-card-table,
+  .zc-card-table > tbody,
+  .zc-card-table > tbody > tr {
+    display: block;
+    width: 100%;
+  }
+
+  .zc-card-table > tbody > tr {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .zc-card-table > tbody > tr > td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    width: auto;
+    min-width: 0 !important;
+    padding: 3px 0 !important;
+    border: 0 !important;
+    white-space: normal !important;
+    text-align: left !important;
+    font-size: var(--fs-body);
+    overflow-wrap: anywhere;
+  }
+
+  .zc-card-table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 40%;
+    color: var(--text-tertiary);
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-medium);
+  }
+
+  /* The first cell is the card headline, so it keeps no redundant label. */
+  .zc-card-table > tbody > tr > td:first-child {
+    padding-bottom: 7px !important;
+    font-size: var(--fs-body);
+    font-weight: var(--fw-bold);
+  }
+
+  .zc-card-table > tbody > tr > td:first-child::before {
+    display: none;
+  }
+
+  .zc-card-table > tbody > tr > td.zc-card-table-empty {
+    display: block;
+    padding: 18px 0 !important;
+    text-align: center !important;
+  }
+}
+
+.zc-card-table[data-history-table] th:first-child,
+.zc-card-table[data-history-table] td:first-child {
+  width: 170px;
+  white-space: nowrap;
+}
+
+.zc-card-table[data-history-table] td:last-child {
+  overflow-wrap: anywhere;
+}
+
+.zc-history-event-line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.zc-history-event-line time {
+  color: var(--text-tertiary);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.zc-history-event-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.zc-history-detail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+.zc-history-detail-toolbar button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
+.zc-history-detail {
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 20px;
+}
+
+.zc-history-detail > div:last-child {
+  min-width: 0;
+}
+
+.zc-history-expand {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 10px;
+  min-width: 0;
+}
+
+.zc-history-expand > summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+
+.zc-history-batch-logs {
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.zc-history-diff-row {
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.zc-history-diff-label {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+
+.zc-history-diff-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+.zc-history-diff-values > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.zc-history-diff-values > span:first-child {
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 1199px) {
+  .zc-history-detail {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 767px) {
+  .zc-card-table[data-history-table] td:first-child {
+    width: auto;
+  }
+
+  .zc-card-table[data-history-table] td:last-child::before {
+    display: none;
+  }
+
+  .zc-card-table[data-history-table] td:last-child {
+    justify-content: flex-start;
+  }
+}
+
+/* Sync endpoint summary: one grid row per endpoint on desktop. */
+.zc-sync-result-row {
+  display: contents;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: var(--r-pill);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+

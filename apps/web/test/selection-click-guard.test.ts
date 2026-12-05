@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { installSelectionClickGuard } from '../src/ui/selection-click-guard.js';
+import { readBundledCss } from './helpers/read-css.js';
 
 type Listener = (event: unknown) => void;
 
@@ -69,7 +69,7 @@ describe('selection click guard', () => {
   });
 
   it('uses high-contrast ::selection once and keeps workspace links selectable', () => {
-    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+    const css = readBundledCss(new URL('../src/styles.css', import.meta.url));
     const selectionBlocks = css.match(/::selection\s*\{[^}]*\}/g) ?? [];
     expect(selectionBlocks).toHaveLength(1);
     expect(selectionBlocks[0]).toContain('background: var(--accent)');
