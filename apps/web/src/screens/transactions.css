@@ -87,3 +87,32 @@
 .zc-tx-row-meta { font-size: var(--fs-meta); color: var(--text-tertiary); }
 .zc-tx-row-account { font-size: var(--fs-meta); color: var(--text-tertiary); font-weight: var(--fw-medium); }
 .zc-tx-row-account.is-cleared { color: var(--accent); }
+
+.zc-tx-saved { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px; margin-bottom: 14px; background: var(--surface-2); }
+.zc-tx-saved-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.zc-tx-saved-input { width: 180px; height: 36px; }
+.zc-tx-saved-error { font-size: var(--fs-caption); color: var(--negative); font-weight: var(--fw-medium); }
+.zc-tx-saved-list { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.zc-tx-saved-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: var(--r-pill); padding: 3px; background: var(--surface); }
+.zc-tx-saved-rename { width: 130px; height: 32px; border-radius: var(--r-pill); }
+.zc-tx-saved-save { padding: 6px 9px; }
+
+.zc-tx-adv { border-top: 1px solid var(--border); padding: 12px 0; margin-bottom: 16px; }
+.zc-tx-adv.is-open { border-bottom: 1px solid var(--border); }
+.zc-tx-adv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.zc-tx-adv-body { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.zc-tx-adv-presets { display: flex; gap: 8px; flex-wrap: wrap; }
+.zc-tx-adv-preview { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; background: var(--surface-2); font-size: var(--fs-caption); color: var(--text-secondary); font-weight: var(--fw-medium); }
+.zc-tx-adv-group { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; }
+.zc-tx-adv-group-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: var(--fs-caption); color: var(--text-secondary); font-weight: var(--fw-medium); }
+.zc-tx-adv-conds { display: flex; flex-direction: column; gap: 8px; }
+.zc-tx-adv-add-group { width: fit-content; }
+
+.zc-tx-refund-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.zc-tx-refund-head-copy { min-width: 0; }
+.zc-tx-refund-title { font-size: var(--fs-title); font-weight: var(--fw-bold); }
+.zc-tx-refund-sub { font-size: var(--fs-caption); color: var(--text-tertiary); margin-top: 4px; }
+.zc-tx-refund-stats { display: flex; gap: 16px; margin-top: 14px; font-size: var(--fs-meta); }
+.zc-tx-refund-positive { color: var(--positive); }
+.zc-tx-refund-muted { color: var(--text-tertiary); }
+.zc-tx-refund-list { margin-top: 14px; border-top: 1px solid var(--border); }

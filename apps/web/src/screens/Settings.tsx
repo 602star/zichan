@@ -20,6 +20,7 @@ import { useStore } from '../db/store.js';
 import { useSnapshot } from '../db/snapshot.js';
 import { baseAsset } from '../db/derive.js';
 import { formatDateTime, setBaseSymbol } from '../format.js';
+import './settings.css';
 import { iconBtn, td as tdStyle, th as thStyle } from '../ui/styles.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { AS_OF_MODE_LABELS, asOfSummary, earliestRecordedDay, ledgerAsOf, needsAsOfAttention } from '../as-of.js';
@@ -891,17 +892,16 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
               </button>
             </div>
             <div id="zc-settings-navigation-body" className="zc-settings-collapsible-body">
-              <div className="zc-navigation-settings-list" style={{ display: 'grid', gap: 8, marginTop: 14 }}>
+              <div className="zc-navigation-settings-list zc-settings-nav-list">
                 {NAVIGATION_GROUPS.map((group) => <section key={group} className="zc-navigation-settings-group" aria-label={`${group}侧栏模块`}><h3>{group}</h3>{sidebarNavigationItems(navigation, true).filter((item) => item.group === group).map((item, index, items) => {
                   const required = REQUIRED_NAVIGATION_IDS.has(item.id);
                   const visible = navigation.visible.includes(item.id);
                   return (
                     <div
                       key={item.id}
-                      className="zc-navigation-settings-row"
-                      style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: 12, borderBottom: '1px solid var(--border)', padding: '12px 0' }}
+                      className="zc-navigation-settings-row zc-settings-nav-row"
                     >
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, cursor: required ? 'default' : 'pointer' }}>
+                      <label className={`zc-settings-nav-label${required ? ' is-required' : ''}`}>
                         <input
                           type="checkbox"
                           aria-label={`在侧边栏显示${navigationLabel(item.id, ledgerMode)}`}
@@ -910,12 +910,12 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                           onChange={(event) => setNavigationVisible(item.id, event.target.checked)}
                         />
                         <span className="zc-navigation-settings-icon"><NavigationIcon id={item.id} /></span>
-                        <span style={{ minWidth: 0 }}>
-                          <b style={{ display: 'block', fontSize: 'var(--fs-body)' }}>{navigationLabel(item.id, ledgerMode)}{required ? ' · 固定入口' : ''}</b>
+                        <span className="zc-settings-nav-copy">
+                          <b className="zc-settings-nav-title">{navigationLabel(item.id, ledgerMode)}{required ? ' · 固定入口' : ''}</b>
                           <small className="zc-meta">{item.description}</small>
                         </span>
                       </label>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div className="zc-settings-nav-arrows">
                         <button type="button" aria-label={`上移${navigationLabel(item.id, ledgerMode)}`} disabled={navigationBusy || index === 0} onClick={() => moveNavigation(item.id, -1)} style={navigationOrderButton(!navigationBusy && index > 0)}><ArrowUp size={18} aria-hidden="true" /></button>
                         <button type="button" aria-label={`下移${navigationLabel(item.id, ledgerMode)}`} disabled={navigationBusy || index === items.length - 1} onClick={() => moveNavigation(item.id, 1)} style={navigationOrderButton(!navigationBusy && index < items.length - 1)}><ArrowDown size={18} aria-hidden="true" /></button>
                       </div>
@@ -931,7 +931,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
 
       {section !== 'ledger' && section !== 'appearance' && (
         <>
-          {section === 'device' && <section aria-label="当前设备" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
+          {section === 'device' && <section aria-label="当前设备" className="zc-settings-stack">
             <MobileDisclosure title="当前设备与权限">
             <ClientUpdatePanel />
             <div>
@@ -945,10 +945,10 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 <div className="zc-section-head zc-responsive-header">
                   <div>
                     <h2 className="zc-section-title">本机备份</h2>
-                    <p className="zc-meta" style={{ marginTop: 4 }}>自动备份按小时、日、周分层保留；手动和导入前备份固定保留。桌面端写入便携目录 data/backups，该目录随主数据一起移动，不属于独立副本。</p>
+                    <p className="zc-meta zc-settings-meta-sm">自动备份按小时、日、周分层保留；手动和导入前备份固定保留。桌面端写入便携目录 data/backups，该目录随主数据一起移动，不属于独立副本。</p>
                   </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <select aria-label="备份来源筛选" className="zc-select" value={backupFilter} onChange={(e) => setBackupFilter(e.target.value as typeof backupFilter)} style={{ width: 120 }}>
+                  <div className="zc-settings-inline-actions">
+                    <select aria-label="备份来源筛选" className="zc-select zc-settings-filter-select" value={backupFilter} onChange={(e) => setBackupFilter(e.target.value as typeof backupFilter)}>
                       <option value="important">重点备份</option>
                       <option value="all">全部来源</option>
                       <option value="auto">自动</option>
@@ -968,7 +968,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                   <div className="zc-section">
                     <div className="zc-section-head zc-responsive-header">
                       <div>
-                        <h2 className="zc-section-title" style={{ color: warnings.some((w) => w.tone === 'danger') ? 'var(--negative)' : 'var(--accent)' }}>数据安全提醒</h2>
+                        <h2 className={`zc-section-title ${warnings.some((w) => w.tone === 'danger') ? 'zc-settings-title-danger' : 'zc-settings-title-accent'}`}>数据安全提醒</h2>
                         <p className="zc-caption">{warnings.map((w) => w.message).join('；')}</p>
                       </div>
                       <button onClick={quickSafetyCheck} disabled={backupBusy !== null} className="zc-btn zc-btn--primary">{backupBusy === 'safety' ? '检查中…' : '一键备份 + 自检'}</button>
@@ -977,7 +977,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 )}
                 {storageBackend !== 'native-sqlite' && firstUseMode === 'local' && (
                   <div className="zc-section">
-                    <h2 className="zc-section-title" style={{ color: hasIndependentBackup ? 'var(--positive)' : 'var(--negative)' }}>浏览器纯本地账本</h2>
+                    <h2 className={`zc-section-title ${hasIndependentBackup ? 'zc-settings-title-positive' : 'zc-settings-title-danger'}`}>浏览器纯本地账本</h2>
                     <p className="zc-caption">
                       数据仅属于 Origin <code>{globalThis.location?.origin ?? '当前网站'}</code>；清理网站数据会删除账本，切换浏览器或 Origin 等同新设备。防自动清理保护：{browserStoragePersistent ? '已授予（不能防止手动清理）' : '未授予或未确认；普通本地存储仍可使用，请定期导出浏览器外备份'}。
                       {!hasIndependentBackup && ' 请先使用下方“分享 / 下载”把一份加密 .zcbak 保存到浏览器外；完成前此安全提醒不会消失。'}
@@ -986,7 +986,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 )}
                 {storageBackend !== 'native-sqlite' && firstUseMode === 'server' && !browserStoragePersistent && (
                   <div className="zc-section">
-                    <h2 className="zc-section-title" style={{ color: 'var(--accent)' }}>非持久本地缓存</h2>
+                    <h2 className="zc-section-title zc-settings-title-accent">非持久本地缓存</h2>
                     <p className="zc-caption">
                       浏览器未保证保留当前 Origin 的 IndexedDB；服务器端加密副本是主要恢复来源。自动增量同步已默认开启，请保持至少一台服务器可用。
                     </p>
@@ -1004,10 +1004,10 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                     tone={storageBackend === 'native-sqlite' ? 'var(--positive)' : storageEstimate?.quota && storageEstimate.usage / storageEstimate.quota > 0.8 ? 'var(--negative)' : 'var(--fg-muted)'}
                   />
                 </div>
-                <p className="zc-meta" style={{ overflowWrap: 'anywhere' }}>主数据位置：{dataLocation}</p>
+                <p className="zc-meta zc-settings-meta-wrap">主数据位置：{dataLocation}</p>
                 {storageBackend === 'browser-indexeddb' && <p className="zc-meta">本机备份与账本共用浏览器存储。上方大小为归档合计，不含存储开销。可删除不再需要的恢复点；最后一份本机备份、通过预检的备份和通过恢复演练的备份会受到保护。</p>}
-                {externalStatus.kind === 'portable' && <p className="zc-meta" style={{ overflowWrap: 'anywhere' }}>{externalStatus.desktopMode === 'installed' ? '安装版本地备份' : '便携本地备份'}：{externalStatus.label}。请启用同步服务器备份，或用“分享 / 下载”复制到其他磁盘。</p>}
-                {backupNote && <p className="zc-caption" style={{ color: backupNote.includes('未通过') || backupNote.includes('失败') ? 'var(--negative)' : 'var(--positive)', fontWeight: 'var(--fw-bold)' }}>{backupNote}</p>}
+                {externalStatus.kind === 'portable' && <p className="zc-meta zc-settings-meta-wrap">{externalStatus.desktopMode === 'installed' ? '安装版本地备份' : '便携本地备份'}：{externalStatus.label}。请启用同步服务器备份，或用“分享 / 下载”复制到其他磁盘。</p>}
+                {backupNote && <p className={`zc-caption zc-settings-note${backupNote.includes('未通过') || backupNote.includes('失败') ? ' is-error' : ''}`}>{backupNote}</p>}
                 {compact && <>
                   <TaskList title="本机恢复点" items={visibleBackups.map((entry) => ({ label: entry.label, note: `${formatDateTime(entry.createdAt)} · ${reasonLabel(entry.reason)}${entry.verifiedAt ? ' · 已通过恢复演练' : ''}`, value: backupSize(entry), onClick: () => setBackupDetailId(entry.id) }))} />
                   {!visibleBackups.length && <p className="zc-caption">{backups.length ? '当前筛选下没有备份。' : '还没有备份，可先创建手动备份。'}</p>}
@@ -1026,8 +1026,8 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                     </ActionSheet>;
                   })()}
                 </>}
-                {!compact && <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                {!compact && <div className="zc-settings-table-wrap">
+                  <table className="zc-settings-table">
                     <thead>
                       <tr><th style={thStyle}>时间</th><th style={thStyle}>来源</th><th style={thStyle}>大小</th><th style={thStyle}>校验</th><th style={thStyle}>操作</th></tr>
                     </thead>
@@ -1035,20 +1035,20 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                       {visibleBackups.map((b) => (
                         <tr key={b.id}>
                           <td style={tdStyle}>
-                            <div style={{ fontWeight: 'var(--fw-bold)' }}>{b.label}</div>
-                            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 3 }}>{formatDateTime(b.createdAt)}</div>
+                            <div className="zc-settings-backup-label">{b.label}</div>
+                            <div className="zc-settings-backup-meta">{formatDateTime(b.createdAt)}</div>
                           </td>
                           <td style={tdStyle}>
                             <div>{reasonLabel(b.reason)} · {b.kind === 'device' ? '完整设备' : '可移植账本'} · {b.tier === 'pinned' ? '固定保留' : b.tier === 'hourly' ? '小时层' : b.tier === 'daily' ? '日层' : '周层'}</div>
-                            <div style={{ fontSize: 'var(--fs-meta)', color: b.externalSaved ? 'var(--positive)' : 'var(--fg-subtle)', marginTop: 3 }}>{b.externalSaved ? '创建时已写入远端 / 外部副本' : storageBackend === 'native-sqlite' ? '便携目录内本地备份；远端副本见服务器列表' : '仅本机存储'}</div>
-                            {b.verifiedAt && <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--positive)', marginTop: 3 }}>已通过恢复演练 · {formatDateTime(b.verifiedAt)}</div>}
+                            <div className={`zc-settings-backup-meta ${b.externalSaved ? 'is-positive' : 'is-subtle'}`}>{b.externalSaved ? '创建时已写入远端 / 外部副本' : storageBackend === 'native-sqlite' ? '便携目录内本地备份；远端副本见服务器列表' : '仅本机存储'}</div>
+                            {b.verifiedAt && <div className="zc-settings-backup-meta is-positive">已通过恢复演练 · {formatDateTime(b.verifiedAt)}</div>}
                           </td>
                           <td style={tdStyle}>{backupSize(b)}</td>
-                          <td style={{ ...tdStyle, color: b.preflightKnown === false ? 'var(--text-secondary)' : b.preflight.ok ? 'var(--positive)' : 'var(--negative)' }}>
+                          <td style={tdStyle} className={b.preflightKnown === false ? 'zc-settings-preflight-unknown' : b.preflight.ok ? 'zc-settings-preflight-ok' : 'zc-settings-preflight-fail'}>
                             {b.preflightKnown === false ? '待校验 · 点击演练' : describePreflight(b.preflight)}
                           </td>
                           <td style={tdStyle}>
-                            <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            <div className="zc-settings-row-actions">
                               <button onClick={() => rehearse(b)} disabled={backupBusy !== null} className="zc-btn">{backupBusy === b.id ? '演练中…' : '演练'}</button>
                               <button
                                 type="button"
@@ -1066,7 +1066,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                           </td>
                         </tr>
                       ))}
-                      {visibleBackups.length === 0 && <tr><td style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={5}>{backups.length === 0 ? '还没有备份。保存任意数据后会自动创建，也可以手动创建。' : '当前筛选下没有备份。'}</td></tr>}
+                      {visibleBackups.length === 0 && <tr><td style={tdStyle} className="zc-settings-empty-cell" colSpan={5}>{backups.length === 0 ? '还没有备份。保存任意数据后会自动创建，也可以手动创建。' : '当前筛选下没有备份。'}</td></tr>}
                     </tbody>
                   </table>
                 </div>}

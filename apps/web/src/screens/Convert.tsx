@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { WorkspaceDialog } from '../ui/WorkspaceDialog.js';
 import { AssetIcon } from '../ui/AssetIcon.js';
 import { AddConversionModal } from './AddConversionModal.js';
+import './convert.css';
 import { CostBasisOpeningModal } from './CostBasisOpeningModal.js';
 import { HoldingPriceModal } from './HoldingPriceModal.js';
 import { assetConversionActions } from '../conversion-entry.js';
@@ -221,23 +222,23 @@ export function Convert() {
         <div className="zc-convert-filter-note">筛选仅作用于历史记录。当前余额包含期初、收支与转换；现值按最新行情折算为 {reportAsset?.code ?? '报表币种'}。</div>
       </div>
 
-      <div {...viewTabs.panelProps} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div {...viewTabs.panelProps} className="zc-convert-panel">
       {view === 'overview' && vm.groups.every((group) => !group.hasPosition && group.chains.length === 0) && (
         <ConvertEmptyState assets={snap.assets} onSelect={(assetPresetCode) => setAdding({ assetPresetCode })} />
       )}
 
       {showVoided && (
         <div className="zc-card is-flush">
-          <div style={{ padding: '13px 18px', borderBottom: '1px solid var(--border)', fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>已作废转换</div>
+          <div className="zc-convert-voided-head">已作废转换</div>
           {voidedChains.map((row) => (
-            <div key={row.chain.id} className="zc-voided-row" style={{ display: 'grid', gridTemplateColumns: '120px 100px minmax(0, 1fr) 90px', alignItems: 'center', gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>{row.chain.date}{row.chain.time ? ` ${row.chain.time}` : ''}</span>
+            <div key={row.chain.id} className="zc-voided-row zc-convert-voided-row">
+              <span className="zc-convert-voided-time">{row.chain.date}{row.chain.time ? ` ${row.chain.time}` : ''}</span>
               <span style={badgeStyle(row.chain.type)}>{TYPE_LABEL[row.chain.type] ?? row.chain.type}</span>
-              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.chain.title ?? row.steps.map((step) => `${snap.assets.find((asset) => asset.id === step.fromAssetId)?.code ?? '?'} → ${snap.assets.find((asset) => asset.id === step.toAssetId)?.code ?? '?'}`).join(' · ')}</span>
-              <button onClick={() => void restoreChain(row.chain.id).catch((cause: unknown) => setActionError(String(cause)))} style={{ padding: '6px 10px', border: '1px solid var(--accent)', background: 'transparent', color: 'var(--accent)', fontWeight: 'var(--fw-bold)', cursor: 'pointer' }}>{row.chain.operationId ? '整组恢复' : '恢复'}</button>
+              <span className="zc-convert-voided-title">{row.chain.title ?? row.steps.map((step) => `${snap.assets.find((asset) => asset.id === step.fromAssetId)?.code ?? '?'} → ${snap.assets.find((asset) => asset.id === step.toAssetId)?.code ?? '?'}`).join(' · ')}</span>
+              <button onClick={() => void restoreChain(row.chain.id).catch((cause: unknown) => setActionError(String(cause)))} className="zc-convert-voided-restore">{row.chain.operationId ? '整组恢复' : '恢复'}</button>
             </div>
           ))}
-          {voidedChains.length === 0 && <div style={{ padding: 18, color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>当前筛选范围没有已作废转换。</div>}
+          {voidedChains.length === 0 && <div className="zc-convert-voided-empty">当前筛选范围没有已作废转换。</div>}
         </div>
       )}
 
@@ -294,68 +295,68 @@ export function Convert() {
             </div>}
 
             {open && (
-              <div style={{ borderTop: '1px solid var(--border)' }}>
-                {chains.length === 0 && <div style={{ padding: '16px 22px', fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>该筛选下无记录</div>}
+              <div className="zc-convert-chain-list">
+                {chains.length === 0 && <div className="zc-convert-chain-empty">该筛选下无记录</div>}
                 {chains.map((c) => {
                   const co = openChain === c.chain.id;
                   return (
-                    <div key={c.chain.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <button type="button" aria-expanded={co} onClick={() => setOpenChain(co ? null : c.chain.id)} style={{ width: '100%', border: 'none', background: 'transparent', cursor: 'pointer', padding: '14px 22px', display: 'flex', alignItems: 'center', gap: 16, textAlign: 'left', flexWrap: 'wrap' }}>
+                    <div key={c.chain.id} className="zc-convert-chain-item">
+                      <button type="button" aria-expanded={co} onClick={() => setOpenChain(co ? null : c.chain.id)} className="zc-convert-chain-toggle">
                         <span style={badgeStyle(c.chain.type)}>{TYPE_LABEL[c.chain.type] ?? c.chain.type}</span>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 'var(--fw-bold)', overflowWrap: 'anywhere', marginBottom: 5 }}>{c.title}</div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <div className="zc-convert-chain-copy">
+                          <div className="zc-convert-chain-title">{c.title}</div>
+                          <div className="zc-convert-chain-chips">
                           {c.chips.map((chip, i) => (
-                            <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span key={i} className="zc-convert-chain-chip-wrap">
                               <span className="zc-convert-path-chip"><AssetIcon code={chip} size={18} />{chip}</span>
-                              {i < c.chips.length - 1 && <span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>→</span>}
+                              {i < c.chips.length - 1 && <span className="zc-convert-chain-arrow">→</span>}
                             </span>
                           ))}
                           </div>
                         </div>
-                        <div style={{ flex: 1 }} />
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>{c.result}</div>
-                          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 2 }}>{c.occurred}</div>
+                        <div className="zc-convert-spacer" />
+                        <div className="zc-convert-chain-result">
+                          <div className="zc-convert-chain-result-val">{c.result}</div>
+                          <div className="zc-convert-chain-result-time">{c.occurred}</div>
                         </div>
-                        <div style={{ textAlign: 'right', minWidth: 92 }}>
-                          <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)' }}>{c.deltaLabel}</div>
-                          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)', marginTop: 2, color: c.deltaColor }}>{c.delta}</div>
+                        <div className="zc-convert-chain-delta">
+                          <div className="zc-convert-chain-delta-label">{c.deltaLabel}</div>
+                          <div className="zc-convert-chain-delta-val" style={{ color: c.deltaColor }}>{c.delta}</div>
                         </div>
-                        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-tertiary)', transition: 'transform .2s', transform: `rotate(${co ? 180 : 0}deg)` }}>▾</span>
+                        <span className={`zc-convert-chain-caret${co ? ' is-open' : ''}`}>▾</span>
                       </button>
                       {co && (
-                        <div className="zc-convert-detail-grid" style={{ padding: '4px 22px 20px', background: 'var(--surface-2)', display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 24 }}>
+                        <div className="zc-convert-detail-grid">
                           <div>
-                            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)', letterSpacing: 0 }}>换算步骤</div>
+                            <div className="zc-convert-detail-heading">换算步骤</div>
                             {c.steps.map((s) => (
                               <CardGroup key={s.n} className="zc-convert-step">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                                  <span style={{ width: 22, height: 22, borderRadius: 'var(--r-round)', background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 'var(--fs-meta)', fontWeight: 'var(--fw-medium)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{s.n}</span>
-                                  <span style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>{s.from}</span>
-                                  <span style={{ color: 'var(--text-tertiary)' }}>→</span>
-                                  <span style={{ fontSize: 'var(--fs-body)', fontWeight: 'var(--fw-bold)' }}>{s.to}</span>
+                                <div className="zc-convert-step-head">
+                                  <span className="zc-convert-step-num">{s.n}</span>
+                                  <span className="zc-convert-step-val">{s.from}</span>
+                                  <span className="zc-convert-step-arrow">→</span>
+                                  <span className="zc-convert-step-val">{s.to}</span>
                                 </div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9, paddingLeft: 32, overflowWrap: 'anywhere' }}>
-                                  <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>{s.accounts}</span>
-                                  <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>汇率 · {s.rate}</span>
-                                  {s.fee && <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--negative)', fontWeight: 'var(--fw-medium)' }}>{s.fee}</span>}
-                                  <details style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}><summary style={{ cursor: 'pointer' }}>成交口径与完整汇率</summary>{s.details.map((detail) => <div key={detail}>{detail}</div>)}<div style={{ userSelect: 'text' }}>{s.fullRate}</div></details>
+                                <div className="zc-convert-step-body">
+                                  <span className="zc-convert-step-meta">{s.accounts}</span>
+                                  <span className="zc-convert-step-meta">汇率 · {s.rate}</span>
+                                  {s.fee && <span className="zc-convert-step-fee">{s.fee}</span>}
+                                  <details className="zc-convert-step-details"><summary>成交口径与完整汇率</summary>{s.details.map((detail) => <div key={detail}>{detail}</div>)}<div className="zc-convert-step-fullrate">{s.fullRate}</div></details>
                                 </div>
                               </CardGroup>
                             ))}
                           </div>
                           <CardGroup className="zc-convert-accounting">
-                            <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', fontWeight: 'var(--fw-medium)', letterSpacing: 0, marginBottom: 6 }}>收付与记账明细</div>
+                            <div className="zc-convert-detail-heading zc-convert-detail-heading--mb">收付与记账明细</div>
                             {c.calc.map((r, index) => (
-                              <div key={`${r.l}-${index}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', overflowWrap: 'anywhere', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-                                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)' }}>{r.l}</span>
-                                <span style={{ fontSize: 'var(--fs-body)', fontWeight: r.strong ? 'var(--fw-bold)' : 'var(--fw-medium)', color: r.color ?? 'var(--fg)' }}>{r.v}</span>
+                              <div key={`${r.l}-${index}`} className="zc-convert-calc-row">
+                                <span className="zc-convert-calc-label">{r.l}</span>
+                                <span className={`zc-convert-calc-val${r.strong ? ' is-strong' : ''}`} style={r.color ? { color: r.color } : undefined}>{r.v}</span>
                               </div>
                             ))}
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-                              <button onClick={() => void openEditor(c.chain.id)} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--accent)', background: 'transparent', color: 'var(--accent)', fontWeight: 'var(--fw-medium)', fontSize: 'var(--fs-caption)', cursor: 'pointer', marginRight: 8 }}>{c.chain.operationId ? '整组编辑' : '编辑'}</button>
-                              <button onClick={() => setDeletingChainId(c.chain.id)} style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--negative)', background: 'transparent', color: 'var(--negative)', fontWeight: 'var(--fw-medium)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>作废</button>
+                            <div className="zc-convert-calc-actions">
+                              <button onClick={() => void openEditor(c.chain.id)} className="zc-convert-btn-edit">{c.chain.operationId ? '整组编辑' : '编辑'}</button>
+                              <button onClick={() => setDeletingChainId(c.chain.id)} className="zc-convert-btn-void">作废</button>
                             </div>
                           </CardGroup>
                         </div>
@@ -378,17 +379,17 @@ export function Convert() {
           timeOf={(row) => row.chain.chain.time ?? ''}
           keyOf={(row) => row.chain.chain.id}
           renderCompact={(row) => <>{row.chain.chain.date.slice(8)} · <b>{TYPE_LABEL[row.chain.chain.type]}</b> · {row.chain.title} · {row.chain.result}</>}
-          renderEntry={(row) => <div className="zc-convert-timeline-entry" style={{ display: 'grid', gridTemplateColumns: '100px 92px minmax(0, 1fr) minmax(120px, auto) minmax(120px, auto)', gap: 12, alignItems: 'center' }}>
-            <span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-meta)' }}>{row.chain.occurred}</span>
+          renderEntry={(row) => <div className="zc-convert-timeline-entry zc-convert-tl-entry">
+            <span className="zc-convert-tl-time">{row.chain.occurred}</span>
             <span style={badgeStyle(row.chain.chain.type)}>{TYPE_LABEL[row.chain.chain.type]}</span>
-            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><small className="zc-convert-path">{row.chain.chips.map((chip, index) => <span key={`${chip}-${index}`}><AssetIcon code={chip} size={18} />{chip}{index < row.chain.chips.length - 1 && <span aria-hidden="true">→</span>}</span>)}</small><b>{row.chain.title}</b></span>
-            <b style={{ overflowWrap: 'anywhere' }}>{row.chain.result}</b>
-            <span style={{ textAlign: 'right', overflowWrap: 'anywhere' }}><small style={{ display: 'block', color: 'var(--text-tertiary)' }}>{row.chain.deltaLabel}</small><b style={{ color: row.chain.deltaColor }}>{row.chain.delta}</b></span>
+            <span className="zc-convert-tl-title"><small className="zc-convert-path">{row.chain.chips.map((chip, index) => <span key={`${chip}-${index}`}><AssetIcon code={chip} size={18} />{chip}{index < row.chain.chips.length - 1 && <span aria-hidden="true">→</span>}</span>)}</small><b>{row.chain.title}</b></span>
+            <b className="zc-convert-tl-result">{row.chain.result}</b>
+            <span className="zc-convert-tl-delta"><small>{row.chain.deltaLabel}</small><b style={{ color: row.chain.deltaColor }}>{row.chain.delta}</b></span>
           </div>}
           renderSummary={(rows) => {
             const buys = rows.filter((row) => row.chain.chain.type === 'buy' || row.chain.chain.type === 'dca').length;
             const sells = rows.filter((row) => row.chain.chain.type === 'sell').length;
-            return <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>买入 {buys} · 卖出 {sells}</span>;
+            return <span className="zc-convert-tl-summary">买入 {buys} · 卖出 {sells}</span>;
           }}
           onOpen={(row) => setDetailId(row.chain.chain.id)}
           emptyText="该时间范围内没有资产转换记录。"
@@ -398,19 +399,19 @@ export function Convert() {
       </div>
 
       {detail && (compact || !editing && !editingOperation) && <WorkspaceDialog labelledBy={detailTitleId} onDismiss={() => setDetailId(null)} backdropClassName="zc-backdrop zc-conversion-backdrop" panelClassName="zc-conversion-detail"
-      header={<> <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><h2 id={detailTitleId} style={{ flex: 1 }}>{detail.title}</h2><button type="button" aria-label="关闭详情" className="zc-btn" onClick={() => setDetailId(null)}>关闭</button></div> </>}
+      header={<> <div className="zc-convert-dialog-head"><h2 id={detailTitleId} className="zc-convert-dialog-title">{detail.title}</h2><button type="button" aria-label="关闭详情" className="zc-btn" onClick={() => setDetailId(null)}>关闭</button></div> </>}
     >
 
         <p>{detail.occurred} · {TYPE_LABEL[detail.chain.type]}</p>
-        {detail.steps.map((step) => <section key={step.n} style={{ borderBottom: '1px solid var(--border)', padding: '12px 0' }}><b>{step.from} → {step.to}</b><p>{step.rate}</p><p>{step.accounts}</p>{step.fee && <p>{step.fee}</p>}{step.details.map((text, index) => <p key={index}>{text}</p>)}<details><summary>完整汇率</summary>{step.fullRate}</details></section>)}
+        {detail.steps.map((step) => <section key={step.n} className="zc-convert-dialog-step"><b>{step.from} → {step.to}</b><p>{step.rate}</p><p>{step.accounts}</p>{step.fee && <p>{step.fee}</p>}{step.details.map((text, index) => <p key={index}>{text}</p>)}<details><summary>完整汇率</summary>{step.fullRate}</details></section>)}
         <dl className="zc-conversion-fact-list">{detail.calc.map((row, index) => <div key={index}><dt>{row.l}</dt><dd>{row.v}</dd></div>)}</dl>
-        <div style={{ display: 'flex', gap: 'var(--sp-2)', flexWrap: 'wrap', marginTop: 'var(--sp-3)' }}>
+        <div className="zc-convert-dialog-actions">
           <button type="button" className="zc-btn zc-btn--primary" onClick={() => void openEditor(detail.chain.id)}>{detail.chain.operationId ? '整组编辑' : '编辑'}</button>
           <button type="button" className="zc-btn zc-btn--danger" onClick={() => setDeletingChainId(detail.chain.id)}>作废</button>
         </div>
       </WorkspaceDialog>}
       {activityAsset && <WorkspaceDialog labelledBy={detailTitleId} onDismiss={() => setActivityAssetId(null)} backdropClassName="zc-backdrop zc-conversion-backdrop" panelClassName="zc-conversion-detail"
-      header={<> <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><h2 id={detailTitleId} style={{ flex: 1 }}>{activityAsset.code} · 流水与账户</h2><button type="button" aria-label="关闭资产流水" className="zc-btn" onClick={() => setActivityAssetId(null)}>关闭</button></div> </>}
+      header={<> <div className="zc-convert-dialog-head"><h2 id={detailTitleId} className="zc-convert-dialog-title">{activityAsset.code} · 流水与账户</h2><button type="button" aria-label="关闭资产流水" className="zc-btn" onClick={() => setActivityAssetId(null)}>关闭</button></div> </>}
     >
 
         <h3>账户分布</h3>

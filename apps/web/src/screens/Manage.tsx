@@ -38,6 +38,7 @@ import { MobilePageHeader, TaskList, useMobileSection } from '../ui/MobilePage.j
 import { useScreenTarget } from '../screen-target.js';
 import { allCategories, availableExtensionCategories, CATEGORY_PACKS, categoryIsHidden, categoryLabel, categoryPackMemberState, categoryPackState, categoryPacksContaining, TYPE_LABEL, type CatalogCategory, type CategoryPack, type CategoryPackMemberState, type CategoryPackState } from '../transactionMeta.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
+import './manage.css';
 import { reconcileAttachmentStorage } from '../db/attachment-storage.js';
 import { useUndo } from '../ui/UndoToast.js';
 import { AssetIcon } from '../ui/AssetIcon.js';
@@ -249,8 +250,8 @@ export function Manage() {
       {compact && <MobilePageHeader title={mobileManageLabel(visibleMobileView)} onBack={backMobile} backLabel="返回资料" />}
       {compact && returnToGuide}
       {!compact && <div className="zc-manage-desktop-intro">
-        <div style={{ fontSize: 'var(--fs-heading)', fontWeight: 'var(--fw-bold)' }}>资料管理</div>
-        <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)', marginTop: 4 }}>在左侧目录维护币种、分类、交易对象、价格与模板；资金账户在“账户”页管理。</div>
+        <div className="zc-manage-heading">资料管理</div>
+        <div className="zc-manage-sub">在左侧目录维护币种、分类、交易对象、价格与模板；资金账户在“账户”页管理。</div>
         {returnToGuide}
       </div>}
 
@@ -271,11 +272,11 @@ export function Manage() {
         ))}
       </nav>}
 
-      <div {...(compact ? primaryTabs.panelProps : { role: 'region', 'aria-label': mobileManageLabel(tab === 'other' ? otherTab : tab) })} style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 }}>
+      <div {...(compact ? primaryTabs.panelProps : { role: 'region', 'aria-label': mobileManageLabel(tab === 'other' ? otherTab : tab) })} className="zc-manage-panel">
       {tab === 'fields' && <TransactionFieldSettings setting={snap.setting} baseCurrencyAssetId={snap.setting?.baseCurrencyAssetId ?? snap.assets[0]?.id ?? ''} usesAccounts={usesAccounts} />}
       {tab === 'transactionCategories' && (
         <>
-          <div style={{ display: 'flex', gap: 'var(--sp-2)', flexWrap: 'wrap' }}>
+          <div className="zc-manage-mode-bar">
             <button type="button" onClick={() => setCategoryMode('structure')} style={manageFilterButton(categoryMode === 'structure', true)}>结构管理</button>
             <button type="button" onClick={() => setCategoryMode('quick')} style={manageFilterButton(categoryMode === 'quick', true)}>快捷显示与排序</button>
           </div>
@@ -284,24 +285,24 @@ export function Manage() {
             : (
               <>
                 <div className="zc-card">
-                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>扩展包</div>
-                  <div style={{ marginTop: 4, color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>
+                  <div className="zc-manage-title">扩展包</div>
+                  <div className="zc-manage-sub">
                     扩展包只补充默认没有的可选分类：启用后可在新增记账中选用，停用后不再可选，不会删除历史分类、改动已有流水，也不会影响默认分类。
                     点开卡片名称可以查看包内每一项的当前状态，并单独启用或停用。
                   </div>
-                  <div style={{ marginTop: 'var(--sp-3)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 'var(--sp-2)' }}>
+                  <div className="zc-manage-pack-grid">
                     {CATEGORY_PACKS.map((pack) => {
                       const state = categoryPackState(pack, snap.categories);
                       const busy = categoryPackBusy === pack.id;
                       const expanded = expandedPack === pack.id;
                       return (
-                        <div key={pack.id} data-testid={`category-pack-${pack.id}`} style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 11, display: 'grid', gap: 'var(--sp-2)', alignContent: 'start' }}>
+                        <div key={pack.id} data-testid={`category-pack-${pack.id}`} className="zc-manage-pack-card">
                           <button type="button" aria-expanded={expanded} aria-label={`查看${pack.name}扩展包成员`} onClick={() => setExpandedPack(expanded ? '' : pack.id)} style={packHeaderButton}>
-                            <b style={{ fontSize: 'var(--fs-body)' }}>{pack.name}</b>
-                            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>{packStatusLabel(state)}</span>
+                            <b className="zc-manage-pack-name">{pack.name}</b>
+                            <span className="zc-manage-pack-status">{packStatusLabel(state)}</span>
                           </button>
-                          <div style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-meta)', minHeight: 30 }}>{pack.description}</div>
-                          <div style={{ display: 'flex', gap: 7 }}>
+                          <div className="zc-manage-pack-desc">{pack.description}</div>
+                          <div className="zc-manage-pack-actions">
                             <button type="button" aria-label={`启用${pack.name}扩展包`} disabled={busy || state.status === 'enabled'} onClick={() => void setCategoryPackEnabled(pack, true)} style={packButton(true)}>
                               {busy ? '处理中…' : state.status === 'enabled' ? '已启用' : state.status === 'disabled' ? '启用' : '补齐并启用'}
                             </button>
@@ -310,15 +311,15 @@ export function Manage() {
                             </button>
                           </div>
                           {expanded && (
-                            <div data-testid={`category-pack-members-${pack.id}`} style={{ display: 'grid', gap: 5, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+                            <div data-testid={`category-pack-members-${pack.id}`} className="zc-manage-pack-members">
                               {pack.categoryIds.map((categoryId) => {
                                 const memberState = categoryPackMemberState(categoryId, snap.categories);
                                 const selectable = memberState === 'disabled' || memberState === 'missing';
                                 const label = categoryLabel(categoryId, snap.categories);
                                 return (
-                                  <div key={categoryId} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                    <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-meta)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-                                    <span style={{ fontSize: 'var(--fs-meta)', color: memberState === 'enabled' ? 'var(--positive)' : 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>{PACK_MEMBER_LABEL[memberState]}</span>
+                                  <div key={categoryId} className="zc-manage-pack-member">
+                                    <span className="zc-manage-pack-member-name">{label}</span>
+                                    <span className={`zc-manage-pack-member-state${memberState === 'enabled' ? ' is-enabled' : ''}`}>{PACK_MEMBER_LABEL[memberState]}</span>
                                     <button type="button" aria-label={`${selectable ? '启用' : '停用'}${label}`} disabled={categoryPackBusy === categoryId} onClick={() => void togglePackMember(categoryId, selectable)} style={packMemberButton}>
                                       {selectable ? '启用' : '停用'}
                                     </button>
@@ -331,8 +332,8 @@ export function Manage() {
                       );
                     })}
                   </div>
-                  {categoryPackNotice && <div style={{ marginTop: 10, color: 'var(--positive)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>{categoryPackNotice}</div>}
-                  {categoryPackError && <div role="alert" style={{ marginTop: 10, color: 'var(--negative)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>扩展包操作失败：{categoryPackError}</div>}
+                  {categoryPackNotice && <div className="zc-manage-notice">{categoryPackNotice}</div>}
+                  {categoryPackError && <div role="alert" className="zc-manage-error">扩展包操作失败：{categoryPackError}</div>}
                 </div>
                 <div className="zc-card"><QuickCategorySettings categories={snap.categories} onSave={saveCategoryPreferences} /></div>
               </>

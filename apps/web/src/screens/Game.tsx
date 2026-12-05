@@ -34,6 +34,8 @@ import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { useUndo } from '../ui/UndoToast.js';
 import { CardHeader } from '../ui/CardHeader.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
+import { downloadText } from '../download-text.js';
+import { gameRecordsToCsv } from '../csv-export.js';
 import './game.css';
 
 const REC_LABEL: Record<GameRecordType, string> = {
@@ -302,6 +304,26 @@ export function Game() {
         <span className="zc-game-accounts-label">账号 · {vm.accountNames}</span>
         <div className="zc-game-spacer" />
         <div className="zc-game-actions">
+          <button
+            type="button"
+            disabled={!vm.records.length}
+            onClick={() => downloadText(
+              `游戏记录-${vm.gameName}-${vm.scopeName}.csv`,
+              gameRecordsToCsv(vm.records.map((r) => ({
+                date: r.date,
+                seasonName: r.seasonName || '未分配赛季',
+                accountName: r.acc || '',
+                typeLabel: REC_LABEL[r.type],
+                item: r.item || '',
+                nativeAmount: r.nativeAmount === '—' ? '' : r.nativeAmount,
+                reportAmount: r.amountExact,
+                reportCurrencyCode: vm.reportCurrencyCode,
+                note: r.raw.note ?? '',
+              }))),
+              'text/csv;charset=utf-8',
+            )}
+            className="zc-btn"
+          >导出 CSV</button>
           <button onClick={() => setAddAccount(true)} className="zc-btn">+ 账号</button>
           <button onClick={() => setEditSeason('new')} className="zc-btn">+ 赛季</button>
           <button onClick={() => setEditRec('new')} className="zc-btn zc-btn--primary">+ 记录</button>

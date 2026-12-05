@@ -808,15 +808,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [store, browserLocalRecovery]);
 
-  function resetDevelopmentData(requireConfirmation = true): Promise<void> {
+  /** Reset local storage after the caller has already obtained confirmation via ConfirmDialog. */
+  function resetDevelopmentData(): Promise<void> {
     return resetStorageFlight(async () => {
-      if (
-        requireConfirmation
-        &&
-        !window.confirm(
-          '将删除本机开发账本、附件、表单草稿和浏览器内备份。此操作不可撤销；只有浏览器外的 .zcbak 或服务器副本可用于恢复。确定继续吗？',
-        )
-      ) return;
       setResetting(true);
       try {
         await resetStoreLifecycle({
@@ -1054,7 +1048,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           markAppRecentlyUnlocked();
           setStorageProtection(await refreshDeviceStorageState());
         }}
-        onReset={() => resetDevelopmentData(false)}
+        onReset={() => resetDevelopmentData()}
       />
       </>
     );
@@ -1138,7 +1132,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               confirmLabel="确认重置"
               tone="danger"
               onCancel={() => setConfirmErrorReset(false)}
-              onConfirm={async () => { setConfirmErrorReset(false); await resetDevelopmentData(false); }}
+              onConfirm={async () => { setConfirmErrorReset(false); await resetDevelopmentData(); }}
             >
               <p style={{ margin: 0 }}>将删除本机开发账本、附件、表单草稿和浏览器内备份。此操作不可撤销；只有浏览器外的 .zcbak 或服务器副本可用于恢复。</p>
             </ConfirmDialog>
@@ -1197,7 +1191,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         dataLocation,
         firstUseMode,
         browserStoragePersistent: isTauriRuntime() || browserPersistence.persisted,
-        resetLocalData: () => resetDevelopmentData(false),
+        resetLocalData: () => resetDevelopmentData(),
         exitAccount: !isTauriRuntime() && firstUseMode === 'server' ? async () => {
           await exitBrowserAccount();
           await closeForAccountExit();

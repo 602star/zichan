@@ -80,6 +80,8 @@ import { moduleCurrencyId } from '../currencyPreferences.js';
 import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
 import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { DATE_PRESETS, DateRangeBar, dateRangeValue, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
+import { downloadText } from '../download-text.js';
+import { billsToCsv, transactionsToCsv } from '../csv-export.js';
 import './transactions.css';
 import {
   abortPreparedAttachments,
@@ -1605,6 +1607,29 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                       >{mobileSelectMode ? '退出批量选择' : '批量选择'}</button>
                     )}
                     <button onClick={() => setShowVoided((value) => !value)} className="zc-menu-item">作废记录 {voidedPage?.totalCount ?? 0}</button>
+                    <button
+                      type="button"
+                      disabled={!vm.groups.some((group) => group.items.length > 0)}
+                      onClick={() => {
+                        const rows = vm.groups.flatMap((group) => group.items.map((item) => ({
+                          date: item.tx.date,
+                          time: item.tx.time ?? '',
+                          typeLabel: TYPE_LABEL[item.tx.type],
+                          categoryLabel: item.categoryLabel,
+                          amount: `${item.tx.type === 'transfer' ? '' : item.tx.type === 'income' || item.tx.type === 'refund' || (item.tx.type === 'adjustment' && item.tx.adjustmentDirection === 'increase') ? '' : '-'}${item.tx.amount}`,
+                          assetCode: item.assetCode,
+                          accountName: item.accountName ?? '',
+                          payeeName: item.payeeName ?? '',
+                          description: item.tx.description ?? '',
+                          statusLabel: item.statusLabel ?? '',
+                          tags: (item.tx.tagIds ?? []).map((id) => tagLabel(id, readySnap)).join('、'),
+                          location: item.tx.locationId ? readySnap.transactionLocations.find((l) => l.id === item.tx.locationId)?.name ?? item.tx.locationName ?? '' : item.tx.locationName ?? '',
+                          note: item.tx.note ?? '',
+                        })));
+                        downloadText(`日常流水-${localToday()}.csv`, transactionsToCsv(rows), 'text/csv;charset=utf-8');
+                      }}
+                      className="zc-menu-item"
+                    >导出当前 CSV</button>
                     <button onClick={() => setEditingCategory('new')} className="zc-menu-item">新增分类</button>
                     <button onClick={() => setEditingPayee('new')} className="zc-menu-item">新增交易对象</button>
                     <button onClick={() => setEditingSplit('new')} className="zc-menu-item">新增拆分</button>
@@ -1945,7 +1970,30 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
               <div className="zc-tx-title">账单与还款计划</div>
               {!compactView && <div className="zc-tx-subtitle zc-tx-subtitle--secondary">不关联账户也能记录。默认只列计划；处理时可仅标记完成，或明确登记流水。</div>}
             </div>
-            <button onClick={() => openNewBill()} className={primaryCls}>+ 新增账单</button>
+            <div className="zc-tx-actions">
+              <button
+                type="button"
+                disabled={!vm.schedules.some((schedule) => isDateInRange(schedule.nextDate, billRange))}
+                onClick={() => {
+                  const rows = vm.schedules
+                    .filter((schedule) => isDateInRange(schedule.nextDate, billRange))
+                    .map((s) => {
+                      const row = snap.scheduledTransactions.find((x) => x.id === s.id)!;
+                      return {
+                        name: s.name,
+                        typeLabel: s.typeLabel,
+                        categoryLabel: s.categoryLabel,
+                        amount: `${num(row.amount, snap.assets.find((asset) => asset.id === row.assetId)?.decimals ?? 8)} ${assetCodeOf(row.assetId)}`,
+                        nextDate: s.nextDate,
+                        statusLabel: scheduleLabel(s.status),
+                      };
+                    });
+                  downloadText(`账单计划-${localToday()}.csv`, billsToCsv(rows), 'text/csv;charset=utf-8');
+                }}
+                className={buttonCls}
+              >导出 CSV</button>
+              <button onClick={() => openNewBill()} className={primaryCls}>+ 新增账单</button>
+            </div>
           </div>
           <div className="zc-bill-presets" role="group" aria-label="常用账单类型">
             {['房租', '水电燃气', '订阅续费', '信用卡还款', '借款还款', '分期付款'].map((name) => <button type="button" key={name} className="zc-btn zc-btn--sm" onClick={() => openNewBill({ name, frequency: 'monthly', autoCreate: 'false', linkAccount: 'false', ...(name === '分期付款' ? { limitMode: 'count', periodCount: '12' } : {}) })}>{name}</button>)}
@@ -2440,34 +2488,32 @@ function SavedViews(props: {
   const [editingId, setEditingId] = useState('');
   const [editingName, setEditingName] = useState('');
   return (
-    <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 10, marginBottom: 14, background: 'var(--surface-2)' }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+    <div className="zc-tx-saved">
+      <div className="zc-tx-saved-row">
         <input
-          className="zc-input"
+          className="zc-input zc-tx-saved-input"
           value={props.name}
           onChange={(e) => props.onNameChange(e.target.value)}
           placeholder="筛选名称"
-          style={{ width: 180, height: 36 }}
         />
         <button onClick={props.onSave} className={primaryCls}>保存当前筛选</button>
-        {props.error && <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--negative)', fontWeight: 'var(--fw-medium)' }}>{props.error}</span>}
+        {props.error && <span className="zc-tx-saved-error">{props.error}</span>}
       </div>
       {props.views.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+        <div className="zc-tx-saved-list">
           {props.views.map((view) => {
             const editing = editingId === view.id;
             return (
-              <span key={view.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid var(--border)', borderRadius: 'var(--r-pill)', padding: 3, background: 'var(--surface)' }}>
+              <span key={view.id} className="zc-tx-saved-chip">
                 {editing ? (
                   <>
-                    <input className="zc-input" value={editingName} onChange={(e) => setEditingName(e.target.value)} style={{ width: 130, height: 32, borderRadius: 'var(--r-pill)' }} />
+                    <input className="zc-input zc-tx-saved-rename" value={editingName} onChange={(e) => setEditingName(e.target.value)} />
                     <button
                       onClick={() => {
                         props.onRename(view, editingName);
                         setEditingId('');
                       }}
-                      className={buttonCls}
-                      style={{ padding: '6px 9px' }}
+                      className={`${buttonCls} zc-tx-saved-save`}
                     >
                       保存
                     </button>
@@ -2544,31 +2590,31 @@ function AdvancedQueryBuilder(props: { snap: Snapshot; filters: TransactionFilte
   });
 
   return (
-    <div style={{ borderTop: '1px solid var(--border)', borderBottom: open ? '1px solid var(--border)' : undefined, padding: '12px 0', marginBottom: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+    <div className={`zc-tx-adv${open ? ' is-open' : ''}`}>
+      <div className="zc-tx-adv-head">
         <button onClick={() => setOpen((v) => !v)} className={buttonCls}>高级查询{conditionCount ? ` · ${conditionCount}` : ''}</button>
         {conditionCount > 0 && <button onClick={() => setQuery(undefined)} className={buttonCls}>清空高级条件</button>}
       </div>
       {open && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="zc-tx-adv-body">
+          <div className="zc-tx-adv-presets">
             <button onClick={() => applyPreset('reimburse')} className={buttonCls}>待报销</button>
             <button onClick={() => applyPreset('large_expense')} className={buttonCls}>大额支出</button>
             <button onClick={() => applyPreset('with_attachment')} className={buttonCls}>含附件</button>
             <button onClick={() => applyPreset('food')} className={buttonCls}>本月餐饮</button>
           </div>
           {queryPreview && (
-            <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 10, background: 'var(--surface-2)', fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', fontWeight: 'var(--fw-medium)' }}>
+            <div className="zc-tx-adv-preview">
               当前查询：{queryPreview}
             </div>
           )}
           {query.groups.map((group, groupIndex) => (
-            <div key={group.id} style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', fontWeight: 'var(--fw-medium)' }}>
+            <div key={group.id} className="zc-tx-adv-group">
+              <div className="zc-tx-adv-group-head">
                 <span>{groupIndex === 0 ? '满足以下全部条件' : '或者满足以下全部条件'}</span>
                 <button onClick={() => addCondition(group.id)} className={buttonCls}>+ 条件</button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="zc-tx-adv-conds">
                 {group.conditions.map((condition) => (
                   <AdvancedConditionRow
                     key={condition.id}
@@ -2583,7 +2629,7 @@ function AdvancedQueryBuilder(props: { snap: Snapshot; filters: TransactionFilte
               </div>
             </div>
           ))}
-          <button onClick={addGroup} className={buttonCls} style={{ width: 'fit-content' }}>+ 条件组 OR</button>
+          <button onClick={addGroup} className={`${buttonCls} zc-tx-adv-add-group`}>+ 条件组 OR</button>
         </div>
       )}
     </div>
@@ -3160,10 +3206,10 @@ function RefundHistoryDialog(props: {
       panelClassName="zc-entity-modal zc-refund-history"
       panelStyle={{ width: 'min(560px, 100%)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 18, boxShadow: 'var(--shadow-lg)', maxHeight: '86vh', overflow: 'auto' }}
 
-      header={<> <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-        <div style={{ minWidth: 0 }}>
-          <div id={titleId} style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>退款记录</div>
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: 4 }}>
+      header={<> <div className="zc-tx-refund-head">
+        <div className="zc-tx-refund-head-copy">
+          <div id={titleId} className="zc-tx-refund-title">退款记录</div>
+          <div className="zc-tx-refund-sub">
             {original.date} · {title} · 原支出 {original.amount} {originalCode}
           </div>
         </div>
@@ -3172,12 +3218,12 @@ function RefundHistoryDialog(props: {
     >
 
 
-      <div style={{ display: 'flex', gap: 16, marginTop: 14, fontSize: 'var(--fs-meta)' }}>
-        <span>已退 <strong style={{ color: 'var(--positive)' }}>{refunded} {originalCode}</strong></span>
-        <span style={{ color: 'var(--text-tertiary)' }}>剩余可退 {remaining} {originalCode}</span>
+      <div className="zc-tx-refund-stats">
+        <span>已退 <strong className="zc-tx-refund-positive">{refunded} {originalCode}</strong></span>
+        <span className="zc-tx-refund-muted">剩余可退 {remaining} {originalCode}</span>
       </div>
 
-      <div style={{ marginTop: 14, borderTop: '1px solid var(--border)' }}>
+      <div className="zc-tx-refund-list">
         {refunds.map((refund) => {
           const refundCode = assetCode(refund.assetId);
           const crossCurrency = refund.assetId !== original.assetId;

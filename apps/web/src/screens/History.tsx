@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '../format.js';
+import './history.css';
 import { useCompactView } from '../ui/useCompactView.js';
 import { MobilePageHeader, useMobileSection } from '../ui/MobilePage.js';
 import { FIXED_STATUS_LABELS, FIXED_EVENT_LABELS, addDays, isDateInRange, localToday, type AuditBatch, type OperationLogEntry, type OperationType, type SyncConflictResolution, type Transaction } from '@zichan/core';
@@ -378,23 +379,23 @@ export function History() {
 
   return (
     <>
-    <div className="zc-history-layout" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
-      {(!detailOpen || !selected) && <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+    <div className="zc-history-layout">
+      {(!detailOpen || !selected) && <div className="zc-history-main">
         <div className="zc-card">
-          <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--sp-3)', marginBottom: 14 }}>
+          <div className="zc-responsive-header zc-history-head">
             <div>
-              {!compactView && <div style={{ fontSize: 'var(--fs-title)', fontWeight: 'var(--fw-bold)' }}>操作历史</div>}
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginTop: compactView ? 0 : 3 }}>共 {filtered.length} 条记录，默认隐藏系统初始化和无业务变化的技术日志；批量操作会折叠显示。</div>
+              {!compactView && <div className="zc-history-title">操作历史</div>}
+              <div className={`zc-history-sub${compactView ? ' is-compact' : ''}`}>共 {filtered.length} 条记录，默认隐藏系统初始化和无业务变化的技术日志；批量操作会折叠显示。</div>
             </div>
-            {(!compactView || advancedOpen) && <div style={{ display: 'flex', gap: 'var(--sp-2)', flexWrap: 'wrap' }}>
+            {(!compactView || advancedOpen) && <div className="zc-history-export-actions">
               <button onClick={() => downloadText('zichan-audit-history.json', JSON.stringify({ exportedAt: new Date().toISOString(), events: filtered }, null, 2), 'application/json')} className="zc-btn">导出 JSON</button>
               <button onClick={() => downloadText('zichan-audit-history.csv', eventsToCsv(filtered), 'text/csv;charset=utf-8')} className="zc-btn">导出 CSV</button>
             </div>}
           </div>
-          <div style={{ marginBottom: 'var(--sp-3)' }}><DateRangeBar value={range} onChange={setRange} view={view} onViewChange={setView} /></div>
-          <input aria-label="历史搜索" className="zc-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索摘要、对象、字段、设备" style={{ width: '100%', marginBottom: 10 }} />
+          <div className="zc-history-range-wrap"><DateRangeBar value={range} onChange={setRange} view={view} onViewChange={setView} /></div>
+          <input aria-label="历史搜索" className="zc-input zc-history-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索摘要、对象、字段、设备" />
           {compactView && <button type="button" className="zc-btn zc-btn--outline" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((open) => !open)}>{advancedOpen ? '收起筛选与导出' : `筛选与导出${kind !== 'all' || op !== 'all' || entityType !== 'all' || source !== 'user' ? ' · 已筛选' : ''}`}</button>}
-          {(!compactView || advancedOpen) && <div className="zc-history-filters" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(120px, 1fr))', gap: 10, marginTop: 10 }}>
+          {(!compactView || advancedOpen) && <div className="zc-history-filters">
             <select aria-label="历史记录类型" style={selectStyle} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
               <option value="all">全部记录</option>
               <option value="operation">实体操作</option>
@@ -424,22 +425,22 @@ export function History() {
         </div>
 
         {view === 'list' ? <div className="zc-card is-flush">
-          <div style={{ overflowX: 'auto' }}>
-            <table className="zc-card-table" data-history-table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <div className="zc-history-table-wrap">
+            <table className="zc-card-table" data-history-table>
               <thead>
                 <tr><th style={thStyle}>时间</th><th style={thStyle}>操作</th></tr>
               </thead>
               <tbody>
                 {filtered.map((event) => (
-                  <tr key={event.id} role="button" tabIndex={0} aria-label={`查看详情：${historyListSummary(event, snap)}`} aria-expanded={detailOpen && selected?.id === event.id} onClick={() => openDetail(event)} onKeyDown={(keyEvent) => { if (keyEvent.key === 'Enter' || keyEvent.key === ' ') { keyEvent.preventDefault(); openDetail(event); } }} style={{ cursor: 'pointer', background: detailOpen && selected?.id === event.id ? 'var(--surface-2)' : undefined }}>
+                  <tr key={event.id} role="button" tabIndex={0} aria-label={`查看详情：${historyListSummary(event, snap)}`} aria-expanded={detailOpen && selected?.id === event.id} onClick={() => openDetail(event)} onKeyDown={(keyEvent) => { if (keyEvent.key === 'Enter' || keyEvent.key === ' ') { keyEvent.preventDefault(); openDetail(event); } }} className={`zc-history-row${detailOpen && selected?.id === event.id ? ' is-selected' : ''}`}>
                     <td data-label="时间" style={tdStyle}>{formatHistoryListTime(event.at)}</td>
-                    <td data-label="操作" style={{ ...tdStyle, whiteSpace: 'normal', minWidth: 220 }}>
+                    <td data-label="操作" style={tdStyle} className="zc-history-op-cell">
                       <span className={`zc-history-op-tag${event.kind === 'resolution' ? ' is-resolution' : event.kind === 'operation' ? ` is-${event.log.op}` : ''}`}>{eventKindLabel(event)}</span>
                       {historyListSummary(event, snap)}
                     </td>
                   </tr>
                 ))}
-                {filtered.length === 0 && <tr><td className="zc-card-table-empty" style={{ ...tdStyle, color: 'var(--text-tertiary)' }} colSpan={2}>暂无匹配的历史记录</td></tr>}
+                {filtered.length === 0 && <tr><td className="zc-card-table-empty zc-history-empty-cell" style={tdStyle} colSpan={2}>暂无匹配的历史记录</td></tr>}
               </tbody>
             </table>
           </div>
@@ -455,7 +456,7 @@ export function History() {
             timeOf={(event) => event.at}
             renderCompact={(event) => <>{formatHistoryClock(event.at)} · {historyListSummary(event, snap)}</>}
             renderEntry={(event) => <div className="zc-history-event-line"><time dateTime={event.at}>{formatHistoryClock(event.at)}</time><span><span className={`zc-history-op-tag${event.kind === 'resolution' ? ' is-resolution' : event.kind === 'operation' ? ` is-${event.log.op}` : ''}`}>{eventKindLabel(event)}</span>{historyListSummary(event, snap)}</span></div>}
-            renderSummary={(rows) => <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>操作 {rows.filter((event) => event.kind === 'operation').length} · 批量 {rows.filter((event) => event.kind === 'batch').length} · 冲突 {rows.filter((event) => event.kind === 'resolution').length}</span>}
+            renderSummary={(rows) => <span className="zc-history-tl-summary">操作 {rows.filter((event) => event.kind === 'operation').length} · 批量 {rows.filter((event) => event.kind === 'batch').length} · 冲突 {rows.filter((event) => event.kind === 'resolution').length}</span>}
             onOpen={openDetail}
             emptyText="该时间范围内没有操作历史。"
           />
@@ -463,7 +464,7 @@ export function History() {
       </div>
 
       }
-      {detailOpen && selected && <div ref={detailRef} className="zc-history-detail" style={{ position: compactView ? 'sticky' : 'static', top: 92, minWidth: 0 }}>
+      {detailOpen && selected && <div ref={detailRef} className={`zc-history-detail${compactView ? ' is-sticky' : ''}`}>
         {compactView ? <MobilePageHeader title="记录详情" onBack={backMobile} backLabel="返回历史" /> : <div className="zc-history-detail-toolbar"><span>记录详情</span><button type="button" onClick={() => setDetailOpen(false)} aria-label="收起记录详情">收起 ×</button></div>}
         <HistoryDetail
           event={selected}

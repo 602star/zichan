@@ -1,0 +1,35 @@
+.zc-settings-stack { display: flex; flex-direction: column; gap: var(--sp-4); }
+.zc-settings-meta-sm { margin-top: 4px; }
+.zc-settings-meta-md { margin-top: 6px; }
+.zc-settings-meta-lg { margin-top: 10px; }
+.zc-settings-meta-wrap { overflow-wrap: anywhere; }
+.zc-settings-meta-error { color: var(--negative); }
+.zc-settings-meta-warn { color: var(--warning); }
+
+.zc-settings-nav-list { display: grid; gap: 8px; margin-top: 14px; }
+.zc-settings-nav-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); padding: 12px 0; }
+.zc-settings-nav-label { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
+.zc-settings-nav-label.is-required { cursor: default; }
+.zc-settings-nav-copy { min-width: 0; }
+.zc-settings-nav-title { display: block; font-size: var(--fs-body); }
+.zc-settings-nav-arrows { display: flex; gap: 6px; }
+
+.zc-settings-inline-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.zc-settings-filter-select { width: 120px; }
+.zc-settings-title-danger { color: var(--negative); }
+.zc-settings-title-accent { color: var(--accent); }
+.zc-settings-title-positive { color: var(--positive); }
+.zc-settings-note { font-weight: var(--fw-bold); color: var(--positive); }
+.zc-settings-note.is-error { color: var(--negative); }
+
+.zc-settings-table-wrap { overflow-x: auto; }
+.zc-settings-table { width: 100%; border-collapse: collapse; }
+.zc-settings-backup-label { font-weight: var(--fw-bold); }
+.zc-settings-backup-meta { font-size: var(--fs-meta); color: var(--text-tertiary); margin-top: 3px; }
+.zc-settings-backup-meta.is-positive { color: var(--positive); }
+.zc-settings-backup-meta.is-subtle { color: var(--fg-subtle); }
+.zc-settings-preflight-ok { color: var(--positive); }
+.zc-settings-preflight-fail { color: var(--negative); }
+.zc-settings-preflight-unknown { color: var(--text-secondary); }
+.zc-settings-row-actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.zc-settings-empty-cell { color: var(--text-tertiary); }
