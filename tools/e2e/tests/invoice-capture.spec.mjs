@@ -1,3 +1,4 @@
+import { expectDateTimeValue } from '../date-time-controls.mjs';
 import { readFile } from 'node:fs/promises';
 import { test, expect } from './fixtures.mjs';
 import { entry, addAndExtract } from './local-order-helpers.mjs';
@@ -44,7 +45,7 @@ test('mobile invoice total and identifiers are editable and opening date stays s
   await expect(panel.getByRole('note')).toContainText('不证明已经付款');
   await expect(panel.getByRole('checkbox', { name: '交易日期', exact: true })).toBeHidden();
   await expect(panel.getByLabel('发票号码候选', { exact: true })).toHaveValue(INVOICE);
-  await expect(panel.getByLabel('开票日期候选', { exact: true })).toHaveValue('2026-11-23');
+  await expectDateTimeValue(panel.getByLabel('开票日期候选', { exact: true }), '2026-11-23');
   await panel.getByLabel('价税合计候选', { exact: true }).fill('113.01');
   await page.screenshot({ path: test.info().outputPath('invoice-mobile-review.png') });
   await panel.getByRole('tab', { name: '图片与隐私', exact: true }).click();
@@ -54,7 +55,7 @@ test('mobile invoice total and identifiers are editable and opening date stays s
   await expect(form.getByLabel('日期', { exact: true })).toHaveText(initialDate);
   await form.getByRole('button', { name: '字段模式：完整', exact: true }).click();
   await expect(form.getByLabel('发票号码', { exact: true })).toHaveValue(INVOICE);
-  await expect(form.getByLabel('开票日期', { exact: true })).toHaveValue('2026-11-23');
+  await expectDateTimeValue(form.getByLabel('开票日期', { exact: true }), '2026-11-23');
   await expect(form.getByLabel('订单号', { exact: true })).toHaveValue('');
   await expect(form.getByLabel('备注', { exact: true })).toHaveValue('');
   await form.getByLabel('描述', { exact: true }).fill('发票独立字段验证');

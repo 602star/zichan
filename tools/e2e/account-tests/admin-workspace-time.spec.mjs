@@ -1,3 +1,4 @@
+import { fillDateTime, expectDateTimeValue } from '../date-time-controls.mjs';
 import { openCalendar } from '../calendar-controls.mjs';
 import { test, expect } from '../tests/fixtures.mjs';
 import { clickAdminLink } from '../admin-navigation.mjs';
@@ -32,9 +33,9 @@ test('groups operational navigation and applies bounded custom history windows a
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('admin-inline-default-1280.png') });
   const initial = page.url();
   await chooseDate(page, '起始日期', '2026-11-10');
-  await page.getByLabel('起始时分', { exact: true }).fill('09:15');
+  await fillDateTime(page.getByLabel('起始时分', { exact: true }), '09:15');
   await chooseDate(page, '结束日期', '2026-11-11');
-  await page.getByLabel('结束时分', { exact: true }).fill('10:30');
+  await fillDateTime(page.getByLabel('结束时分', { exact: true }), '10:30');
   expect(page.url()).toBe(initial);
   const request = page.waitForResponse(response => response.url().includes('/ops/requests/summary?range=custom'));
   await page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: '应用', exact: true }).click();
@@ -43,13 +44,13 @@ test('groups operational navigation and applies bounded custom history windows a
   expect(actual.data.windowStart).toBe('2026-11-10T01:15:00.000Z');
   expect(actual.data.windowEnd).toBe('2026-11-11T02:30:00.000Z');
   await expect(page.getByRole('combobox', { name: '统计时间范围' })).toHaveValue('custom');
-  await page.reload(); await expect(page.getByLabel('起始时分', { exact: true })).toHaveValue('09:15');
+  await page.reload(); await expectDateTimeValue(page.getByLabel('起始时分', { exact: true }), '09:15');
   const appliedUrl = page.url();
-  await page.getByLabel('起始时分', { exact: true }).fill('09:20');
+  await fillDateTime(page.getByLabel('起始时分', { exact: true }), '09:20');
   await expect(page.getByRole('status').filter({ hasText: '修改尚未应用' })).toBeVisible();
   expect(page.url()).toBe(appliedUrl);
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('admin-pending-custom-1280.png') });
-  await page.getByLabel('起始时分', { exact: true }).fill('09:15');
+  await fillDateTime(page.getByLabel('起始时分', { exact: true }), '09:15');
   await expect(page.getByRole('status').filter({ hasText: '修改尚未应用' })).toHaveCount(0);
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('admin-custom-requests-1280.png') });
   await page.getByRole('navigation', { name: '访问与请求视图' }).getByRole('button', { name: /^访问分析/ }).click();
@@ -59,8 +60,8 @@ test('groups operational navigation and applies bounded custom history windows a
   await expect(sidebar.getByRole('link', { name: '访问与请求', exact: true })).toHaveAttribute('aria-current', 'page');
   await clickAdminLink(page, '运行监控');
   await page.getByRole('combobox', { name: '历史趋势时间范围' }).selectOption('custom');
-  await chooseDate(page, '起始日期', '2026-11-10'); await page.getByLabel('起始时分', { exact: true }).fill('09:15');
-  await chooseDate(page, '结束日期', '2026-11-10'); await page.getByLabel('结束时分', { exact: true }).fill('09:45');
+  await chooseDate(page, '起始日期', '2026-11-10'); await fillDateTime(page.getByLabel('起始时分', { exact: true }), '09:15');
+  await chooseDate(page, '结束日期', '2026-11-10'); await fillDateTime(page.getByLabel('结束时分', { exact: true }), '09:45');
   const process = page.waitForResponse(response => /\/api\/admin\/metrics\?range=custom/.test(response.url()));
   await page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: '应用', exact: true }).click();
   expect((await process).status()).toBe(200);
@@ -104,8 +105,8 @@ test('groups operational navigation and applies bounded custom history windows a
   expect(new URL(page.url()).searchParams.has('from')).toBe(false);
   await page.getByRole('navigation', { name: '访问与请求视图' }).getByRole('button', { name: /^访问分析/ }).click();
   await page.getByRole('combobox', { name: '统计时间范围' }).selectOption('custom');
-  await chooseDate(page, '起始日期', '2026-11-01'); await page.getByLabel('起始时分', { exact: true }).fill('09:15');
-  await chooseDate(page, '结束日期', '2026-11-15'); await page.getByLabel('结束时分', { exact: true }).fill('10:30');
+  await chooseDate(page, '起始日期', '2026-11-01'); await fillDateTime(page.getByLabel('起始时分', { exact: true }), '09:15');
+  await chooseDate(page, '结束日期', '2026-11-15'); await fillDateTime(page.getByLabel('结束时分', { exact: true }), '10:30');
   const trafficWindow = page.waitForResponse(response => /\/traffic\?range=custom/.test(response.url()));
   await page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: '应用', exact: true }).click();
   expect((await trafficWindow).status()).toBe(200);

@@ -1,3 +1,4 @@
+import { fillDateTime, expectDateTimeValue } from '../date-time-controls.mjs';
 import { readFile } from 'node:fs/promises';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
@@ -20,7 +21,7 @@ async function addItem(page, name, location, yearOnly = false, image = false) {
   const form = page.getByRole('dialog', { name: '新增 · 物品资产', exact: true });
   await form.getByLabel(/^名称/).fill(name); await form.getByLabel(/^购买金额/).fill(yearOnly ? '999' : '2400');
   if (yearOnly) { await select(form, /^购买日期精度/, '只记年份'); await form.getByLabel(/^购置年份/).fill('2024'); }
-  else await form.getByLabel('购买日期', { exact: true }).fill('2025-06-01');
+  else await fillDateTime(form.getByLabel('购买日期', { exact: true }), '2025-06-01');
   await select(form, /^存放位置/, location);
   if (!yearOnly) {
     const more = form.locator('summary').filter({ hasText: '更多信息' }); if (await more.count()) await more.click();
@@ -28,7 +29,7 @@ async function addItem(page, name, location, yearOnly = false, image = false) {
       const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
       return { maintenance: day(-1), warranty: day(2) };
     });
-    await form.getByLabel(/^下次保养日期/).fill(dates.maintenance); await form.getByLabel(/^保养间隔/).fill('30'); await form.getByLabel(/^保修截止日/).fill(dates.warranty);
+    await fillDateTime(form.getByLabel(/^下次保养日期/), dates.maintenance); await form.getByLabel(/^保养间隔/).fill('30'); await fillDateTime(form.getByLabel(/^保修截止日/), dates.warranty);
   }
   if (image) {
     const png = await page.evaluate(() => {
@@ -115,7 +116,7 @@ test('event tasks buy and scrap a tracked battery, change idle status, and archi
   await menu().getByRole('button', { name: /^购入配件/ }).click();
   let form = page.getByRole('dialog', { name: '新增 · 购入配件', exact: true });
   await form.getByLabel(/^名称/).fill('飞行电池'); await form.getByLabel(/^购买金额/).fill('399');
-  await form.getByLabel('购买日期', { exact: true }).fill('2026-11-15'); await save(form);
+  await fillDateTime(form.getByLabel('购买日期', { exact: true }), '2026-11-15'); await save(form);
   await expect(detail).toContainText('2,799.00');
   await page.getByRole('tab', { name: '记录与凭证', exact: true }).click();
   const purchase = detail.locator('.zc-fixed-history-records .zc-fixed-history-row').filter({ hasText: '购入配件 · 飞行电池' });
@@ -168,7 +169,7 @@ test('service subscription tasks fit desktop and phones and preserve a paid cove
   await expect(form.getByRole('combobox', { name: /^记录方式/ })).toHaveValue('fee');
   await expect(form.getByLabel(/^用量单位/)).toHaveCount(0);
   await form.getByLabel(/^费用项目/).fill('监控云存储年费'); await form.getByLabel('服务商', { exact: true }).fill('测试云服务商');
-  await form.getByLabel(/^服务开始日期/).fill('2026-11-16'); await form.getByLabel(/^服务截止日期/).fill('2027-11-15');
+  await fillDateTime(form.getByLabel(/^服务开始日期/), '2026-11-16'); await fillDateTime(form.getByLabel(/^服务截止日期/), '2027-11-15');
   await form.getByLabel(/^实际总费用/).fill('99'); await select(form, /^资金处理/, '同时创建流水');
   await form.getByLabel(/^流水二级分类/).click(); await page.getByRole('dialog', { name: '选择分类', exact: true }).getByRole('option').first().click();
   await save(form);
@@ -177,7 +178,7 @@ test('service subscription tasks fit desktop and phones and preserve a paid cove
   const record = page.locator('.zc-fixed-history-records .zc-fixed-history-row').filter({ hasText: '监控云存储年费' });
   await expect(record).toContainText('服务期间 2026-11-16 至 2027-11-15'); await record.click();
   form = page.getByRole('dialog', { name: '编辑 · 使用费用记录', exact: true });
-  await expect(form.getByLabel(/^服务截止日期/)).toHaveValue('2027-11-15'); await form.getByRole('button', { name: '取消', exact: true }).click();
+  await expectDateTimeValue(form.getByLabel(/^服务截止日期/), '2027-11-15'); await form.getByRole('button', { name: '取消', exact: true }).click();
   await go(page, 'transactions', 'records'); await expect(page.locator('.zc-transaction-row')).toHaveCount(1); await expect(page.locator('.zc-transaction-amount-original')).toHaveText('-99.00 CNY');
 });
 
@@ -285,7 +286,7 @@ test('actual usage expenses create one payment and estimates stay outside actual
   await expect(detail.locator('.zc-card-fact').filter({ hasText: '已登记使用费用' })).toContainText('12.34');
   await detail.getByRole('button', { name: '记录使用费用', exact: true }).last().click();
   await select(dialog(), /^记录方式/, '估算参考费用'); await dialog().getByLabel(/^本次用量/).fill('10'); await dialog().getByLabel(/^本段单价/).fill('0.6');
-  await dialog().getByLabel(/^估算开始日期/).fill('2026-11-01'); await dialog().getByLabel(/^估算结束日期/).fill('2026-11-05');
+  await fillDateTime(dialog().getByLabel(/^估算开始日期/), '2026-11-01'); await fillDateTime(dialog().getByLabel(/^估算结束日期/), '2026-11-05');
   await expect(dialog().getByLabel(/^资金处理/)).toBeHidden(); await save(dialog());
   await expect(detail.locator('.zc-card-fact').filter({ hasText: '估算参考费用' })).toContainText('6.00');
   await detail.locator('.zc-fixed-record-row').filter({ hasText: '直接记费用' }).click();
@@ -303,11 +304,11 @@ test('long meter histories stay bounded and old unpriced readings remain editabl
   const detail = page.locator('.zc-fixed-item-detail');
   const dialog = () => page.getByRole('dialog', { name: /使用费用记录/ });
   await page.getByRole('button', { name: '添加计量项目', exact: true }).click();
-  await dialog().getByLabel(/^当前累计读数/).fill('100'); await dialog().getByLabel(/^记录日期/).fill('2026-10-01'); await save(dialog());
+  await dialog().getByLabel(/^当前累计读数/).fill('100'); await fillDateTime(dialog().getByLabel(/^记录日期/), '2026-10-01'); await save(dialog());
   for (let index = 1; index <= 24; index++) {
     await page.getByRole('button', { name: '抄表计费', exact: true }).click();
     await dialog().getByLabel(/^当前累计读数/).fill(String(100 + index));
-    await dialog().getByLabel(/^记录日期/).fill(`2026-${index <= 11 ? '10' : '11'}-${String(index <= 11 ? index + 1 : index - 11).padStart(2, '0')}`);
+    await fillDateTime(dialog().getByLabel(/^记录日期/), `2026-${index <= 11 ? '10' : '11'}-${String(index <= 11 ? index + 1 : index - 11).padStart(2, '0')}`);
     if (index !== 4) await dialog().getByLabel(/^本段单价/).fill('0.6');
     await save(dialog());
     await expect(detail.locator('.zc-fixed-operating-recent .zc-fixed-record-row')).toHaveCount(Math.min(3, index + 1));

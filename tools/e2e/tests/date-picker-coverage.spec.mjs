@@ -1,3 +1,4 @@
+import { fillDateTime, expectDateTimeValue, expectDateTimeFocused, pressDateTime } from '../date-time-controls.mjs';
 import { expectCalendarDate } from '../calendar-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
@@ -24,10 +25,10 @@ for (const device of [
       const time = form.getByLabel('余额时间', { exact: true });
       const openTime = () => device.hasTouch ? time.click() : form.getByRole('button', { name: '选择余额时间', exact: true }).click();
       if (!device.hasTouch) {
-        await time.fill('10:20:30');
+        await fillDateTime(time, '10:20:30');
         await time.click();
         await expect(page.getByRole('dialog', { name: '选择余额时间', exact: true })).toBeHidden();
-        await expect(time).toHaveValue('10:20:30');
+        await expectDateTimeValue(time, '10:20:30');
       }
       await openTime();
       let picker = page.getByRole('dialog', { name: '选择余额时间', exact: true });
@@ -36,7 +37,7 @@ for (const device of [
       await picker.getByRole('button', { name: '56秒', exact: true }).click();
       await page.screenshot({ path: testInfo.outputPath('balance-time.png') });
       await picker.getByRole('button', { name: '确定时间', exact: true }).click();
-      await expect(time).toBeFocused();
+      await expectDateTimeFocused(time);
       if (device.hasTouch) await date.click();
       else await form.getByRole('button', { name: '选择余额日期', exact: true }).click();
       picker = page.getByRole('dialog', { name: '选择余额日期', exact: true });
@@ -47,11 +48,11 @@ for (const device of [
       await expect(picker.locator('output')).toHaveText('12:34:56');
       await picker.getByRole('button', { name: '取消', exact: true }).click();
       if (!device.hasTouch) {
-        await time.press('Alt+ArrowDown');
+        await pressDateTime(time, 'Alt+ArrowDown');
         await expect(picker).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(picker).toBeHidden();
-        await expect(time).toBeFocused();
+        await expectDateTimeFocused(time);
       }
       await form.getByRole('button', { name: '保存并开始使用', exact: true }).click();
       await expect(form).toBeHidden();
@@ -94,7 +95,7 @@ for (const device of [
       await picker.getByRole('button', { name: '确定时间', exact: true }).click();
       const value = row.getByLabel('高级查询值', { exact: true });
       if (device.hasTouch) await expect(value).toHaveText('23:59');
-      else await expect(value).toHaveValue('23:59');
+      else await expectDateTimeValue(value, '23:59');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(device.viewport.width);
     });
   });

@@ -1,3 +1,4 @@
+import { fillDateTime, pressDateTime, expectDateTimeFocused, expectDateTimeValue } from '../date-time-controls.mjs';
 import { openCalendar, expectCalendarDate } from '../calendar-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
@@ -20,14 +21,14 @@ for (const device of [
       await form.getByLabel('赛季名称').fill('日历赛季');
       if (!device.hasTouch) {
         const date = form.getByLabel('开始日期', { exact: true });
-        await date.fill('2026-11-20');
+        await fillDateTime(date, '2026-11-20');
         await date.click();
         await expect(page.getByRole('dialog', { name: '开始日期', exact: true })).toBeHidden();
-        await date.press('Alt+ArrowDown');
+        await pressDateTime(date, 'Alt+ArrowDown');
         await expect(page.getByRole('dialog', { name: '开始日期', exact: true })).toBeVisible();
         await page.keyboard.press('Escape');
-        await expect(date).toBeFocused();
-        await expect(date).toHaveValue('2026-11-20');
+        await expectDateTimeFocused(date);
+        await expectDateTimeValue(date, '2026-11-20');
       }
       await form.getByRole('button', { name: /^(?:选择)?开始日期$/ }).click();
       let calendar = page.getByRole('dialog', { name: '开始日期', exact: true });

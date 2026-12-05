@@ -1,3 +1,4 @@
+import { fillDateTime, expectDateTimeValue } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger, reviewImageAttachment, syntheticPng } from './helpers.mjs';
 import { openLedgerSection } from '../ledger-navigation.mjs';
@@ -54,8 +55,8 @@ for (const [width, scheme] of [[1280, 'light'], [1440, 'dark']]) {
     };
     await assertLayout();
     await form.getByLabel(/^金额/).fill('38.50');
-    await form.getByLabel('日期', { exact: true }).fill('2026-11-23');
-    await form.getByLabel('交易时间', { exact: true }).fill('08:45');
+    await fillDateTime(form.getByLabel('日期', { exact: true }), '2026-11-23');
+    await fillDateTime(form.getByLabel('交易时间', { exact: true }), '08:45');
     await form.getByLabel('描述', { exact: true }).fill('电脑端字段验收');
     await form.getByRole('combobox', { name: '地点', exact: true }).fill('办公区');
     await form.getByText('新增 · 日常收支', { exact: true }).click();
@@ -94,8 +95,8 @@ for (const [width, scheme] of [[1280, 'light'], [1440, 'dark']]) {
   await form.getByRole('button', { name: '恢复', exact: true }).first().click();
     await expect(note).toHaveValue('常用模式临时填写');
     await expect(attachment.getByText('订单凭证.png', { exact: true })).toBeVisible();
-    await expect(form.getByLabel('日期', { exact: true })).toHaveValue('2026-11-23');
-    await expect(form.getByLabel('交易时间', { exact: true })).toHaveValue('08:45');
+    await expectDateTimeValue(form.getByLabel('日期', { exact: true }), '2026-11-23');
+    await expectDateTimeValue(form.getByLabel('交易时间', { exact: true }), '08:45');
     await form.getByRole('button', { name: '保存', exact: true }).click();
     await expect(form).toBeHidden();
     await openLedgerSection(page, 'manage', 'fields');

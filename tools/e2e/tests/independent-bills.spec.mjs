@@ -24,13 +24,13 @@ test('bills and repayments work without account setup, and marking never duplica
   await expect(form).toBeHidden();
   let row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '信用卡还款', exact: true }) }).filter({ has: page.getByRole('button', { name: '仅标记已处理', exact: true }) });
   await row.getByRole('button', { name: '仅标记已处理', exact: true }).click();
-  await expect(row).toContainText('计划已完成');
+  await expect(row.getByRole('cell', { name: '已完成', exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: '登记流水', exact: true })).toBeDisabled();
   const undo = page.getByRole('status').filter({ hasText: '本期已处理，未生成收支流水' });
   await undo.getByRole('button', { name: '撤销', exact: true }).click();
-  await expect(row).not.toContainText('计划已完成');
+  await expect(row.getByRole('cell', { name: '已完成', exact: true })).toHaveCount(0);
   await row.getByRole('button', { name: '仅标记已处理', exact: true }).click();
-  await expect(row).toContainText('计划已完成');
+  await expect(row.getByRole('cell', { name: '已完成', exact: true })).toBeVisible();
   await records(page).click();
   await expect(page.locator('.zc-transaction-row')).toHaveCount(0);
   await bills(page).click();
@@ -46,7 +46,7 @@ test('bills and repayments work without account setup, and marking never duplica
   await row.getByRole('button', { name: '仅标记已处理', exact: true }).click();
   await expect(row).toContainText('2026-03-31');
   await row.getByRole('button', { name: '仅标记已处理', exact: true }).click();
-  await expect(row).toContainText('计划已完成');
+  await expect(row.getByRole('cell', { name: '已完成', exact: true })).toBeVisible();
   for (const action of await page.locator('.zc-bill-row-actions button').all()) {
     expect(await action.evaluate((node) => node.getBoundingClientRect().right <= innerWidth)).toBe(true);
   }

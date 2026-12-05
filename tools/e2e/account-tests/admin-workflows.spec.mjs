@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -119,12 +120,12 @@ for (const width of [1280, 390]) {
       await calendar.locator('.zc-calendar-grid-period button.selected').click();
       await calendar.getByRole('button', { name: /^\d{4}-\d{2}-01$/ }).click();
       await expect(timeRange.getByLabel('起始时分', { exact: true })).toBeEnabled();
-      await timeRange.getByLabel('起始时分', { exact: true }).fill('00:00');
+      await fillDateTime(timeRange.getByLabel('起始时分', { exact: true }), '00:00');
       await timeRange.getByRole('button', { name: '应用' }).click();
       await expect(page).toHaveURL(/from=/);
       await timeRange.getByRole('button', { name: /^(?:选择)?结束日期$/ }).click();
       await page.getByRole('dialog', { name: '结束日期' }).getByRole('button', { name: '今天' }).click();
-      await timeRange.getByLabel('结束时分', { exact: true }).fill('23:59');
+      await fillDateTime(timeRange.getByLabel('结束时分', { exact: true }), '23:59');
       await timeRange.getByRole('button', { name: '应用' }).click();
       const until = new Date(new URL(page.url()).searchParams.get('until'));
       expect([until.getHours(), until.getMinutes()]).toEqual([23, 59]);

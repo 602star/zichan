@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
 import { openLedgerSection, selectValue } from '../ledger-navigation.mjs';
@@ -24,7 +25,7 @@ for (const [width, scheme] of [[1280, 'light'], [390, 'dark']]) {
     await picker.getByRole('textbox').fill('公交');
     await picker.getByRole('option').filter({ hasText: '公交' }).first().click();
     await expect(category).toContainText('公交');
-    await form.getByLabel('交易时间', { exact: true }).fill('18:00');
+    await fillDateTime(form.getByLabel('交易时间', { exact: true }), '18:00');
     await expect(category).toContainText('公交');
     await form.getByLabel(/^金额/).fill('12.50');
     await form.getByLabel('描述', { exact: true }).fill('分类草稿验收');
@@ -35,7 +36,7 @@ for (const [width, scheme] of [[1280, 'light'], [390, 'dark']]) {
     await form.locator('.zc-entry-draft-list > summary').click();
   await form.getByRole('button', { name: '恢复', exact: true }).first().click();
     await expect(category).toContainText('公交');
-    await form.getByLabel('交易时间', { exact: true }).fill('12:00');
+    await fillDateTime(form.getByLabel('交易时间', { exact: true }), '12:00');
     await expect(category).toContainText('公交');
     await form.getByRole('button', { name: '保存', exact: true }).click();
     await expect(form).toBeHidden();

@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
 
@@ -25,7 +26,7 @@ test('workbench sheets show real pending bills, card dates and recent entries wi
     await form.getByLabel(/^名称/).fill(name);
     await form.getByLabel(/^金额/).fill(amount);
     await form.getByLabel('频率', { exact: true }).selectOption('monthly');
-    await form.getByLabel(/^开始日期/).fill(date);
+    await fillDateTime(form.getByLabel(/^开始日期/), date);
     await form.getByRole('button', { name: '保存', exact: true }).click();
     await expect(form).toBeHidden();
   }

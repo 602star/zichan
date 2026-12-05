@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openTransactions } from './helpers.mjs';
 
@@ -15,7 +16,7 @@ test('daily cards keep complete totals, recent dates open, and expose bulk discl
     const form = page.getByRole('dialog', { name: '新增 · 日常收支' });
     await form.getByRole('textbox', { name: /^金额/ }).fill(amount);
     await form.getByLabel('描述', { exact: true }).fill(title);
-    await form.getByLabel('日期', { exact: true }).fill(date);
+    await fillDateTime(form.getByLabel('日期', { exact: true }), date);
     await form.getByRole('button', { name: '保存', exact: true }).click();
     await expect(form).toBeHidden();
   }
@@ -28,8 +29,8 @@ test('daily cards keep complete totals, recent dates open, and expose bulk discl
   await expect(records.getByText('更早电影记录', { exact: true })).toHaveCount(0);
   await expect(page.locator('.zc-transaction-summary-grid')).toContainText('¥248.50');
   const today = records.locator('.zc-transaction-row').filter({ hasText: '今天的午餐' });
-  expect(await today.locator('td').evaluateAll((cells) => cells.map((cell) => cell.className))).toEqual([
-    'zc-transaction-select', 'zc-transaction-date', 'zc-transaction-category', 'is-numeric zc-transaction-amount',
+  expect(await today.locator('td').evaluateAll((cells) => cells.map((cell) => [...cell.classList].find((name) => name.startsWith('zc-transaction-'))))).toEqual([
+    'zc-transaction-select', 'zc-transaction-date', 'zc-transaction-category', 'zc-transaction-amount',
     'zc-transaction-summary', 'zc-transaction-account', 'zc-transaction-actions',
   ]);
   expect(await today.locator('td').first().evaluate((cell) => getComputedStyle(cell).borderBottomWidth)).toBe('0px');

@@ -62,13 +62,22 @@ export function SegmentedTimeInput({
   const segments: TimeSegment[] = seconds ? ['hour', 'minute', 'second'] : ['hour', 'minute'];
   const [draft, setDraft] = useState<TimeSegmentDraft>(() => draftFromTimeValue(value, seconds));
   const freshRef = useRef<Record<TimeSegment, boolean>>({ hour: true, minute: true, second: true });
+  const emittedValue = useRef<string | undefined>(undefined);
   const groupRef = useRef<HTMLSpanElement>(null);
   const segRefs = useRef<Record<TimeSegment, HTMLSpanElement | null>>({ hour: null, minute: null, second: null });
 
   useEffect(() => {
+    const echoed = emittedValue.current === value;
+    emittedValue.current = undefined;
+    if (echoed) return;
     setDraft(draftFromTimeValue(value, seconds));
     freshRef.current = { hour: true, minute: true, second: true };
   }, [value, seconds]);
+
+  const changeValue = (next: string) => {
+    emittedValue.current = next;
+    onChange(next);
+  };
 
   useImperativeHandle(inputRef, () => ({
     focus(options?: FocusOptions) {
@@ -85,12 +94,12 @@ export function SegmentedTimeInput({
     setDraft(nextDraft);
     const complete = valueFromTimeDraft(nextDraft, seconds);
     if (complete) {
-      if (complete !== value) onChange(complete);
+      if (complete !== value) changeValue(complete);
       return;
     }
     const allEmpty = !nextDraft.hour && !nextDraft.minute && (!seconds || !nextDraft.second);
     if (allEmpty && !required && value) {
-      onChange('');
+      changeValue('');
     }
   };
 
@@ -159,7 +168,7 @@ export function SegmentedTimeInput({
     if (parsed) {
       setDraft(draftFromTimeValue(parsed, seconds));
       freshRef.current = { hour: true, minute: true, second: true };
-      if (parsed !== value) onChange(parsed);
+      if (parsed !== value) changeValue(parsed);
     }
   };
 
@@ -169,9 +178,9 @@ export function SegmentedTimeInput({
     const complete = valueFromTimeDraft(draft, seconds);
     if (complete) {
       setDraft(draftFromTimeValue(complete, seconds));
-      if (complete !== value) onChange(complete);
+      if (complete !== value) changeValue(complete);
     } else if (!draft.hour && !draft.minute && (!seconds || !draft.second) && !required) {
-      if (value) onChange('');
+      if (value) changeValue('');
     } else {
       setDraft(draftFromTimeValue(value, seconds));
     }
@@ -188,6 +197,8 @@ export function SegmentedTimeInput({
       aria-describedby={describedBy}
       aria-disabled={disabled || undefined}
       className={`zc-date-segments ${className}`.trim()}
+      // Segments handle focus themselves; a wrapping label must not activate the sibling picker button.
+      onClick={(event) => event.preventDefault()}
       onMouseDown={(event) => {
         if (disabled) return;
         if (event.target === groupRef.current) {

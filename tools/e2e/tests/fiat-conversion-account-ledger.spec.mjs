@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedgerSection } from '../ledger-navigation.mjs';
 
@@ -31,8 +32,8 @@ test('fiat conversion appears in account ledger without becoming daily income or
     date.setDate(date.getDate() - 1);
     return date.toLocaleDateString('sv-SE');
   });
-  await setup.getByLabel('余额日期', { exact: true }).fill(yesterday);
-  await setup.getByLabel('余额时间', { exact: true }).fill('00:00');
+  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), yesterday);
+  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '00:00');
   await setup.getByRole('button', { name: '保存并开始使用' }).click();
   await expect(setup).toBeHidden();
 

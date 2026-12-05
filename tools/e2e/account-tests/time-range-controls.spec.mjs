@@ -1,3 +1,4 @@
+import { expectDateTimeFocused, fillDateTime, expectDateTimeValue } from '../date-time-controls.mjs';
 import { openCalendar, expectCalendarDate } from '../calendar-controls.mjs';
 import { test, expect } from '../tests/fixtures.mjs';
 import { openLedger, openTransactions } from '../tests/helpers.mjs';
@@ -12,7 +13,7 @@ async function chooseDate(page, label, date) {
   await picker.getByRole('button', { name: `${Number(date.slice(0, 4))} 年 ${Number(date.slice(5, 7))} 月`, exact: true }).click();
   await picker.getByRole('button', { name: date, exact: true }).click();
   await expect(picker).toBeHidden();
-  await expect(page.getByLabel(label, { exact: true })).toBeFocused();
+  await expectDateTimeFocused(page.getByLabel(label, { exact: true }));
 }
 
 async function fits(page, locator) {
@@ -44,7 +45,7 @@ test('touch range selection uses the same calendar without opening text input an
     await page.goBack();
     await expect(picker).toBeHidden();
     await expect(start).toHaveText(before);
-    await expect(start).toBeFocused();
+    await expectDateTimeFocused(start);
   } finally { await context.close(); }
 });
 
@@ -52,6 +53,8 @@ test('front-end range fields share the admin calendar and keep preset and clear 
   await openTransactions(page);
   const preset = page.getByRole('combobox', { name: '快捷时间范围', exact: true });
   await preset.selectOption('all');
+  await expect(page.getByLabel('开始日期', { exact: true })).toBeHidden();
+  await preset.selectOption('custom');
   await chooseDate(page, '开始日期', '2026-11-10');
   await expect(preset).toHaveValue('custom');
   await chooseDate(page, '结束日期', '2026-11-12');
@@ -63,7 +66,7 @@ test('front-end range fields share the admin calendar and keep preset and clear 
   await page.getByRole('dialog', { name: '开始日期', exact: true }).getByRole('button', { name: '下一页' }).click();
   await page.keyboard.press('Escape');
   await expectCalendarDate(page, '开始日期', '2026-11-10');
-  await expect(start).toBeFocused();
+  await expectDateTimeFocused(start);
   await preset.selectOption('last_month');
   await expect(preset).toHaveValue('last_month');
   await preset.selectOption('custom');
@@ -81,8 +84,8 @@ test('front-end range fields share the admin calendar and keep preset and clear 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator('.zc-date-range-bar').getByRole('button', { name: '重置', exact: true }).click();
   await expect(preset).toHaveValue('all');
-  await expectCalendarDate(page, '开始日期', '');
-  await expectCalendarDate(page, '结束日期', '');
+  await expect(page.getByLabel('开始日期', { exact: true })).toBeHidden();
+  await expect(page.getByLabel('结束日期', { exact: true })).toBeHidden();
 });
 
 test('admin preset dropdowns keep exact local times, UTC boundaries and page-specific options', async ({ page }) => {
@@ -102,17 +105,17 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   expect(new URL(page.url()).searchParams.has('until')).toBe(false);
   await preset.selectOption('custom');
   await chooseDate(page, '起始日期', '2026-11-10');
-  await range.getByLabel('起始时分', { exact: true }).fill('09:15');
+  await fillDateTime(range.getByLabel('起始时分', { exact: true }), '09:15');
   await chooseDate(page, '结束日期', '2026-11-12');
-  await range.getByLabel('结束时分', { exact: true }).fill('18:45');
+  await fillDateTime(range.getByLabel('结束时分', { exact: true }), '18:45');
   const unappliedUrl = page.url();
   await range.getByRole('button', { name: '应用', exact: true }).click();
   await expect(page).not.toHaveURL(unappliedUrl);
   expect(new URL(page.url()).searchParams.get('from')).toBe('2026-11-10T01:15:00.000Z');
   expect(new URL(page.url()).searchParams.get('until')).toBe('2026-11-12T10:45:00.000Z');
   await chooseDate(page, '起始日期', '2026-11-11');
-  await expect(range.getByLabel('起始时分', { exact: true })).toHaveValue('09:15');
-  await expect(range.getByLabel('结束时分', { exact: true })).toHaveValue('18:45');
+  await expectDateTimeValue(range.getByLabel('起始时分', { exact: true }), '09:15');
+  await expectDateTimeValue(range.getByLabel('结束时分', { exact: true }), '18:45');
   await chooseDate(page, '起始日期', '2026-11-15');
   await expect(range.getByRole('button', { name: '应用', exact: true })).toBeDisabled();
   await expect(range.getByText('起始时间晚于结束时间', { exact: false })).toBeVisible();
@@ -157,9 +160,9 @@ test('admin preset dropdowns keep exact local times, UTC boundaries and page-spe
   await expect(page.getByRole('button', { name: /^(?:选择)?起始日期$/ })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '快捷时间范围', exact: true })).toHaveCount(0);
   await chooseDate(page, '起始日期', '2026-11-10');
-  await page.getByLabel('起始时分', { exact: true }).fill('09:15');
+  await fillDateTime(page.getByLabel('起始时分', { exact: true }), '09:15');
   await chooseDate(page, '结束日期', '2026-11-11');
-  await page.getByLabel('结束时分', { exact: true }).fill('10:30');
+  await fillDateTime(page.getByLabel('结束时分', { exact: true }), '10:30');
   const logWindow = page.waitForResponse(response => response.url().includes('/api/admin/log-workspace/system?') && response.url().includes('from='));
   await page.getByRole('group', { name: '时间范围', exact: true }).getByRole('button', { name: '应用', exact: true }).click();
   const logResult = await logWindow; expect(logResult.status()).toBe(200);

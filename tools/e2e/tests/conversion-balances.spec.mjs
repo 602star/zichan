@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 
 test.setTimeout(480_000);
@@ -110,7 +111,7 @@ test('conversion balances, saved metadata, compact rates and responsive details'
   const opening = page.getByRole('dialog', { name: '核对成本起点', exact: true });
   expect((await opening.boundingBox()).width).toBe(390);
   const nextDay = await page.evaluate(() => { const day = new Date(); day.setDate(day.getDate() + 1); return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-'); });
-  await opening.getByLabel('成本起点日期', { exact: true }).fill(nextDay);
+  await fillDateTime(opening.getByLabel('成本起点日期', { exact: true }), nextDay);
   await opening.getByRole('button', { name: '核对余额与已有成本' }).click();
   await expect(opening.getByLabel('USDT 批次 1 保留未知成本')).toBeChecked();
   await opening.getByLabel('USDT 批次 1 原始成本').fill('70');
@@ -233,8 +234,8 @@ test('cost opening, encrypted draft, retained continuous conversion and whole-gr
   await page.locator('.zc-sidebar nav button').filter({ hasText: '资产转换' }).click();
   await page.getByRole('button', { name: '启用统一成本核算', exact: true }).click();
   const opening = page.getByRole('dialog', { name: '核对成本起点', exact: true });
-  await opening.getByLabel('成本起点日期', { exact: true }).fill('2026-01-01');
-  await opening.getByLabel('成本起点时间', { exact: true }).fill('00:00:00');
+  await fillDateTime(opening.getByLabel('成本起点日期', { exact: true }), '2026-01-01');
+  await fillDateTime(opening.getByLabel('成本起点时间', { exact: true }), '00:00:00');
   await opening.getByRole('button', { name: '核对余额与已有成本', exact: true }).click();
   await opening.getByRole('button', { name: '预览启用结果', exact: true }).click();
   await opening.getByRole('button', { name: '确认成本起点', exact: true }).click();
@@ -308,7 +309,7 @@ test('cost opening, encrypted draft, retained continuous conversion and whole-gr
   detail = page.getByRole('dialog', { name: '连续转换已编辑', exact: true });
   await detail.getByRole('button', { name: '整组编辑', exact: true }).click();
   form = page.getByRole('dialog', { name: '编辑资产转换', exact: true });
-  await form.getByLabel('日期', { exact: true }).fill('2026-08-01');
+  await fillDateTime(form.getByLabel('日期', { exact: true }), '2026-08-01');
   await form.getByRole('button', { name: '预览影响', exact: true }).click();
   await expect(form.getByText('账面价值的条件已变化，请重新确认，或清除后以未知成本保存', { exact: true })).toBeVisible();
   await expect(form.getByLabel('账面价值折算')).toBeFocused();

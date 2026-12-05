@@ -108,7 +108,7 @@ test('compact entry keeps essentials visible and optional controls reversible', 
   await time.getByRole('button', { name: '08时', exact: true }).click();
   await time.getByRole('button', { name: '05分', exact: true }).click();
   await time.getByRole('button', { name: '确定时间', exact: true }).click();
-  await expect(form.getByLabel('日期', { exact: true })).toHaveText('2026-11-22');
+  await expectDateTimeValue(form.getByLabel('日期', { exact: true }), '2026-11-22');
   await expect(form.getByLabel('交易时间', { exact: true })).toHaveText('08:05');
 
   await expect(form.getByRole('button', { name: '字段模式：常用', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -135,7 +135,7 @@ test('compact entry keeps essentials visible and optional controls reversible', 
   await expect(form.locator('.zc-entry-draft')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('draft-phone.png') });
   await pending.getByRole('button', { name: '恢复', exact: true }).click();
-  await expect(form.getByLabel('日期', { exact: true })).toHaveText('2026-11-22');
+  await expectDateTimeValue(form.getByLabel('日期', { exact: true }), '2026-11-22');
   await expect(form.getByLabel('交易时间', { exact: true })).toHaveText('08:05');
   await expect(location).toHaveValue('江边咖啡店');
   await form.getByRole('button', { name: '收起草稿恢复提示', exact: true }).click();
@@ -191,3 +191,4 @@ test('320px dark entry and category choices stay visible without horizontal over
   await picker.getByRole('option', { name: '买菜食材', exact: true }).click();
   await expect(form.getByLabel(/^分类/).locator('svg.lucide-salad')).toHaveCount(1);
 });
+import { expectDateTimeValue } from '../date-time-controls.mjs';

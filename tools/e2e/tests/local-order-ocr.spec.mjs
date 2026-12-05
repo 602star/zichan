@@ -1,3 +1,4 @@
+import { expectDateTimeValue } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { entry, receipt, addAndExtract, ORDER, TRACKING } from './local-order-helpers.mjs';
 test.setTimeout(180_000);
@@ -19,7 +20,7 @@ test('extracts the current attachment locally, works offline and protects prior 
   });
   const panel = await addAndExtract(page, form, await receipt(page));
   await expect(panel.getByLabel('实付金额候选', { exact: true })).toHaveValue('49.9');
-  await expect(panel.getByLabel('交易日期候选', { exact: true })).toHaveValue('2026-11-25');
+  await expectDateTimeValue(panel.getByLabel('交易日期候选', { exact: true }), '2026-11-25');
   await panel.getByLabel('附件保留与隐私', { exact: true }).selectOption('none');
   await panel.getByRole('button', { name: '填入信息并移除图片', exact: true }).click();
   await expect(form.getByLabel(/^金额/)).toHaveValue('49.9');

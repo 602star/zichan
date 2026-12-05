@@ -1,3 +1,4 @@
+import { fillDateTime, expectDateTimeValue } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger, openTransactions } from './helpers.mjs';
 
@@ -89,7 +90,7 @@ test.describe('mobile date/time and spending', () => {
     await date.getByRole('button', { name: '昨天', exact: true }).click();
     await page.screenshot({ path: test.info().outputPath('date-phone.png'), fullPage: false });
     await date.getByRole('button', { name: '取消', exact: true }).click();
-    await expect(form.getByLabel('日期', { exact: true })).toHaveText('2026-11-13');
+    await expectDateTimeValue(form.getByLabel('日期', { exact: true }), '2026-11-13');
   });
 
   test('full entry picker supports year/month/day at 320px and dark mode', async ({ page }) => {
@@ -109,7 +110,7 @@ test.describe('mobile date/time and spending', () => {
     await date.getByRole('button', { name: '2024-02-29', exact: true }).click();
     await page.screenshot({ path: test.info().outputPath('date-dark-320.png'), fullPage: false });
     await date.getByRole('button', { name: /^确定日期/ }).click();
-    await expect(form.getByLabel('日期', { exact: true })).toHaveText('2024-02-29');
+    await expectDateTimeValue(form.getByLabel('日期', { exact: true }), '2024-02-29');
     await expect(form.getByLabel(/^金额/)).toHaveValue('12');
   });
 });
@@ -118,11 +119,11 @@ test('desktop retains keyboard date and time entry', async ({ page }) => {
   await openTransactions(page);
   await page.locator('#transaction-records').getByRole('button', { name: /^\+ 记(账|支出)$/ }).click();
   const form = page.getByRole('dialog', { name: /^新增 · 日常(收支|支出)$/ });
-  await form.getByLabel('日期', { exact: true }).fill('2026-11-12');
+  await fillDateTime(form.getByLabel('日期', { exact: true }), '2026-11-12');
   await form.getByRole('button', { name: '字段模式：完整', exact: true }).click();
-  await form.getByLabel('交易时间', { exact: true }).fill('09:35');
-  await expect(form.getByLabel('日期', { exact: true })).toHaveValue('2026-11-12');
-  await expect(form.getByLabel('交易时间', { exact: true })).toHaveValue('09:35');
+  await fillDateTime(form.getByLabel('交易时间', { exact: true }), '09:35');
+  await expectDateTimeValue(form.getByLabel('日期', { exact: true }), '2026-11-12');
+  await expectDateTimeValue(form.getByLabel('交易时间', { exact: true }), '09:35');
   await expect(page.locator('.zc-datetime-panel')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('datetime-desktop.png'), fullPage: false });
 });

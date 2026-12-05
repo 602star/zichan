@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
 
@@ -15,8 +16,8 @@ async function ownAccount(page, name, kind = 'bank') {
   await setup.getByLabel('账户类型', { exact: true }).selectOption(kind);
   await setup.getByLabel('账户名称', { exact: true }).fill(name);
   await setup.getByLabel('当前余额', { exact: true }).fill('0');
-  await setup.getByLabel('余额日期', { exact: true }).fill('2026-11-15');
-  await setup.getByLabel('余额时间', { exact: true }).fill('08:00');
+  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), '2026-11-15');
+  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '08:00');
   await setup.getByLabel('今后支出默认使用这个账户', { exact: true }).check();
   await setup.getByLabel('今后收入默认使用这个账户', { exact: true }).check();
   await setup.getByRole('button', { name: '保存并开始使用', exact: true }).click();
@@ -89,8 +90,8 @@ test('reconciliation explains outstanding postings, resets adjustment consent an
   const setup = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
   await setup.getByLabel('账户名称', { exact: true }).fill('核对用钱包');
   await setup.getByLabel('当前余额', { exact: true }).fill('1000');
-  await setup.getByLabel('余额日期', { exact: true }).fill('2026-11-15');
-  await setup.getByLabel('余额时间', { exact: true }).fill('08:00');
+  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), '2026-11-15');
+  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '08:00');
   await setup.getByLabel('今后支出默认使用这个账户', { exact: true }).check();
   await setup.getByRole('button', { name: '保存并开始使用', exact: true }).click();
   await expect(setup).toBeHidden();
@@ -113,7 +114,7 @@ test('reconciliation explains outstanding postings, resets adjustment consent an
   await expect(reconcile).toBeHidden();
   await expect(detail(page)).toContainText('850.00 CNY');
   await detail(page).getByRole('button', { name: '核对账单', exact: true }).click();
-  await reconcile.getByLabel('账单截止日', { exact: true }).fill('2026-11-17');
+  await fillDateTime(reconcile.getByLabel('账单截止日', { exact: true }), '2026-11-17');
   await reconcile.getByLabel('账单期末余额', { exact: true }).fill('880');
   await reconcile.getByRole('button', { name: '勾选当前列表', exact: true }).click();
   await expect(metric(reconcile, '余额基准')).toHaveText('900.00 CNY');

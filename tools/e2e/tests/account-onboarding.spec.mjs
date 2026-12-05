@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { readCalendarDate, expectCalendarDate } from '../calendar-controls.mjs';
 import { restoreEntryDraft } from './helpers.mjs';
 import { test, expect } from './fixtures.mjs';
@@ -31,7 +32,7 @@ test('default accounts first, then a wallet and historical attribution', async (
   await expect(entry.getByLabel('交易时间', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/account-onboarding-simple-entry.png', fullPage: true });
   await entry.getByLabel(/^金额/).fill('400');
-  await entry.getByLabel(/^日期/).fill('2026-09-17');
+  await fillDateTime(entry.getByLabel(/^日期/), '2026-09-17');
   await entry.getByLabel('描述', { exact: true }).fill('昨日微信消费');
   await entry.getByRole('button', { name: '保存', exact: true }).last().click();
   await expect(entry).toBeHidden();
@@ -46,8 +47,8 @@ test('default accounts first, then a wallet and historical attribution', async (
   await setup.getByLabel('账户类型').selectOption('wallet');
   await setup.getByLabel('账户名称').fill('微信零钱');
   await setup.getByLabel('当前余额').fill('1200');
-  await setup.getByLabel('余额日期', { exact: true }).fill('2026-09-18');
-  await setup.getByLabel('余额时间', { exact: true }).fill('14:30');
+  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), '2026-09-18');
+  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '14:30');
   await setup.getByLabel('今后支出默认使用这个账户').check();
   await setup.getByRole('button', { name: '保存并开始使用' }).click();
   await expect(setup).toBeHidden();
@@ -73,8 +74,8 @@ test('default accounts first, then a wallet and historical attribution', async (
   await page.getByRole('tab', { name: '账户资料', exact: true }).click();
   await page.getByRole('button', { name: '从更早日期核算', exact: true }).click();
   const earlier = page.getByRole('dialog', { name: '从更早日期核算' });
-  await earlier.getByLabel('更早的余额日期', { exact: true }).fill('2026-09-16');
-  await earlier.getByLabel('更早的余额时间', { exact: true }).fill('08:00');
+  await fillDateTime(earlier.getByLabel('更早的余额日期', { exact: true }), '2026-09-16');
+  await fillDateTime(earlier.getByLabel('更早的余额时间', { exact: true }), '08:00');
   await earlier.getByLabel('当时实际余额').fill('1500');
   await earlier.getByRole('button', { name: '预览核对差额' }).click();
   await expect(earlier.getByText('与原已知余额的差额：-100')).toBeVisible();
@@ -181,6 +182,7 @@ test('clear other filters preserves dates while resetting drill and advanced con
   await expect(page.locator('.zc-drill-crumbs')).toBeVisible();
   const filterToggle = page.locator('.zc-transaction-filter-toggle');
   if (await filterToggle.getAttribute('aria-expanded') === 'false') await filterToggle.click();
+  await page.getByLabel('快捷时间范围', { exact: true }).selectOption('custom');
   await page.getByLabel('流水类型', { exact: true }).selectOption('income');
   await page.getByLabel('流水账户', { exact: true }).selectOption({ label: '默认收入账户' });
   await page.getByLabel('流水状态', { exact: true }).selectOption('pending');
@@ -224,8 +226,8 @@ test('clear other filters preserves dates while resetting drill and advanced con
     await timeRangeBtn.click();
     await page.getByRole('option', { name: '全部时间', exact: true }).click();
   }
-  await expectCalendarDate(page, '开始日期', '');
-  await expectCalendarDate(page, '结束日期', '');
+  await expect(page.getByLabel('开始日期', { exact: true })).toBeHidden();
+  await expect(page.getByLabel('结束日期', { exact: true })).toBeHidden();
   if (await timeRangeBtn.evaluate((node) => node.tagName) === 'SELECT') {
     await expect(timeRangeBtn).toHaveValue('all');
   } else {
@@ -241,7 +243,7 @@ test('a newly defaulted account is used after a draft and its spending reaches b
   await page.getByRole('button', { name: '记第一笔', exact: true }).click();
   let entry = page.getByRole('dialog');
   await entry.getByLabel(/^金额/).fill('100');
-  await entry.getByLabel(/^日期/).fill(yesterday);
+  await fillDateTime(entry.getByLabel(/^日期/), yesterday);
   await entry.getByLabel('描述', { exact: true }).fill('起点前补记');
   await entry.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('button', { name: '保留草稿', exact: true }).click();
@@ -251,8 +253,8 @@ test('a newly defaulted account is used after a draft and its spending reaches b
   expect(await setup.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
   await setup.getByLabel('账户名称').fill('默认测试银行卡');
   await setup.getByLabel('当前余额').fill('1000');
-  await setup.getByLabel('余额日期', { exact: true }).fill(today);
-  await setup.getByLabel('余额时间', { exact: true }).fill('00:00');
+  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), today);
+  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '00:00');
   await setup.getByLabel('今后支出默认使用这个账户').check();
   await setup.getByLabel('今后收入默认使用这个账户').check();
   await page.screenshot({ path: 'test-results/account-setup-opaque.png' });

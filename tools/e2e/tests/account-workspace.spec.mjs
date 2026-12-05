@@ -1,3 +1,4 @@
+import { fillDateTime } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger } from './helpers.mjs';
 
@@ -24,8 +25,8 @@ async function addAccount(page, name, amount, kind = 'bank') {
   await form.getByRole('combobox', { name: '账户类型', exact: true }).selectOption(kind);
   await form.getByLabel('账户名称', { exact: true }).fill(name);
   await form.getByLabel('当前余额', { exact: true }).fill(amount);
-  await form.getByLabel('余额日期', { exact: true }).fill('2026-11-15');
-  await form.getByLabel('余额时间', { exact: true }).fill('08:00');
+  await fillDateTime(form.getByLabel('余额日期', { exact: true }), '2026-11-15');
+  await fillDateTime(form.getByLabel('余额时间', { exact: true }), '08:00');
   await form.getByRole('button', { name: '保存并开始使用', exact: true }).click();
   await expect(form).toBeHidden();
 }

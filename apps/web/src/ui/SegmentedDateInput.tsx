@@ -69,13 +69,22 @@ export function SegmentedDateInput({
 }) {
   const [draft, setDraft] = useState<DateSegmentDraft>(() => draftFromValue(value));
   const freshRef = useRef<Record<DateSegment, boolean>>({ year: true, month: true, day: true });
+  const emittedValue = useRef<string | undefined>(undefined);
   const groupRef = useRef<HTMLSpanElement>(null);
   const segRefs = useRef<Record<DateSegment, HTMLSpanElement | null>>({ year: null, month: null, day: null });
 
   useEffect(() => {
+    const echoed = emittedValue.current === value;
+    emittedValue.current = undefined;
+    if (echoed) return;
     setDraft(draftFromValue(value));
     freshRef.current = { year: true, month: true, day: true };
   }, [value]);
+
+  const changeValue = (next: string) => {
+    emittedValue.current = next;
+    onChange(next);
+  };
 
   useImperativeHandle(inputRef, () => ({
     focus(options?: FocusOptions) {
@@ -93,12 +102,12 @@ export function SegmentedDateInput({
     const complete = valueFromDraft(nextDraft);
     if (complete) {
       if (isDateWithinBounds(complete, min, max) && complete !== value) {
-        onChange(complete);
+        changeValue(complete);
       }
       return;
     }
     if (!nextDraft.year && !nextDraft.month && !nextDraft.day && !required && value) {
-      onChange('');
+      changeValue('');
     }
   };
 
@@ -169,7 +178,7 @@ export function SegmentedDateInput({
       const next = draftFromValue(parsed);
       setDraft(next);
       freshRef.current = { year: true, month: true, day: true };
-      if (parsed !== value) onChange(parsed);
+      if (parsed !== value) changeValue(parsed);
     }
   };
 
@@ -179,9 +188,9 @@ export function SegmentedDateInput({
     const complete = valueFromDraft(draft);
     if (complete && isDateWithinBounds(complete, min, max)) {
       setDraft(draftFromValue(complete));
-      if (complete !== value) onChange(complete);
+      if (complete !== value) changeValue(complete);
     } else if (!draft.year && !draft.month && !draft.day && !required) {
-      if (value) onChange('');
+      if (value) changeValue('');
     } else {
       setDraft(draftFromValue(value));
     }
@@ -202,6 +211,8 @@ export function SegmentedDateInput({
       aria-describedby={describedBy}
       aria-disabled={disabled || undefined}
       className={`zc-date-segments ${className}`.trim()}
+      // Segments handle focus themselves; a wrapping label must not activate the sibling picker button.
+      onClick={(event) => event.preventDefault()}
       onMouseDown={(event) => {
         if (disabled) return;
         if (event.target === groupRef.current) {

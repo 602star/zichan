@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { expectDateTimeValue } from '../date-time-controls.mjs';
 import { test, expect } from './fixtures.mjs';
 import { openLedger, openTransactions, restoreEntryDraft } from './helpers.mjs';
 
@@ -46,7 +47,7 @@ test('opens the full account-aware form from the quick-entry action', async ({ p
   const form = page.getByRole('dialog', { name: '新增 · 日常收支' });
   await expect(form).toBeVisible();
   await expect(form.getByLabel('收付款账户')).toBeVisible();
-  await expect(form.getByLabel('交易时间', { exact: true })).toHaveValue(/12:15/);
+  await expectDateTimeValue(form.getByLabel('交易时间', { exact: true }), '12:15');
   await form.getByLabel('分类').click();
   await expect(page.getByRole('dialog', { name: '选择分类', exact: true }).getByLabel('搜索分类', { exact: true })).toBeVisible();
   await expect(page.locator('.zc-category-picker-grid')).toBeVisible();
