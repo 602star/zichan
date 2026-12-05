@@ -36,7 +36,105 @@ function streamingSource() {
   return { write: (text: string) => writer.enqueue(Buffer.from(text)), close: () => writer.close(), aborted: () => signal.aborted };
 }
 
+async function withGithubSource(run: () => Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), 'zichan-github-source-'));
+  try {
+    delete process.env.UPDATE_FEED_DIR;
+    delete process.env.UPDATE_FEED_URL;
+    process.env.UPDATE_GITHUB_REPO = 'example/private';
+    process.env.UPDATE_GITHUB_TOKEN_FILE = join(directory, 'token');
+    await writeFile(process.env.UPDATE_GITHUB_TOKEN_FILE, 'github_pat_' + 'A'.repeat(32));
+    await run();
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
 describe('update sources', () => {
+  it('queries latest or an exact tag without downloading the release list', async () => {
+    await withGithubSource(async () => {
+      const fetch = vi.fn(async (url: string) => {
+        if (url.endsWith('/releases/latest')) return Response.json({ tag_name: 'v0.9.2', draft: false, prerelease: false,
+          assets: [{ id: 92, name: 'latest.json', size: 6 }] });
+        if (url.endsWith('/releases/tags/v0.3.0')) return Response.json({ tag_name: 'v0.3.0', draft: false, prerelease: false,
+          assets: [{ id: 30, name: 'zichan-0.3.0.json', size: 3 }] });
+        if (url.endsWith('/assets/92')) return new Response('signed');
+        if (url.endsWith('/assets/30')) return new Response('old');
+        throw new Error(`Unexpected request ${url}`);
+      });
+      vi.stubGlobal('fetch', fetch);
+      expect((await readUpdateAsset('latest.json', 4096)).toString()).toBe('signed');
+      expect((await readUpdateAsset('zichan-0.3.0.json', 1024, '0.3.0')).toString()).toBe('old');
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        'https://api.github.com/repos/example/private/releases/latest',
+        'https://api.github.com/repos/example/private/releases/assets/92',
+        'https://api.github.com/repos/example/private/releases/tags/v0.3.0',
+        'https://api.github.com/repos/example/private/releases/assets/30',
+      ]);
+      await expect(readUpdateAsset('latest.json', 4096, '../latest')).rejects.toThrow('仅支持稳定版本号');
+      expect(fetch).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  it.each([
+    { tag_name: 'v0.9.2', draft: true },
+    { tag_name: 'v0.9.2', prerelease: true },
+    { tag_name: 'v0.9.2-beta' },
+    { tag_name: 92 },
+    { tag_name: 'v0.9.1' },
+  ])('rejects an invalid or mismatched single release: %j', async (patch) => {
+    await withGithubSource(async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ draft: false, prerelease: false, assets: [], ...patch })));
+      await expect(readUpdateAsset('latest.json', 4096, '0.9.2')).rejects.toThrow('没有可用的稳定版发布');
+    });
+  });
+
+  it('accepts a release list larger than one MiB and filters unstable entries', async () => {
+    await withGithubSource(async () => {
+      const releases = [
+        { tag_name: 'v0.9.2', draft: false, prerelease: false, assets: [], body: 'x'.repeat(1024 * 1024) },
+        { tag_name: 'v0.9.3', draft: true, prerelease: false, assets: [] },
+        { tag_name: 'v0.9.4', draft: false, prerelease: true, assets: [] },
+        { tag_name: 95, assets: [] },
+      ];
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(releases)));
+      expect(await listUpdateFeedVersions()).toEqual(['0.9.2']);
+    });
+  });
+
+  it('reports the release list stage and byte limit when a streamed response exceeds sixteen MiB', async () => {
+    await withGithubSource(async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(16 * 1024 * 1024));
+          controller.enqueue(new Uint8Array(1));
+          controller.close();
+        },
+      }))));
+      await expect(listUpdateFeedVersions()).rejects.toThrow('GitHub 发布列表：已接收 16777217 字节，上限 16777216 字节');
+    });
+  });
+
+  it('keeps GitHub list metadata on a thirty-second total timeout despite its larger size limit', async () => {
+    await withGithubSource(async () => {
+      vi.useFakeTimers();
+      let writer!: ReadableStreamDefaultController<Uint8Array>;
+      let started!: () => void;
+      const ready = new Promise<void>((resolve) => { started = resolve; });
+      vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+        const stream = new ReadableStream<Uint8Array>({ start(controller) { writer = controller; } });
+        init.signal!.addEventListener('abort', () => writer.error(init.signal!.reason), { once: true });
+        started();
+        return new Response(stream);
+      }));
+      const failed = expect(listUpdateFeedVersions()).rejects.toThrow('GitHub 发布列表请求超时');
+      await ready;
+      await vi.advanceTimersByTimeAsync(20_000);
+      writer.enqueue(Buffer.from('['));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await failed;
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('keeps receiving a slow artifact for more than ten minutes and clears its timer on completion', async () => {
     const source = streamingSource();
     const result = readUpdateAsset('zichan-0.7.6.json', 512 * 1024 * 1024);
@@ -116,6 +214,8 @@ describe('update sources', () => {
       const calls: Array<{ url: string; authorization?: string }> = [];
       vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
         calls.push({ url: input, authorization: new Headers(init?.headers).get('authorization') ?? undefined });
+        if (input.endsWith('/releases/latest')) return new Response(JSON.stringify({ tag_name: 'v0.4.1', draft: false, prerelease: false,
+          assets: [{ id: 7, name: 'latest.json', size: 6 }] }));
         if (input.endsWith('/releases?per_page=100')) return new Response(JSON.stringify([
           { tag_name: 'v0.3.5', draft: false, prerelease: false,
             assets: [{ id: 6, name: 'latest.json', size: 6 }] },
@@ -143,9 +243,9 @@ describe('update sources', () => {
       process.env.UPDATE_GITHUB_REPO = 'example/private';
       process.env.UPDATE_GITHUB_TOKEN_FILE = join(directory, 'token');
       await writeFile(process.env.UPDATE_GITHUB_TOKEN_FILE, 'github_pat_' + 'A'.repeat(32));
-      vi.stubGlobal('fetch', vi.fn(async (input: string) => input.endsWith('/releases?per_page=100')
-        ? new Response(JSON.stringify([{ tag_name: 'v0.3.3', draft: false, prerelease: false,
-          assets: [{ id: 7, name: 'latest.json', size: 6 }] }]))
+      vi.stubGlobal('fetch', vi.fn(async (input: string) => input.endsWith('/releases/latest')
+        ? new Response(JSON.stringify({ tag_name: 'v0.3.3', draft: false, prerelease: false,
+          assets: [{ id: 7, name: 'latest.json', size: 6 }] }))
         : new Response(null, { status: 302, headers: { location: 'https://example.invalid/collect' } })));
       await expect(readUpdateAsset('latest.json', 4096)).rejects.toThrow('重定向地址不可信');
     } finally { await rm(directory, { recursive: true, force: true }); }

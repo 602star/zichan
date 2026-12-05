@@ -7,6 +7,7 @@ import { acquireMaintenanceLock } from './maintenance-lock.js';
 import { readUpdateAsset, listUpdateFeedVersions, updateSourceConfigured, UPDATE_FEED_LIMIT } from './update-source.js';
 
 const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024;
+const MAX_RELEASE_FILES = 20_000;
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const ASSET = /^zichan-(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.json$/;
 const FILE = /^(?:dist\/(?:server|maintenance)\.mjs|web-dist\/[A-Za-z0-9._/-]+)$/;
@@ -95,7 +96,10 @@ export function parseRelease(bytes: Buffer, expected: Feed): Release {
   if (release.format !== 'zichan-release-v1' || release.version !== expected.version
     || release.schema?.version !== CURRENT_SERVER_SCHEMA || release.schema?.name !== CURRENT_SERVER_SCHEMA_NAME
     || !Array.isArray(release.files)
-    || release.files.length < 2 || release.files.length > 500) throw new Error('更新包内容无效');
+    || release.files.length < 2) throw new Error('更新包内容无效');
+  if (release.files.length > MAX_RELEASE_FILES) {
+    throw new Error(`更新包文件数量超过上限（共 ${release.files.length} 个，上限 ${MAX_RELEASE_FILES} 个）`);
+  }
   const names = new Set<string>();
   let decoded = 0;
   // Avoid repeated groups: large bundled resources can overflow the regexp stack.

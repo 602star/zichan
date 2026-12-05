@@ -2,33 +2,27 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 const MAX_FEED_BYTES = 4096;
+const MAX_GITHUB_RELEASE_BYTES = 1024 * 1024;
+const MAX_GITHUB_LIST_BYTES = 16 * 1024 * 1024;
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const RELEASE_ASSET = /^zichan-(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.json$/;
 const FEED_ASSET = /^zichan-(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.feed\.json$/;
 
-function compareVersions(left: string, right: string): number {
-  const leftParts = left.split('.').map(BigInt);
-  const rightParts = right.split('.').map(BigInt);
-  for (let index = 0; index < 3; index += 1) {
-    if (leftParts[index]! > rightParts[index]!) return 1;
-    if (leftParts[index]! < rightParts[index]!) return -1;
-  }
-  return 0;
-}
-
 interface GithubAsset { id: number; name: string; size: number }
 interface GithubRelease { tag_name: string; draft: boolean; prerelease: boolean; assets: GithubAsset[] }
 
-async function boundedResponse(url: string, limit: number, init?: RequestInit,
+type UpdateResource = '更新包' | '更新清单' | 'GitHub 发布信息' | 'GitHub 发布列表';
+
+async function boundedResponse(url: string, limit: number, resource: UpdateResource, init?: RequestInit,
   onProgress?: (received: number, total?: number) => void, allowGithubAssetRedirect = false): Promise<Buffer> {
-  const artifact = limit > 1024 * 1024;
+  const artifact = resource === '更新包';
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const resetTimeout = () => {
     clearTimeout(timer);
     timer = setTimeout(() => controller.abort(new Error(artifact
       ? '更新包连续 10 分钟未收到数据，下载已超时'
-      : '更新清单请求超时')), artifact ? 10 * 60_000 : 30_000);
+      : `${resource}请求超时`)), artifact ? 10 * 60_000 : 30_000);
     timer.unref();
   };
   resetTimeout();
@@ -42,7 +36,7 @@ async function boundedResponse(url: string, limit: number, init?: RequestInit,
       if (target.protocol !== 'https:' || !['release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(target.hostname)) {
         throw new Error('更新源重定向地址不可信');
       }
-      return boundedResponse(target.href, limit, undefined, onProgress);
+      return boundedResponse(target.href, limit, resource, undefined, onProgress);
     }
     if (!response.ok || !response.body) throw new Error(`更新源响应 HTTP ${response.status}`);
     const chunks: Buffer[] = [];
@@ -54,7 +48,7 @@ async function boundedResponse(url: string, limit: number, init?: RequestInit,
       if (!bytes.length) continue;
       if (artifact) resetTimeout();
       size += bytes.length;
-      if (size > limit) throw new Error('更新文件超过大小限制');
+      if (size > limit) throw new Error(`更新文件超过大小限制（${resource}：已接收 ${size} 字节，上限 ${limit} 字节）`);
       chunks.push(bytes);
       onProgress?.(size, total);
     }
@@ -88,20 +82,37 @@ function githubRepo(): string {
 }
 
 async function githubReleases(): Promise<GithubRelease[]> {
-  const response = await boundedResponse(`https://api.github.com/repos/${githubRepo()}/releases?per_page=100`, 1024 * 1024,
+  const response = await boundedResponse(`https://api.github.com/repos/${githubRepo()}/releases?per_page=100`, MAX_GITHUB_LIST_BYTES, 'GitHub 发布列表',
     { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${await githubToken()}`, 'User-Agent': 'zichan-updater' } });
   const releases = JSON.parse(response.toString('utf8')) as GithubRelease[];
   if (!Array.isArray(releases)) throw new Error('GitHub 发布列表无效');
-  return releases.filter((release) => release && !release.draft && !release.prerelease
-    && VERSION.test(release.tag_name?.slice(1) ?? '') && release.tag_name.startsWith('v')
-    && Array.isArray(release.assets));
+  return releases.filter(isStableRelease);
+}
+
+function isStableRelease(release: GithubRelease): boolean {
+  return Boolean(release && !release.draft && !release.prerelease
+    && typeof release.tag_name === 'string' && release.tag_name.startsWith('v')
+    && VERSION.test(release.tag_name.slice(1)) && Array.isArray(release.assets));
+}
+
+async function githubRelease(version?: string): Promise<GithubRelease> {
+  if (version !== undefined && !VERSION.test(version)) throw new Error('仅支持稳定版本号');
+  const endpoint = version === undefined ? 'latest' : `tags/v${version}`;
+  const response = await boundedResponse(`https://api.github.com/repos/${githubRepo()}/releases/${endpoint}`,
+    MAX_GITHUB_RELEASE_BYTES, 'GitHub 发布信息',
+    { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${await githubToken()}`, 'User-Agent': 'zichan-updater' } });
+  const release = JSON.parse(response.toString('utf8')) as GithubRelease;
+  if (!isStableRelease(release) || (version !== undefined && release.tag_name !== `v${version}`)) {
+    throw new Error('GitHub 没有可用的稳定版发布');
+  }
+  return release;
 }
 
 async function githubAsset(release: GithubRelease, name: string, limit: number,
   onProgress?: (received: number, total?: number) => void): Promise<Buffer> {
   const asset = release.assets.find((entry) => entry.name === name);
   if (!asset || !Number.isSafeInteger(asset.id) || asset.size > limit) throw new Error(`GitHub 发布缺少有效资产 ${name}`);
-  return boundedResponse(`https://api.github.com/repos/${githubRepo()}/releases/assets/${asset.id}`, limit,
+  return boundedResponse(`https://api.github.com/repos/${githubRepo()}/releases/assets/${asset.id}`, limit, RELEASE_ASSET.test(name) ? '更新包' : '更新清单',
     { headers: { Accept: 'application/octet-stream', Authorization: `Bearer ${await githubToken()}`, 'User-Agent': 'zichan-updater' } }, onProgress, true);
 }
 
@@ -112,9 +123,11 @@ export async function readUpdateAsset(name: string, limit: number, version?: str
   if (source === 'directory') {
     const directory = resolve(process.env.UPDATE_FEED_DIR!.trim());
     const file = join(directory, name);
-    if ((await stat(file)).size > limit) throw new Error('更新文件超过大小限制');
+    const resource: UpdateResource = RELEASE_ASSET.test(name) ? '更新包' : '更新清单';
+    const fileSize = (await stat(file)).size;
+    if (fileSize > limit) throw new Error(`更新文件超过大小限制（${resource}：文件 ${fileSize} 字节，上限 ${limit} 字节）`);
     const bytes = await readFile(file);
-    if (bytes.length > limit) throw new Error('更新文件超过大小限制');
+    if (bytes.length > limit) throw new Error(`更新文件超过大小限制（${resource}：文件 ${bytes.length} 字节，上限 ${limit} 字节）`);
     onProgress?.(bytes.length, bytes.length);
     return bytes;
   }
@@ -124,13 +137,9 @@ export async function readUpdateAsset(name: string, limit: number, version?: str
       || basename(url.pathname) !== 'latest.json' || url.search || url.hash) {
       throw new Error('远程更新源必须是 HTTPS latest.json');
     }
-    return boundedResponse(new URL(name, url).href, limit, undefined, onProgress);
+    return boundedResponse(new URL(name, url).href, limit, RELEASE_ASSET.test(name) ? '更新包' : '更新清单', undefined, onProgress);
   }
-  const releases = await githubReleases();
-  const release = version
-    ? releases.find((entry) => entry.tag_name === `v${version}`)
-    : releases.sort((a, b) => compareVersions(b.tag_name.slice(1), a.tag_name.slice(1)))[0];
-  if (!release) throw new Error('GitHub 没有可用的稳定版发布');
+  const release = await githubRelease(version);
   return githubAsset(release, name, limit, onProgress);
 }
 

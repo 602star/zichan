@@ -14,14 +14,18 @@ if (basename(packagePath) !== artifact) throw new Error('候选包文件名与�
 if ((await stat(resolve(packagePath))).size > 512 * 1024 * 1024) throw new Error('候选包超过 512 MiB');
 const bytes = await readFile(resolve(packagePath));
 if (bytes.length === 0 || bytes.length > 512 * 1024 * 1024) throw new Error('候选包大小无效');
+const MAX_RELEASE_FILES = 20_000;
 const release = JSON.parse(bytes.toString('utf8'));
 if (release?.format !== 'zichan-release-v1' || release.version !== version
   || !Number.isSafeInteger(release.schema?.version) || !release.schema?.name
-  || !Array.isArray(release.files) || release.files.length < 3 || release.files.length > 500
+  || !Array.isArray(release.files) || release.files.length < 3
   || !release.files.some((file) => file.path === 'dist/server.mjs')
   || !release.files.some((file) => file.path === 'dist/maintenance.mjs')
   || !release.files.some((file) => file.path === 'web-dist/index.html')) {
   throw new Error('候选包内容与发布标签不一致');
+}
+if (release.files.length > MAX_RELEASE_FILES) {
+  throw new Error(`候选包文件数量超过上限（共 ${release.files.length} 个，上限 ${MAX_RELEASE_FILES} 个）`);
 }
 const allowedFile = /^(?:dist\/(?:server|maintenance)\.mjs|web-dist\/[A-Za-z0-9._/-]+)$/;
 const names = new Set();
