@@ -12,6 +12,29 @@ import {
 const log = createLogger({ level: 'error', sinks: [nullSink()] });
 
 describe('current development schema baseline', () => {
+  it('upgrades schema 133 while preserving transaction expressions and game cash amounts', async () => {
+    const driver = new NodeSqliteDriver();
+    try {
+      await runMigrations(driver, log);
+      await driver.run("INSERT INTO transactions (id, amount, amount_expression, gross_amount, subsidy_amount) VALUES ('kept', '186', '200-10-4', '200', '14')");
+      await driver.run("INSERT INTO game_records (id, settlement_amount, fee_amount) VALUES ('game-kept', '50', '2')");
+      await driver.exec('ALTER TABLE fixed_asset_events DROP COLUMN amount_expression');
+      await driver.exec('ALTER TABLE fixed_asset_consumables DROP COLUMN amount_expression');
+      await driver.exec('ALTER TABLE game_records DROP COLUMN settlement_amount_expression');
+      await driver.exec('ALTER TABLE game_records DROP COLUMN fee_amount_expression');
+      await driver.run("UPDATE schema_migrations SET version = 133, name = 'current_schema_2026_12_01_amount_expression'");
+      expect(await runMigrations(driver, log)).toBe(1);
+      await assertCurrentSchema(driver);
+      expect(await driver.all('SELECT amount, amount_expression, gross_amount, subsidy_amount FROM transactions')).toEqual([
+        { amount: '186', amount_expression: '200-10-4', gross_amount: '200', subsidy_amount: '14' },
+      ]);
+      expect(await driver.all('SELECT settlement_amount, fee_amount, settlement_amount_expression, fee_amount_expression FROM game_records')).toEqual([
+        { settlement_amount: '50', fee_amount: '2', settlement_amount_expression: null, fee_amount_expression: null },
+      ]);
+      expect(await runMigrations(driver, log)).toBe(0);
+    } finally { await driver.close(); }
+  });
+
   it('preserves schema 128 inventory metadata when adding usage expenses', async () => {
     const driver = new NodeSqliteDriver();
     try {

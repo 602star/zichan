@@ -58,7 +58,7 @@ Indexes cover the hot query columns (FKs + dates): `game_records.season_id`,
 ## 当前 Schema 基线
 
 [migrations.ts](../packages/db/src/migrations.ts) 当前开发基线为
-`current_schema_2026_12_01_amount_expression`（version 133）。已知 127／128／129／130／131／132 提供保留记录的增量升级：先验证旧结构，在同一事务中补齐物品元数据、使用费用与日历结构并更新 marker。新增 `calendar_entries` 保存个人事项与重复规则，`calendar_occurrence_states` 以事项／原期次日期唯一保存完成、跳过与稍后提醒；`settings.calendar_preferences_json` 保存显示偏好。新实体参与同步聚合、审计及加密备份，旧备份可省略日历段。Node SQLite 与真实 sql.js 的旧持久快照、数据保留及重复启动已有回归。其他旧 marker、旧表、缺列、
+`current_schema_2026_12_05_module_amount_expressions`（version 134）。已知 127／128／129／130／131／132／133 提供保留记录的增量升级：先验证旧结构，在同一事务中补齐物品元数据、使用费用与日历结构并更新 marker。新增 `calendar_entries` 保存个人事项与重复规则，`calendar_occurrence_states` 以事项／原期次日期唯一保存完成、跳过与稍后提醒；`settings.calendar_preferences_json` 保存显示偏好。新实体参与同步聚合、审计及加密备份，旧备份可省略日历段。Node SQLite 与真实 sql.js 的旧持久快照、数据保留及重复启动已有回归。其他旧 marker、旧表、缺列、
 多列或额外表时会抛出 `SchemaResetRequiredError`，Web/桌面初始化错误页提供“重置本机开发数据”。Web 端另外会把未加密、
 无法解密或数据密钥不匹配的 IndexedDB 快照标记为需要显式重置，并同时提供重试和返回解锁入口。
 应用不会自动删除账本，也不会猜测性转换旧结构。若数据库已有业务表但缺少 `schema_migrations`，验证会在写入任何 marker
@@ -317,3 +317,5 @@ sell, fixed asset, game record, consistency check, and a critical sync conflict.
 发票字段补充（schema 132）：`transactions.invoice_number`、`invoice_code`、`invoice_date` 为可空文本，分别保存票号、代码与开票日期，参与流水同步、审计与备份。131 → 132 仅新增这三列；开票日期不覆盖交易日期。
 
 金额算式字段补充（schema 133）：`transactions.amount_expression`、`gross_amount`、`subsidy_amount` 均可为空；升级保留既有记录，账务金额继续使用最终实付或实收。
+
+模块金额算式字段补充（schema 134）：`fixed_asset_events.amount_expression`、`fixed_asset_consumables.amount_expression`、`game_records.settlement_amount_expression`、`game_records.fee_amount_expression` 均为可空文本。133 → 134 在核对旧结构后于同一事务内加列并更新 marker，保留既有数据；物品购入、事件和耗材生成的关联流水同时保存算式及应付／应得、补贴／扣减明细，金额仍使用最终净额。

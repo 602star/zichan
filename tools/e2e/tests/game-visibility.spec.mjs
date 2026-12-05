@@ -80,7 +80,7 @@ test('game records remain visible, unassigned history can be assigned, and accou
   await expect(page.getByRole('button', { name: /^查看游戏记录 / })).toHaveCount(2);
   await page.setViewportSize({ width: 390, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  expect(await page.locator('.zc-game-record-row > :nth-child(3)').first().evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(150);
+  expect(await page.locator('.zc-game-record-detail').first().evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(150);
   await page.screenshot({ path: testInfo.outputPath('game-phone.png'), fullPage: true });
   await page.reload();
   await expect(page.getByRole('button', { name: '全部记录', exact: true })).toBeVisible();

@@ -195,6 +195,19 @@ describe('game record ownership', () => {
     expect(form.refreshDefaults?.({ saleProceedsMode: 'cash', itemTradeMode: 'game_currency' }, new Set(['saleProceedsMode']))?.itemTradeMode).toBe('cash');
   });
 
+  it('uses expression net amounts for exchange-rate previews and existing cashflow matches', () => {
+    const snap = makeSnapshot();
+    snap.transactions = [{ ...snap.transactions[0]!, id: 'expression-match', type: 'expense', assetId: snap.ids.gbp, amount: '50' }];
+    const form = gameRecordForm(snap);
+    const values = { recordType: 'buy_currency', gameCurrencyName: '通货', gameCurrencyAmount: '100', settlementAmount: '60-10', settlementAssetId: snap.ids.gbp, feeAmount: '55-5', feeAssetId: snap.ids.gbp };
+    expect(form.summary?.(values)).toContain('1 GBP ≈ 2 通货');
+    for (const key of ['settlementTransactionId', 'feeTransactionId']) {
+      const options = form.fields.find((field) => field.key === key)!.options;
+      expect(typeof options === 'function' ? options(values).map((option) => option.value) : []).toEqual(['expression-match']);
+    }
+    expect(form.summary?.({ ...values, settlementAmount: '60-' })).not.toContain('成交汇率');
+  });
+
   it('keeps separate historical valuations visible in the record stream', () => {
     const snap = makeSnapshot();
     const record = snap.gameRecords[0]!;

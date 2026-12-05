@@ -36,7 +36,7 @@ test('game season saves an optional in-game fee and a paid record without a cash
   const currency = form.getByLabel('实际收支币种');
   const assetId = await currency.locator('option').nth(1).getAttribute('value');
   await currency.selectOption(assetId);
-  await form.getByLabel('实际收支金额').fill('20');
+  await form.getByLabel('实际收支金额').fill('25-5');
   await expect(form.locator('p[role="status"]')).toContainText('成交汇率：1 元 ≈ 50 通货；到账汇率：1 元 ≈ 45 通货');
   await expect(form.getByLabel('收支资金处理')).toHaveValue('create_transaction');
   await expect(form.getByLabel('结算账户')).toHaveCount(0);
@@ -45,6 +45,13 @@ test('game season saves an optional in-game fee and a paid record without a cash
   await form.getByRole('button', { name: '保存', exact: true }).click();
   await expect(form).toBeHidden();
   await expect(page.getByRole('button', { name: '查看游戏记录 付20元到账900通货', exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: '查看游戏记录 付20元到账900通货', exact: true }).click();
+  await page.getByRole('button', { name: '编辑游戏记录', exact: true }).click();
+  form = page.getByRole('dialog', { name: '编辑 · 游戏记录', exact: true });
+  await expect(form.getByLabel('实际收支金额')).toHaveValue('25-5');
+  await form.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '返回赛季', exact: true }).click();
 
   for (const [recordType, quantity, rate, note, valuation] of [
     ['buy_equipment', '100', '2', '赛季初装备', '估值 50'],

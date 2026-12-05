@@ -118,7 +118,7 @@ test('event tasks buy and scrap a tracked battery, change idle status, and archi
   await form.getByLabel('购买日期', { exact: true }).fill('2026-11-15'); await save(form);
   await expect(detail).toContainText('2,799.00');
   await page.getByRole('tab', { name: '记录与凭证', exact: true }).click();
-  const purchase = detail.locator('.zc-fixed-history-records .zc-fixed-record-row').filter({ hasText: '购入配件 · 飞行电池' });
+  const purchase = detail.locator('.zc-fixed-history-records .zc-fixed-history-row').filter({ hasText: '购入配件 · 飞行电池' });
   await expect(purchase).toBeVisible(); await purchase.click();
   form = page.getByRole('dialog').last(); await expect(form.getByLabel(/^名称/)).toHaveValue('飞行电池');
   await form.getByRole('button', { name: '取消', exact: true }).click();
@@ -174,7 +174,7 @@ test('service subscription tasks fit desktop and phones and preserve a paid cove
   await save(form);
   await page.getByRole('tab', { name: '概况', exact: true }).click(); await expect(page.locator('.zc-fixed-item-detail')).toContainText('2,499.00');
   await page.getByRole('tab', { name: '记录与凭证', exact: true }).click();
-  const record = page.locator('.zc-fixed-history-records .zc-fixed-record-row').filter({ hasText: '监控云存储年费' });
+  const record = page.locator('.zc-fixed-history-records .zc-fixed-history-row').filter({ hasText: '监控云存储年费' });
   await expect(record).toContainText('服务期间 2026-11-16 至 2027-11-15'); await record.click();
   form = page.getByRole('dialog', { name: '编辑 · 使用费用记录', exact: true });
   await expect(form.getByLabel(/^服务截止日期/)).toHaveValue('2027-11-15'); await form.getByRole('button', { name: '取消', exact: true }).click();
@@ -325,7 +325,7 @@ test('long meter histories stay bounded and old unpriced readings remain editabl
   }
   await detail.getByRole('button', { name: '查看全部使用费用（26 条）', exact: true }).click();
   await expect(page.getByRole('tab', { name: '记录与凭证', exact: true })).toHaveAttribute('aria-selected', 'true');
-  const rows = detail.locator('.zc-fixed-history-records .zc-fixed-record-row');
+  const rows = detail.locator('.zc-fixed-history-records .zc-fixed-history-row');
   const pager = detail.getByRole('navigation', { name: '物品记录翻页', exact: true });
   await expect(rows).toHaveCount(10); await expect(pager).toContainText('1 / 3');
   await page.screenshot({ path: test.info().outputPath('bounded-history-page-1-320.png'), fullPage: true });

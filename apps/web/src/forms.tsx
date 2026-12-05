@@ -1118,7 +1118,9 @@ const gameDraftRateSummary = (v: Record<string, string>, snap: Snapshot): string
     const quantity = D(v.gameCurrencyAmount || 0);
     if (!gameCanPrice(v) || !quantity.gt(0)) return undefined;
     const derived = !gameUsesManualRate(v);
-    const settlement = D(v.settlementAmount || 0);
+    const parsedSettlement = parseAmountInput(v.settlementAmount, { allowEmpty: true });
+    if (!parsedSettlement.ok) return undefined;
+    const settlement = D(parsedSettlement.netAmount || 0);
     if (derived && !settlement.gt(0)) return undefined;
     const rate = derived ? quantity.div(settlement) : D(v.manualRate || 0);
     const assetId = derived ? v.settlementAssetId : v.rateAssetId;
@@ -1152,7 +1154,8 @@ function gameCashflowTransactionOptions(snap: Snapshot, values: Record<string, s
   const amountMatches = (candidate: string) => {
     if (!amount) return true;
     try {
-      return D(candidate).eq(amount);
+      const parsedAmount = parseAmountInput(amount);
+      return parsedAmount.ok && D(candidate).eq(parsedAmount.netAmount);
     } catch {
       return false;
     }
