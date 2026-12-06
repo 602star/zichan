@@ -10,6 +10,11 @@
 - 霞鹜文楷字体按 `unicode-range` 切片与 SW 预缓存瘦身：新增 `scripts/split-wenkai-font.mjs`，将 10.08 MB 单文件 `wenkai-screen-1.530-full.woff2` 切分为 108 个 `unicode-range` 分片，其中登录页专属分片 `wenkai-login-1.woff2` + `wenkai-login-2.woff2` 仅 155.4 KB（降幅 98.5%）；`apps/web/offline-build.ts` 与 `apps/web/offline-worker.js` 将扩展字体、PDF 查看器（`pdf.worker` / `PdfAttachment` / `openjpeg.wasm`）与 `AdminApp` 移出首屏 SW 预缓存改为运行时按需缓存，并将安装预缓存并发数限制为 4（SW 预缓存总量降至 5.56 MB）。
 - 本地验证：`npm run build`、`npm run build -w @zichan/web`、`npm run typecheck` 通过；`@zichan/db` `event-sync.test.ts`（26 项）与 `@zichan/web` `dashboard.test.ts` / `game.test.ts` / `attachment-presentation.test.ts` / `order-offline-cache.test.ts`（36 项）全部通过。
 
+## 2026-12-06 — 0.9.7 正式发布
+
+- `v0.9.7` 发布提交为 `6e352af`；[完整发布流水线](https://github.com/602star/zichan/actions/runs/47650634735)全部通过，包含静态检查、覆盖率、两组完整浏览器回归、容器与 Rust 验收，以及所有平台产物和 Windows MSI／NSIS 安装卸载验收。
+- [正式 Release](https://github.com/602star/zichan/releases/tag/v0.9.7)已公开，包含 17 项产物。已核对稳定版状态、标签内发布说明、下载元数据哈希、SHA-256 旁车与汇总、镜像摘要，以及更新清单版本和目标文件哈希；服务端与 Android 共 3 份更新清单的 Ed25519 签名均以仓库公钥验证通过。
+
 ## 2026-12-06 — 0.9.7 发布准备
 
 - 同步工作区、桌面壳、安装配置及锁文件至 0.9.7，纳入游戏中文名称、旧无效远程提交重试、首次／无痕登录首屏、Service Worker 延迟注册与字体分片和资源按需缓存优化；数据库保持 schema 134。
