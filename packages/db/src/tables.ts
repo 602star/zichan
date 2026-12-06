@@ -218,8 +218,6 @@ export const TABLES = {
     cols: [c('fixedAssetId'), c('hostAssetId'), c('parentSaleEventId'), c('date'), c('type'), c('amountBase'), c('amountExpression'), c('valueMode'), c('enteredAmount'), c('operatingCostJson'), c('cashflowMode'), c('note')],
     indexes: [
       { name: 'idx_fevents_asset', cols: ['fixed_asset_id'] },
-      { name: 'idx_fevents_component_placement_day', cols: ['fixed_asset_id', 'date'], unique: true,
-        where: "is_deleted = 0 AND type IN ('install', 'detach')" },
     ],
   },
   fixedAssetCashflowLinks: {

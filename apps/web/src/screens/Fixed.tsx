@@ -39,6 +39,7 @@ import {
   restoreFixedUsageMetricState,
   saveFixedAssetAcquisition,
   convertFixedUpgradeToComponent,
+  saveFixedComponentPlacement,
   saveFixedAssetConsumable,
   saveFixedAssetEvent,
   updateFixedWorkspace, completeFixedMaintenance,
@@ -124,6 +125,7 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
   const { store, bump } = useStore();
   const undo = useUndo(store, bump);
   const [view, setView] = useState<ViewMode>('overview');
+  const [timelineKind, setTimelineKind] = useState<'all' | 'lifecycle' | 'operating' | 'consumable' | 'placement' | 'usage'>('all');
   const [fromExpense, setFromExpense] = useState(false);
   const [maintenance, setMaintenance] = useState<FixedCardVM | null>(null);
   const [notice, setNotice] = useState('');
@@ -158,6 +160,15 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
     .filter(({ entry }) => !entry.related && entry.datePrecision !== 'year')
     .filter((row) => isDateInRange(row.entry.date, dateRange))
     .sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+  const filteredTimeline = timelineKind === 'all' ? allTimeline : allTimeline.filter(({ entry }) => {
+    if (timelineKind === 'usage') return entry.kind === 'usage';
+    if (timelineKind === 'consumable') return entry.kind === 'consumable';
+    if (entry.kind !== 'event') return false;
+    const type = (entry.raw as FixedAssetEvent).type;
+    if (timelineKind === 'operating') return type === 'operating_cost';
+    if (timelineKind === 'placement') return ['install', 'detach', 'activate', 'store'].includes(type);
+    return ['purchase', 'sale', 'part_sale', 'scrap', 'gift', 'retire', 'repair', 'maintenance', 'upgrade', 'residual_update'].includes(type);
+  });
 
   async function prepareAttachments(
     store: SqlLedgerStore,
@@ -279,6 +290,12 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
     } else setConsumableModal({ assetId: item.id, item: entry.raw as FixedAssetConsumable });
   }
 
+  async function savePlacementValue(value: FixedAssetEvent & { allocateCost?: string; referenceValue?: string }) {
+    const { allocateCost, referenceValue, ...event } = value;
+    await saveFixedComponentPlacement(store, { event, allocateCost, referenceValue });
+    bump();
+  }
+
   async function saveEventValue(value: FixedAssetEventFormValue) {
     const event = { ...value };
     const cashflow = cashflowDraft(value, value.amountBase);
@@ -354,7 +371,24 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
       </div>
 
       <label className="zc-fixed-page-view">查看<select className="zc-select" aria-label="物品页面视图" value={view} onChange={(event) => setView(event.target.value as ViewMode)}><option value="overview">物品清单</option><option value="list">生命周期时间线</option><option value="year">年度</option><option value="month">月历</option><option value="day">单日</option></select></label>
-      {view !== 'overview' && <><DateRangeBar value={dateRange} onChange={setDateRange} /><p className="zc-caption">只记年份的购入记录在物品详情查看，补齐准确日期后进入日历与时间线。</p></>}
+      {view !== 'overview' && <>
+        <DateRangeBar value={dateRange} onChange={setDateRange} />
+        {(view === 'list' || view === 'day') && (
+          <div className="zc-fixed-timeline-filters" role="group" aria-label="时间线记录类型筛选">
+            {([
+              ['all', '全部'],
+              ['lifecycle', '购置与处置'],
+              ['operating', '使用费用'],
+              ['consumable', '耗材'],
+              ['placement', '拆装与状态'],
+              ['usage', '使用量'],
+            ] as const).map(([key, label]) => (
+              <button key={key} type="button" className={`zc-btn zc-btn--sm${timelineKind === key ? ' zc-btn--primary' : ''}`} aria-pressed={timelineKind === key} onClick={() => setTimelineKind(key)}>{label}</button>
+            ))}
+          </div>
+        )}
+        <p className="zc-caption">只记年份的购入记录在物品详情查看，补齐准确日期后进入日历与时间线。</p>
+      </>}
 
       {view === 'overview' ? (
         <>
@@ -370,7 +404,7 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
         </>
       ) : (
         <TimelineExplorer
-          items={allTimeline}
+          items={filteredTimeline}
           view={view}
           focusDate={focusDate}
           onFocusDate={setFocusDate}
@@ -378,11 +412,27 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
           dateOf={(row) => row.entry.date}
           keyOf={(row) => `${row.item.id}:${row.entry.kind}:${row.entry.id}`}
           renderCompact={(row) => <>{row.entry.date.slice(8)} · {row.entry.amount && row.entry.moneyKind && <><b style={{ color: timelineMoneyVisual[row.entry.moneyKind].color }}>{timelineMoneyVisual[row.entry.moneyKind].label}</b> · </>}<b>{row.item.name}</b> · {row.entry.label}{row.entry.amount && row.entry.moneyKind && <span style={{ color: timelineMoneyVisual[row.entry.moneyKind].color }}> · {timelineMoneyVisual[row.entry.moneyKind].prefix}{row.entry.amount}</span>}</>}
-          renderEntry={(row) => <div className="zc-fixed-timeline-entry" style={timelineRow}><span style={{ width: 9, height: 9, background: row.entry.color, borderRadius: 'var(--r-round)' }} /><b style={{ width: 140, textAlign: 'left' }}>{row.item.name}</b><b>{row.entry.label}</b><span style={{ flex: 1, textAlign: 'left' }}>{row.entry.detail}</span><TimelineAmount entry={row.entry} /></div>}
+          renderEntry={(row) => (
+            <div className="zc-fixed-timeline-entry">
+              <span className="zc-fixed-timeline-item" title={row.item.name}>{row.item.name}</span>
+              <span className="zc-fixed-timeline-event">
+                <span className="zc-fixed-history-dot" style={{ background: row.entry.color }} aria-hidden="true" />
+                <span>{row.entry.label}</span>
+              </span>
+              <span className="zc-fixed-timeline-detail" title={row.entry.detail || undefined}>{row.entry.detail || '—'}</span>
+              <TimelineAmount entry={row.entry} />
+            </div>
+          )}
           renderSummary={(rows) => {
             const events = rows.filter((row) => row.entry.kind === 'event').length;
+            const consumables = rows.filter((row) => row.entry.kind === 'consumable').length;
             const usage = rows.filter((row) => row.entry.kind === 'usage').length;
-            return <span style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)' }}>事件 {events} · 用量 {usage}</span>;
+            const parts = [
+              events ? `事件 ${events}` : '',
+              consumables ? `耗材 ${consumables}` : '',
+              usage ? `用量 ${usage}` : '',
+            ].filter(Boolean);
+            return <span className="zc-fixed-timeline-summary">{parts.join(' · ') || `${rows.length} 条`}</span>;
           }}
           onOpen={(row) => openTimeline(row.item, row.entry)}
           emptyText="该时间范围内没有物品购买、使用或清退记录。"
@@ -431,7 +481,7 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
               : baseSpec.summary,
             fields: baseSpec.fields.map((field) => field.key === 'categoryId'
               ? { ...field, defaultValue: chosenCategoryId }
-              : field.key === 'role' && isComponent ? { ...field, defaultValue: 'component' }
+              : field.key === 'role' && isComponent ? { ...field, defaultValue: 'component', hidden: true }
               : field.key === 'bundledFromAssetId' && isComponent && assetModal.bundled ? { ...field, defaultValue: assetModal.hostId }
               : field.key === 'purchaseDatePrecision' && isComponent && assetModal.bundled && hostAsset ? { ...field, defaultValue: hostAsset.purchaseDatePrecision ?? 'day' }
               : field.key === 'purchaseDate' && isComponent && assetModal.bundled && hostAsset ? { ...field, defaultValue: hostAsset.purchaseDate }
@@ -467,7 +517,7 @@ export function Fixed({ navigationKey = 'fixed' }: { navigationKey?: string } = 
       {eventModal && <EntityFormModal spec={eventModal.placement
         ? fixedComponentPlacementForm(snap, eventModal.assetId, componentHostAt(eventModal.assetId,
           snap.fixedEvents.filter((row) => row.id !== eventModal.event?.id), eventModal.event?.date ?? ledgerAsOfDate(snap)))
-        : (() => { const spec = fixedEventForm(snap, eventModal.assetId, todayDate(), vm.find((item) => item.id === eventModal.assetId)?.invested ?? '0'); return { ...spec, draftKey: `fixed-event:${eventModal.assetId}:${eventModal.type ?? 'new'}`, fields: spec.fields.map((field) => field.key === 'type' && eventModal.type ? { ...field, defaultValue: eventModal.type } : field) }; })()} initial={eventModal.event} onSave={saveEventValue} onDelete={eventModal.event ? async () => {
+        : (() => { const spec = fixedEventForm(snap, eventModal.assetId, todayDate(), vm.find((item) => item.id === eventModal.assetId)?.invested ?? '0'); return { ...spec, draftKey: `fixed-event:${eventModal.assetId}:${eventModal.type ?? 'new'}`, fields: spec.fields.map((field) => field.key === 'type' && eventModal.type ? { ...field, defaultValue: eventModal.type } : field) }; })()} initial={eventModal.event} onSave={eventModal.placement ? savePlacementValue : saveEventValue} onDelete={eventModal.event ? async () => {
         const compensation = await deleteFixedAssetEvent(store, eventModal.event!);
         bump();
         undo.offer('物品事件已删除，关联资金流水已补偿', async () => {
@@ -589,17 +639,14 @@ function FixedEmptyState({
 
 const timelineMoneyVisual = {
   spend: { label: '支出', prefix: '−', color: 'var(--negative)' },
-  recover: { label: '回款', prefix: '＋', color: 'var(--positive)' },
-  reference: { label: '参考值', prefix: '', color: 'var(--text-tertiary)' },
+  recover: { label: '回款', prefix: '+', color: 'var(--positive)' },
+  reference: { label: '参考值', prefix: '参考 ', color: 'var(--text-tertiary)' },
 } as const;
 
 function TimelineAmount({ entry }: { entry: FixedTimelineVM }) {
-  if (!entry.amount || !entry.moneyKind) return null;
+  if (!entry.amount || !entry.moneyKind) {
+    return <span className="zc-fixed-timeline-amount is-empty">—</span>;
+  }
   const visual = timelineMoneyVisual[entry.moneyKind];
-  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0, whiteSpace: 'nowrap' }}>
-    <span style={{ padding: '2px 5px', border: '1px solid currentColor', borderRadius: 'var(--r-sm)', color: visual.color, fontSize: 'var(--fs-meta)', lineHeight: 1.2 }}>{visual.label}</span>
-    <b style={{ color: visual.color }}>{visual.prefix}{entry.amount}</b>
-  </span>;
+  return <span className={`zc-fixed-timeline-amount is-${entry.moneyKind}`}>{visual.prefix}{entry.amount}</span>;
 }
-
-const timelineRow = { width: '100%', border: 'none', borderBottom: '1px solid var(--border)', background: 'transparent', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 9, padding: '8px 0', fontSize: 'var(--fs-meta)', cursor: 'pointer' } as const;

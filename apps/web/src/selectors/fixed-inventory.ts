@@ -43,12 +43,14 @@ export function summarizeFixedInventory(items: FixedCardVM[]): FixedInventorySum
       spanDays: 0,
     };
   }
+  const itemIds = new Set(items.map((item) => item.id));
+  const billable = items.filter((item) => !(item.isComponent && item.costOwnerId && itemIds.has(item.costOwnerId)));
   const currencyCode = currencies[0];
   const currencySymbol = items[0]?.currencySymbol ?? currencyCode ?? '';
-  const totalInvested = items.reduce((acc, item) => acc.plus(item.invested), D(0));
-  const totalRecovered = items.reduce((acc, item) => acc.plus(item.recovered), D(0));
-  const totalNet = items.reduce((acc, item) => acc.plus(item.net), D(0));
-  const dated = items.filter((item): item is FixedCardVM & { days: number } => item.days !== undefined && item.days > 0);
+  const totalInvested = billable.reduce((acc, item) => acc.plus(item.invested), D(0));
+  const totalRecovered = billable.reduce((acc, item) => acc.plus(item.recovered), D(0));
+  const totalNet = billable.reduce((acc, item) => acc.plus(item.net), D(0));
+  const dated = billable.filter((item): item is FixedCardVM & { days: number } => item.days !== undefined && item.days > 0);
   if (dated.length === 0) {
     return {
       count: items.length,
@@ -102,7 +104,7 @@ export function filterFixedInventory(items: FixedCardVM[], filters: FixedInvento
   const query = filters.query.trim().toLocaleLowerCase();
   return items.filter((item) => {
     if (Boolean(item.raw.archivedAt) !== archivedOnly) return false;
-    if (!archivedOnly && item.isComponent && item.costOwnerId && items.some((owner) => owner.id === item.costOwnerId)) return false;
+    if (!archivedOnly && item.isComponent && item.installedHostId && items.some((owner) => owner.id === item.installedHostId)) return false;
     if (filters.status === 'terminal' && !['sold', 'scrapped', 'retired', 'gifted'].includes(item.raw.status) || filters.status === 'active' && item.raw.status !== 'active'
       || filters.status === 'stored' && item.raw.status !== 'stored') return false;
     if (filters.categoryId !== 'all' && item.raw.categoryId !== filters.categoryId && item.categoryParentId !== filters.categoryId) return false;

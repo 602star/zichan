@@ -44,4 +44,24 @@ describe('component cost attribution', () => {
     expect(fixedAssetAttributedCost(a, [a, b, ram], events, { asOf: '2026-06-01' }).netCost).toBe('5000');
     expect(fixedAssetAttributedCost(b, [a, b, ram], events, { asOf: '2026-06-01' }).netCost).toBe('6000');
   });
+
+  it('returns separately bought component cost to standalone billing when detached, while keeping bundled parts with their original host', () => {
+    const pc = item('pc');
+    const boughtSsd = item('bought-ssd', 'component');
+    const stockSsd = item('stock-ssd', 'component', pc.id);
+    const events = [
+      event('pc-buy', pc.id, 'purchase', '2024-01-01', '5000'),
+      event('bought-buy', boughtSsd.id, 'purchase', '2025-01-01', '800'),
+      event('bought-install', boughtSsd.id, 'install', '2025-01-02', '0', pc.id),
+      event('bought-detach', boughtSsd.id, 'detach', '2025-06-01', '0'),
+      event('stock-buy', stockSsd.id, 'purchase', '2024-01-01', '0'),
+      event('stock-install', stockSsd.id, 'install', '2024-01-01', '0', pc.id),
+      event('stock-detach', stockSsd.id, 'detach', '2025-06-01', '0'),
+      event('stock-sale', stockSsd.id, 'sale', '2025-07-01', '300'),
+    ];
+    expect(fixedAssetAttributedCost(pc, [pc, boughtSsd, stockSsd], events, { asOf: '2025-05-01' }).netCost).toBe('5800');
+    expect(fixedAssetAttributedCost(pc, [pc, boughtSsd, stockSsd], events, { asOf: '2025-06-15' }).netCost).toBe('5000');
+    expect(fixedAssetAttributedCost(boughtSsd, [pc, boughtSsd, stockSsd], events, { asOf: '2025-06-15' }).netCost).toBe('800');
+    expect(fixedAssetAttributedCost(pc, [pc, boughtSsd, stockSsd], events, { asOf: '2025-08-01' }).netCost).toBe('4700');
+  });
 });

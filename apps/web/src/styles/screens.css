@@ -953,33 +953,30 @@
   }
 
   .zc-fixed-timeline-entry {
-    display: grid !important;
-    grid-template-columns: minmax(70px, auto) minmax(0, 1fr) auto;
-    gap: 4px 8px !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
   }
 
-  .zc-fixed-timeline-entry > :first-child {
-    display: none;
-  }
-
-  .zc-fixed-timeline-entry > :nth-child(2) {
-    width: auto !important;
+  .zc-fixed-timeline-item {
     grid-column: 1;
+    grid-row: 1;
   }
 
-  .zc-fixed-timeline-entry > :nth-child(3) {
+  .zc-fixed-timeline-amount {
     grid-column: 2;
+    grid-row: 1;
   }
 
-  .zc-fixed-timeline-entry > :nth-child(4) {
+  .zc-fixed-timeline-event {
     grid-column: 1 / -1;
     grid-row: 2;
-    white-space: normal !important;
   }
 
-  .zc-fixed-timeline-entry > :nth-child(5) {
-    grid-column: 3;
-    grid-row: 1;
+  .zc-fixed-timeline-detail {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .zc-responsive-header {

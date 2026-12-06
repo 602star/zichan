@@ -43,13 +43,17 @@ export function FixedInventoryCard({ item, icon, selected, onChoose, onOpen, onU
       <CardMetric
         label="实际净耗"
         value={money(item.net, item.currencySymbol)}
-        note={D(item.recovered).gt(0)
-          ? <span className="zc-fixed-card-cost-breakdown"><span>投入 {money(item.invested, item.currencySymbol)}</span><span>回收 {money(item.recovered, item.currencySymbol)}</span></span>
-          : D(item.operatingCost).gt(0)
-            ? `含使用费用 ${money(item.operatingCost, item.currencySymbol)}`
-            : item.installedComponents.length
-              ? `含 ${item.installedComponents.length} 件配件`
-              : undefined}
+        note={item.isComponent && !item.installedHostId
+          ? item.costOwner
+            ? `未安装配件 · 原属 ${item.costOwner}（费用已计入整机）`
+            : '未安装配件 · 独立计费'
+          : D(item.recovered).gt(0)
+            ? <span className="zc-fixed-card-cost-breakdown"><span>投入 {money(item.invested, item.currencySymbol)}</span><span>回收 {money(item.recovered, item.currencySymbol)}</span></span>
+            : D(item.operatingCost).gt(0)
+              ? `含使用费用 ${money(item.operatingCost, item.currencySymbol)}`
+              : item.installedComponents.length
+                ? `含 ${item.installedComponents.length} 件配件`
+                : undefined}
       />
       <CardMetric label={primary ? '单位使用成本' : '持有日均'} value={<>{cost}{unit && <span className="zc-fixed-card-unit"> / {unit}</span>}</>} note={costNote} />
     </div>

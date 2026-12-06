@@ -4551,6 +4551,122 @@ export async function convertFixedUpgradeToComponent(
   });
 }
 
+export interface SaveFixedComponentPlacementInput {
+  event: FixedAssetEvent;
+  allocateCost?: string;
+  referenceValue?: string;
+}
+
+/** Atomically install/transfer/detach a tracked component, promote a plain item into a component on install,
+ * and optionally allocate cost from the original host or record a reference value when detaching a bundled part. */
+export async function saveFixedComponentPlacement(
+  store: SqlLedgerStore,
+  input: SaveFixedComponentPlacementInput,
+): Promise<SavedFixedAssetEvent> {
+  return store.runInAuditBatch('记录配件拆装', async (store) => {
+    const asset = await store.fixedAssets.get(input.event.fixedAssetId);
+    if (!asset || asset.isDeleted) validation('物品资产不存在');
+    if (input.event.type !== 'install' && input.event.type !== 'detach') {
+      validation('仅支持安装或拆下配件操作', 'type');
+    }
+    if (asset.role !== 'component') {
+      if (input.event.type !== 'install') validation('只有可追踪配件才能拆下', 'type');
+      if (['sold', 'scrapped', 'retired', 'gifted'].includes(asset.status)) {
+        validation('已处置物品不能安装为配件');
+      }
+      const allAssets = await store.fixedAssets.list();
+      const allEvents = await store.fixedAssetEvents.list();
+      const hasSubComponent = allAssets.some((row) => !row.isDeleted
+        && row.role === 'component'
+        && (row.bundledFromAssetId === asset.id || componentHostAt(row.id, allEvents, input.event.date) === asset.id));
+      if (hasSubComponent) validation('该物品已关联其他配件，不能再作为配件安装');
+      await store.fixedAssets.put({ ...asset, role: 'component' });
+    }
+    const saved = await saveFixedAssetEvent(store, { event: input.event });
+    if (input.event.type === 'detach') {
+      const currency = await requireAsset(store, asset.baseCurrencyAssetId, 'baseCurrencyAssetId');
+      const rawAllocate = input.allocateCost?.trim();
+      if (rawAllocate) {
+        const allocate = D(rawAllocate);
+        if (allocate.lt(0) || amountPrecision(allocate.toString()) > currency.decimals) {
+          validation(`分摊成本无效或超过 ${currency.decimals} 位小数`, 'allocateCost');
+        }
+        if (allocate.gt(0)) {
+          const currentPart = (await store.fixedAssets.get(asset.id))!;
+          if (!currentPart.bundledFromAssetId) {
+            validation('只有整机自带的原配件才支持从原整机分摊成本', 'allocateCost');
+          }
+          const host = await store.fixedAssets.get(currentPart.bundledFromAssetId);
+          if (!host || host.isDeleted) validation('原整机档案不存在，无法分摊成本', 'allocateCost');
+          const hostPurchase = (await store.fixedAssetEvents.list({ where: { fixedAssetId: host.id } }))
+            .filter((row) => !row.isDeleted && row.type === 'purchase')
+            .sort((left, right) => left.date.localeCompare(right.date))[0];
+          if (!hostPurchase || allocate.gt(hostPurchase.amountBase)) {
+            validation('分摊成本不能超过原整机的购入金额', 'allocateCost');
+          }
+          const nextHostAmount = D(hostPurchase.amountBase).minus(allocate).toString();
+          await store.fixedAssetEvents.put({
+            ...hostPurchase,
+            amountBase: nextHostAmount,
+            amountExpression: undefined,
+          });
+          const partPurchase = (await store.fixedAssetEvents.list({ where: { fixedAssetId: currentPart.id } }))
+            .filter((row) => !row.isDeleted && row.type === 'purchase')
+            .sort((left, right) => left.date.localeCompare(right.date))[0];
+          if (partPurchase) {
+            await store.fixedAssetEvents.put({
+              ...partPurchase,
+              amountBase: allocate.toString(),
+              amountExpression: undefined,
+            });
+          } else {
+            await store.fixedAssetEvents.put({
+              id: newId(),
+              createdAt: '',
+              updatedAt: '',
+              version: 1,
+              isDeleted: false,
+              fixedAssetId: currentPart.id,
+              date: currentPart.purchaseDate,
+              type: 'purchase',
+              amountBase: allocate.toString(),
+              cashflowMode: 'record_only',
+              note: '拆下时从原整机分摊成本',
+            });
+          }
+          await store.fixedAssets.put({
+            ...currentPart,
+            bundledFromAssetId: undefined,
+          });
+        }
+      }
+      const rawRef = input.referenceValue?.trim();
+      if (rawRef) {
+        const refVal = D(rawRef);
+        if (refVal.lt(0) || amountPrecision(refVal.toString()) > currency.decimals) {
+          validation(`参考现值无效或超过 ${currency.decimals} 位小数`, 'referenceValue');
+        }
+        await saveFixedAssetEvent(store, {
+          event: {
+            id: newId(),
+            createdAt: '',
+            updatedAt: '',
+            version: 1,
+            isDeleted: false,
+            fixedAssetId: asset.id,
+            type: 'residual_update',
+            date: input.event.date,
+            amountBase: refVal.toString(),
+            valueMode: 'residual',
+            note: '拆下时记录参考现值',
+          },
+        });
+      }
+    }
+    return saved;
+  });
+}
+
 export async function reconcileFixedAssetStatus(store: SqlLedgerStore, assetId: string, resetIfNoTerminal = false): Promise<void> {
   const asset = await store.fixedAssets.get(assetId);
   if (!asset) throw new Error(`fixed asset not found: ${assetId}`);
@@ -4727,9 +4843,6 @@ export async function saveFixedAssetEvent(
       if (input.event.date < fixedAsset.purchaseDate) validation('操作日期不能早于配件购入日期', 'date');
       const otherEvents = (await store.fixedAssetEvents.list({ where: { fixedAssetId: fixedAsset.id } }))
         .filter((row) => row.id !== input.event.id);
-      if (otherEvents.some((row) => !row.isDeleted && (row.type === 'install' || row.type === 'detach') && row.date === input.event.date)) {
-        validation('同一配件同一天只能记录一次安装、拆下或转装', 'date');
-      }
       const currentHost = componentHostAt(fixedAsset.id, otherEvents, input.event.date);
       if (input.event.type === 'install') {
         const host = input.event.hostAssetId ? await store.fixedAssets.get(input.event.hostAssetId) : null;

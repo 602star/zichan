@@ -268,6 +268,7 @@ export async function runMigrations(driver: SqlDriver, log: Logger): Promise<num
       await transaction.exec('ALTER TABLE game_records ADD COLUMN settlement_amount_expression TEXT');
       await transaction.exec('ALTER TABLE game_records ADD COLUMN fee_amount_expression TEXT');
       for (const statement of schemaStatements()) await transaction.exec(statement);
+      await transaction.exec('DROP INDEX IF EXISTS idx_fevents_component_placement_day');
       await assertCurrentSchema(transaction);
       await transaction.run('UPDATE schema_migrations SET version = ?, name = ?, applied_at = ?', [CURRENT_SCHEMA_VERSION, CURRENT_SCHEMA_NAME, new Date().toISOString()]);
     });
@@ -284,6 +285,7 @@ export async function runMigrations(driver: SqlDriver, log: Logger): Promise<num
     );
   }
 
+  await driver.exec('DROP INDEX IF EXISTS idx_fevents_component_placement_day');
   await assertCurrentSchema(driver);
   log.debug('current schema verified', { version: CURRENT_SCHEMA_VERSION });
   return 0;

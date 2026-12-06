@@ -11,6 +11,7 @@ import {
   saveFixedAssetAcquisition,
   saveFixedAssetConsumable,
   saveFixedAssetEvent,
+  saveFixedComponentPlacement,
   saveTransactionAggregate,
 } from '../src/index.js';
 import { openLedger } from '../src/node.js';
@@ -192,6 +193,67 @@ describe('P1 correctness boundaries', () => {
       ...base(), fixedAssetId: original.id, hostAssetId: a.id,
       type: 'install', date: '2026-09-01', amountBase: '0',
     } })).rejects.toThrow('已出售或清退');
+    await store.close();
+  });
+
+  it('promotes a plain item on install, restores standalone billing on detach, and supports bundled cost allocation and reference value', async () => {
+    const store = await openLedger();
+    const refs = await seedReferences(store);
+    const pc = (await saveFixedAssetAcquisition(store, {
+      asset: fixedAsset(refs, '台式机'), purchaseAmount: '5000',
+      cashflow: { mode: 'record_only', sourceAmount: '0' },
+    })).asset;
+    const standaloneSsd = (await saveFixedAssetAcquisition(store, {
+      asset: fixedAsset(refs, '2TB 固态硬盘'), purchaseAmount: '800',
+      cashflow: { mode: 'record_only', sourceAmount: '0' },
+    })).asset;
+    const stockSsd = (await saveFixedAssetAcquisition(store, {
+      asset: { ...fixedAsset(refs, '原装 512G 硬盘'), role: 'component', bundledFromAssetId: pc.id }, purchaseAmount: '0',
+      cashflow: { mode: 'record_only', sourceAmount: '0' },
+    })).asset;
+    await saveFixedComponentPlacement(store, {
+      event: { ...base(), fixedAssetId: stockSsd.id, hostAssetId: pc.id, type: 'install', date: '2026-07-23', amountBase: '0' },
+    });
+
+    // Install plain item into PC -> promoted to component, cost attributed to PC.
+    await saveFixedComponentPlacement(store, {
+      event: { ...base(), fixedAssetId: standaloneSsd.id, hostAssetId: pc.id, type: 'install', date: '2026-07-24', amountBase: '0' },
+    });
+    // Same-day detach + reinstall is allowed and follows creation/ULID order.
+    await saveFixedComponentPlacement(store, {
+      event: { ...base(), fixedAssetId: standaloneSsd.id, type: 'detach', date: '2026-07-24', amountBase: '0' },
+    });
+    await saveFixedComponentPlacement(store, {
+      event: { ...base(), fixedAssetId: standaloneSsd.id, hostAssetId: pc.id, type: 'install', date: '2026-07-24', amountBase: '0' },
+    });
+    expect((await store.fixedAssets.get(standaloneSsd.id))?.role).toBe('component');
+    let assets = await store.fixedAssets.list();
+    let events = await store.fixedAssetEvents.list();
+    expect(fixedAssetAttributedCost(pc, assets, events, { asOf: '2026-07-25' }).netCost).toBe('5800');
+
+    // Detach separately bought SSD -> immediately billed independently again.
+    await saveFixedComponentPlacement(store, {
+      event: { ...base(), fixedAssetId: standaloneSsd.id, type: 'detach', date: '2026-08-01', amountBase: '0' },
+      referenceValue: '650',
+    });
+    assets = await store.fixedAssets.list();
+    events = await store.fixedAssetEvents.list();
+    expect(fixedAssetAttributedCost(pc, assets, events, { asOf: '2026-08-02' }).netCost).toBe('5000');
+    expect(fixedAssetAttributedCost(standaloneSsd, assets, events, { asOf: '2026-08-02' })).toMatchObject({ netCost: '800', currentResidual: '650' });
+
+    // Detach bundled original SSD with allocated cost 400 + reference value 350 -> total cost conserved (4600 + 400 = 5000).
+    await saveFixedComponentPlacement(store, {
+      event: { ...base(), fixedAssetId: stockSsd.id, type: 'detach', date: '2026-08-05', amountBase: '0' },
+      allocateCost: '400',
+      referenceValue: '350',
+    });
+    const updatedPc = (await store.fixedAssets.get(pc.id))!;
+    const updatedStock = (await store.fixedAssets.get(stockSsd.id))!;
+    expect(updatedStock.bundledFromAssetId).toBeUndefined();
+    assets = await store.fixedAssets.list();
+    events = await store.fixedAssetEvents.list();
+    expect(fixedAssetAttributedCost(updatedPc, assets, events, { asOf: '2026-08-06' }).netCost).toBe('4600');
+    expect(fixedAssetAttributedCost(updatedStock, assets, events, { asOf: '2026-08-06' })).toMatchObject({ netCost: '400', currentResidual: '350' });
     await store.close();
   });
 

@@ -92,6 +92,7 @@ export function TimelineExplorer<T>(props: {
         <Navigator label="日期" onPrevious={() => onFocusDate(addDays(focusDate, -1))} onNext={() => onFocusDate(addDays(focusDate, 1))}>
           <div style={{ width: 168 }}><CalendarDatePicker label="选择日期" value={focusDate} onChange={onFocusDate} /></div>
           <span style={countText}>{rows.length} 条</span>
+          {renderSummary && rows.length > 0 && <span style={{ marginLeft: 'auto' }}>{renderSummary(rows)}</span>}
         </Navigator>
         <EntryList rows={rows} keyOf={keyOf} renderEntry={renderEntry} onOpen={onOpen} emptyText={emptyText} />
       </div>
@@ -133,6 +134,7 @@ function EntryList<T>(props: { rows: T[]; keyOf: (item: T) => string; renderEntr
           <button
             key={props.keyOf(item)}
             type="button"
+            className="zc-entry-row"
             onClick={() => props.onOpen?.(item)}
             style={{ display: 'block', width: '100%', border: 0, borderBottom: '1px solid var(--border)', padding: '10px 16px', background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}
           >

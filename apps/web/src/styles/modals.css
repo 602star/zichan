@@ -1065,6 +1065,18 @@ button.zc-fixed-record-row:hover { background: var(--surface-2); }
 .zc-fixed-history-amount.is-reference,
 .zc-fixed-history-amount.is-empty { color: var(--text-tertiary); font-weight: var(--fw-regular); }
 .zc-fixed-history-detail { color: var(--text-secondary); font-size: var(--fs-caption); line-height: 1.5; }
+.zc-fixed-timeline-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.zc-fixed-timeline-summary { font-size: var(--fs-meta); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.zc-fixed-timeline-entry { display: grid; grid-template-columns: minmax(120px, 180px) minmax(130px, 190px) minmax(0, 1fr) minmax(96px, 140px); gap: var(--sp-3); align-items: center; width: 100%; text-align: left; }
+.zc-fixed-timeline-item { font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zc-fixed-timeline-event { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-caption); font-weight: var(--fw-medium); color: var(--text-primary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zc-fixed-timeline-detail { font-size: var(--fs-caption); color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zc-fixed-timeline-amount { text-align: right; font-family: var(--font-numeric); font-variant-numeric: tabular-nums; font-weight: var(--fw-medium); white-space: nowrap; }
+.zc-fixed-timeline-amount.is-spend { color: var(--negative); }
+.zc-fixed-timeline-amount.is-recover { color: var(--positive); }
+.zc-fixed-timeline-amount.is-reference,
+.zc-fixed-timeline-amount.is-empty { color: var(--text-tertiary); font-weight: var(--fw-regular); }
+.zc-entry-list > button.zc-entry-row:hover { background: var(--surface-2) !important; }
 .zc-fixed-history-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-3); padding-top: var(--sp-3); }
 .zc-fixed-history-pager .zc-btn { padding-inline: var(--sp-2); }
 .zc-fixed-history-pager > span { white-space: nowrap; font-size: var(--fs-caption); color: var(--text-secondary); }

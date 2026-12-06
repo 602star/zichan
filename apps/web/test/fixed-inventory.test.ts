@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultFixedFilters, emptyFixedWorkspace } from '@zichan/core';
 import { makeSnapshot } from './fixtures.js';
 import { buildFixed } from '../src/selectors/fixed.js';
-import { filterFixedInventory, fixedInventoryCsv } from '../src/selectors/fixed-inventory.js';
+import { filterFixedInventory, fixedInventoryCsv, summarizeFixedInventory } from '../src/selectors/fixed-inventory.js';
 import { fixedAssetForm } from '../src/forms.js';
 
 describe('物品清单筛选与导出', () => {
@@ -52,5 +52,19 @@ describe('物品清单筛选与导出', () => {
     const values = { purchaseDatePrecision: 'year', purchaseYear: '2024', purchaseAmount: '100', cashflowMode: 'record_only' };
     expect(spec.fromValues(values).purchaseDate).toBe('2024-01-01');
     expect(spec.validate?.({ ...values, cashflowMode: 'create_transaction' })).toMatchObject({ purchaseDatePrecision: expect.stringContaining('不能关联资金') });
+  });
+
+  it('shows detached components in the main inventory while preventing double-counting of bundled parts', () => {
+    const snap = makeSnapshot();
+    const host = buildFixed(snap, '2026-11-16')[0]!;
+    const installedPart = { ...host, id: 'part-installed', name: '已装内存', isComponent: true, installedHostId: host.id, costOwnerId: host.id, invested: '500', recovered: '0', net: '500' };
+    const detachedPaidPart = { ...host, id: 'part-detached-paid', name: '拆下固态', isComponent: true, installedHostId: undefined, costOwnerId: undefined, invested: '800', recovered: '0', net: '800' };
+    const detachedBundledPart = { ...host, id: 'part-detached-bundled', name: '拆下原配内存', isComponent: true, installedHostId: undefined, costOwnerId: host.id, costOwner: host.name, invested: '0', recovered: '200', net: '-200' };
+
+    const visible = filterFixedInventory([host, installedPart, detachedPaidPart, detachedBundledPart], defaultFixedFilters(), emptyFixedWorkspace());
+    expect(visible.map((row) => row.id)).toEqual([host.id, 'part-detached-bundled', 'part-detached-paid']);
+
+    const summary = summarizeFixedInventory(visible);
+    expect(summary.totalNet).toBe(String(Number(host.net) + 800));
   });
 });

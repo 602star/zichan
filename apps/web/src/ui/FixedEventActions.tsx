@@ -10,9 +10,10 @@ export function FixedEventActions({ item, actions, onClose }: { item: FixedCardV
   const live = !item.sold && ['active', 'stored'].includes(item.raw.status);
   const groups: { title: string; entries: SheetAction[] }[] = [
     { title: '配件与耗材', entries: [
-      ...(live ? item.isComponent ? [{ label: item.installedIn ? '拆下或转装配件' : '安装配件', note: '不新增购买费用，历史投入继续归属整机', onSelect: choose(() => actions.onPlacement(item.id)) }]
-        : [{ label: '购入配件', note: '新电池、桨叶等单独建档，费用归属整机', onSelect: choose(() => actions.onAddComponent(item.id, false)) },
-          { label: '登记原配件', note: '整机原价已包含的配件，不重复增加投入', onSelect: choose(() => actions.onAddComponent(item.id, true)) }] : []),
+      ...(live ? item.isComponent ? [{ label: item.installedIn ? '拆下或转装配件' : '安装配件', note: item.raw.bundledFromAssetId ? '原配件拆下后可选择保留归属或从整机分摊成本' : '装上并入整机，拆下即恢复单独计费并回到主列表', onSelect: choose(() => actions.onPlacement(item.id)) }]
+        : [{ label: '购入配件', note: '新电池、内存、硬盘等单独建档，装上后并入整机', onSelect: choose(() => actions.onAddComponent(item.id, false)) },
+          { label: '登记原配件', note: '整机原价已包含的配件，不重复增加投入', onSelect: choose(() => actions.onAddComponent(item.id, true)) },
+          ...(!item.installedComponents.length ? [{ label: '安装到其他物品', note: '转为可追踪配件并装入目标整机，拆下可恢复独立计费', onSelect: choose(() => actions.onPlacement(item.id)) }] : [])] : []),
       ...(live ? [{ label: '登记耗材', note: '滤芯、刷头等按寿命更换；需要单独追踪时用配件', onSelect: choose(() => actions.onConsumable(item.id)) }] : []),
     ] },
     { title: '使用与维护', entries: [

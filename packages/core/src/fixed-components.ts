@@ -18,10 +18,12 @@ export function componentHostAt(componentId: string, events: readonly FixedAsset
 export function componentCostOwnerAt(component: FixedAsset, events: readonly FixedAssetEvent[], asOf: string): string | undefined {
   if (component.role !== 'component') return undefined;
   if (component.bundledFromAssetId) return component.bundledFromAssetId;
-  return events
-    .filter((row) => !row.isDeleted && row.fixedAssetId === component.id && row.type === 'install' && row.date <= asOf)
+  const placement = events
+    .filter((row) => !row.isDeleted && row.fixedAssetId === component.id
+      && (row.type === 'install' || row.type === 'detach') && row.date <= asOf)
     .sort((left, right) => left.date.localeCompare(right.date) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
-    .at(-1)?.hostAssetId;
+    .at(-1);
+  return placement?.type === 'install' ? placement.hostAssetId : undefined;
 }
 
 /** Assign recorded component spending and recovery to one host without making another cash flow. */

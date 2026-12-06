@@ -141,6 +141,8 @@ export {
   restoreLedger,
   saveFixedAssetAcquisition,
   convertFixedUpgradeToComponent,
+  saveFixedComponentPlacement,
+  type SaveFixedComponentPlacementInput,
   saveFixedAssetEvent,
   deleteFixedAssetEvent,
   restoreDeletedFixedAssetEvent,

@@ -225,7 +225,10 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       return next;
     },
     fields: [
-      { key: 'role', label: '物品用途', type: 'text', hidden: true, defaultValue: 'item' },
+      { key: 'role', label: '物品形态', type: 'select', defaultValue: 'item', hidden: !!purchaseEvent, options: [
+        { value: 'item', label: '整件物品' },
+        { value: 'component', label: '可追踪配件（如内存、硬盘，可随时安装/拆下）' },
+      ], hint: (v) => v.role === 'component' ? '未安装时显示在主列表并单独计费；安装到整机后费用自动并入该整机。' : undefined },
       { key: 'bundledFromAssetId', label: '原配件所属物品', type: 'text', hidden: true },
       { key: 'name', label: '名称', type: 'text', half: true, required: true },
       { key: 'categoryId', label: '分类', type: 'category', half: true, options: fixedCategoryOpts(snap), required: true },
@@ -514,37 +517,79 @@ export function fixedEventForm(
   };
 }
 
+export type FixedComponentPlacementFormValue = FixedAssetEvent & {
+  allocateCost?: string;
+  referenceValue?: string;
+};
+
 export function fixedComponentPlacementForm(
   snap: Snapshot,
   componentId: string,
   currentHostId?: string,
-): EntityFormSpec<FixedAssetEvent> {
+): EntityFormSpec<FixedComponentPlacementFormValue> {
   const component = snap.fixedAssets.find((row) => row.id === componentId);
+  const isPlainItem = component?.role !== 'component';
+  const isBundled = !!component?.bundledFromAssetId;
   const hosts = snap.fixedAssets
     .filter((row) => !row.isDeleted && row.role !== 'component' && row.id !== componentId
       && row.baseCurrencyAssetId === component?.baseCurrencyAssetId
       && !['sold', 'scrapped', 'retired', 'gifted'].includes(row.status))
     .map((row) => ({ value: row.id, label: row.name }));
   return {
-    title: currentHostId ? '拆下或转装配件' : '安装配件',
+    title: isPlainItem ? '安装到其他物品' : currentHostId ? '拆下或转装配件' : '安装配件',
+    summary: isPlainItem
+      ? () => '安装后该物品将转为可追踪配件，投入自动并入目标整机；日后拆下即可恢复单独计费并回到主列表。'
+      : undefined,
     fields: [
-      { key: 'type', label: '操作', type: 'select', half: true, options: [
-        { value: 'install', label: currentHostId ? '转装到另一件物品' : '安装到物品' },
-        ...(currentHostId ? [{ value: 'detach', label: '拆下，暂不安装' }] : []),
-      ], required: true },
+      { key: 'type', label: '操作', type: 'select', half: true, options: isPlainItem
+        ? [{ value: 'install', label: '安装到目标物品' }]
+        : [
+          { value: 'install', label: currentHostId ? '转装到另一件物品' : '安装到物品' },
+          ...(currentHostId ? [{ value: 'detach', label: '拆下，暂不安装' }] : []),
+        ], required: true },
       { key: 'date', label: '操作日期', type: 'date', half: true, defaultValue: currentDate(), required: true },
       { key: 'hostAssetId', label: '目标物品', type: 'select', options: hosts, allowEmpty: true,
         visibleWhen: (values) => values.type === 'install', required: true },
+      { key: 'allocateCost', label: '从原整机分摊成本（可选）', type: 'number', half: true,
+        placeholder: '留空为 0（费用继续归原整机）',
+        hint: '填写后将从原整机购入金额中划出对应成本给该配件，此后独立计费；不动银行流水。',
+        visibleWhen: (values) => !isPlainItem && isBundled && values.type === 'detach' },
+      { key: 'referenceValue', label: '拆下时参考现值（可选）', type: 'number', half: isBundled,
+        placeholder: '如二手市场估价',
+        hint: isBundled
+          ? '仅作市场估值参考，不抵扣真实净投入。'
+          : '拆下后该配件会回到主列表并恢复单独计费；参考现值仅作估价参考。',
+        visibleWhen: (values) => !isPlainItem && values.type === 'detach' },
       { key: 'note', label: '备注', type: 'text' },
     ],
-    toValues: (event) => ({ type: event.type, date: event.date, hostAssetId: event.hostAssetId ?? '', note: event.note ?? '' }),
+    toValues: (event) => ({
+      type: event.type,
+      date: event.date,
+      hostAssetId: event.hostAssetId ?? '',
+      allocateCost: '',
+      referenceValue: '',
+      note: event.note ?? '',
+    }),
     fromValues: (values, existing) => ({
       ...base(existing), fixedAssetId: componentId, type: values.type as FixedAssetEvent['type'],
       date: values.date, hostAssetId: values.type === 'install' ? values.hostAssetId : undefined,
       amountBase: '0', note: S(values.note),
-    }) as FixedAssetEvent,
-    validate: (values) => values.type === 'install' && !values.hostAssetId
-      ? { hostAssetId: '请选择目标物品' } : undefined,
+      allocateCost: S(values.allocateCost),
+      referenceValue: S(values.referenceValue),
+    }) as FixedComponentPlacementFormValue,
+    validate: (values) => {
+      const errors: Record<string, string> = {};
+      if (values.type === 'install' && !values.hostAssetId) errors.hostAssetId = '请选择目标物品';
+      if (values.type === 'detach') {
+        if (values.allocateCost && (!/^\d+(\.\d+)?$/.test(values.allocateCost.trim()) || D(values.allocateCost).lt(0))) {
+          errors.allocateCost = '请填写非负数字';
+        }
+        if (values.referenceValue && (!/^\d+(\.\d+)?$/.test(values.referenceValue.trim()) || D(values.referenceValue).lt(0))) {
+          errors.referenceValue = '请填写非负数字';
+        }
+      }
+      return Object.keys(errors).length ? errors : undefined;
+    },
   };
 }
 
