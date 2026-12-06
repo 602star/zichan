@@ -15,6 +15,7 @@ import { loadSyncConnections, SYNC_CONFIG_CHANGED_EVENT, newSyncConnection, sync
 import { restoreWebSyncConnections } from './web-sync-connections.js';
 import { AccountLedgerGate } from './ui/AccountLedgerGate.js';
 import { OfflineAccountGate } from './ui/OfflineAccountGate.js';
+import { warmHomeFontOnLoginIdle } from './font-loader.js';
 
 const LedgerApp = lazy(() => import('./LedgerApp.js').then((module) => ({ default: module.LedgerApp })));
 const LOGIN_EVENT_KEY = 'zichan.web-account.v2.login';
@@ -207,6 +208,10 @@ export function WebAccountApp() {
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
   }, []);
+
+  useEffect(() => {
+    if (!checking && !ready) warmHomeFontOnLoginIdle();
+  }, [checking, ready]);
 
   if (checking) return <p role="status">正在验证账号会话…</p>;
   if (ready && activeConnection) {

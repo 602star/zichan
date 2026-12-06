@@ -2,6 +2,16 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-06 — 霞鹜文楷字体改为 4 级按页面渐进加载大包
+
+- 解决 108 个碎分片切页时仍偶现黑体闪烁的问题：改造 `scripts/split-wenkai-font.mjs`，以 `languageAreas: false` + 1.8 MB 大包粒度重新切分为 4 个严格互斥的分级集合（总文件数由 108 降至 26），并自动生成 `apps/web/src/assets/fonts/wenkai-manifest.ts`：
+  - Tier 1 登录页：`wenkai-login-1.woff2`（1 个文件，142.5 KB），保留在 SW 首屏预缓存。
+  - Tier 2 首页：`wenkai-home-1.woff2`（1 个文件，117.3 KB），登录页空闲或进入主应用时优先加载。
+  - Tier 3 常用字大包：`wenkai-common-1..3.woff2`（3 个大包，共 1.00 MB，含全站剩余 UI 字符与 GB2312 一级常用汉字 3755 字），进入首页稳定后后台并发 2 下载缓存。
+  - Tier 4 不常用字大包：`wenkai-rare-1..21.woff2`（21 个大包，共 11.84 MB），常用字就绪后后台空闲单并发静默缓存（省流模式 / 2G 自动跳过）。
+- 新增 `apps/web/src/font-loader.ts` 并接入 `WebAccountApp.tsx` 与 `LedgerApp.tsx`。
+- 本地验证：`npm run build -w @zichan/web` 与 `npm run typecheck` 通过；`dist/sw.js` 仅预缓存 1 个登录页字体文件（142.5 KB）。
+
 ## 2026-12-06 — 修复期间动态英文回退、同步无效提交重试与 Web 首屏/字体/SW 瘦身
 
 - 仪表盘“期间动态”与游戏附件展示：在 `apps/web/src/entity-labels.ts` 抽出共享的 `GAME_RECORD_TYPE_LABELS` / `gameRecordTypeLabel`，修复游戏记录无备注或空白备注时直接回退英文 `recordType`（如 `season_pass`、`boosting_cost`），以及资产转换无标题时回退英文类型的问题；`Game.tsx` 同步复用同一映射。
