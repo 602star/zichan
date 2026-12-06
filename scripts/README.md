@@ -30,6 +30,8 @@ Web 的 `predev`／`prebuild` 会运行 `node scripts/ocr/prepare-resources.mjs`
 
 OpenCV 4.10 的四处 Emscripten 包装函数在构建前转换为普通闭包，产物位于忽略的 `apps/web/.generated/ocr/opencv.cjs`，Vite 开发和生产均使用该版本。源文件 SHA-256 锁定在模型锁中，升级或出现额外动态执行时准备脚本直接失败，需要审查适配；不放开页面 `unsafe-eval`。嵌入的 WASM 不改动，修改说明随开源许可分发。`node --test tools/dev/tests/ocr-opencv-csp.test.mjs` 验证禁用字符串代码生成后的调用语义。
 
+字体分包脚本 `node scripts/split-wenkai-font.mjs` 使用 `cn-font-split` 将 `apps/web/src/assets/fonts/wenkai-screen-1.530-full.woff2` 切分为 4 级按页面渐进加载大包（登录页、首页、常用字、不常用字），并重新生成 `apps/web/src/assets/fonts/wenkai.css` 与 `apps/web/src/assets/fonts/wenkai-manifest.ts`；仅在更新字体版本或大幅调整登录／首页文案字集时手动运行。
+
 | 命令 | 行为 |
 |---|---|
 | `npm start` / `npm run start:server` | 构建后提供同站 `/`、`/<安全路径>/admin/` 和 `/api/health`，默认端口 8787 |
@@ -79,6 +81,7 @@ Linux x64 发布由 `.github/workflows/linux-desktop-release.yml` 在 Ubuntu 22.
 
 ```text
 scripts/
+├─ split-wenkai-font.mjs        # 霞鹜文楷 4 级渐进加载字体切片与清单生成
 ├─ dev/                         # 多模式开发编排与清理
 ├─ release/
 │  ├─ check-consistency.mjs     # 版本、便携配置、schema 和 runtime lock 门禁

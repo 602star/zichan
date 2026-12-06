@@ -2,6 +2,26 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-06 — 1.0.0 发布复核
+
+- 复核已准备的版本、Compose 默认镜像、字体渐进加载和文档改动；收敛发布说明中的加载性能与加密／签名描述，避免把预热优化描述为绝对无闪烁，或把多平台安装包描述为全部已签名。
+- 补充并通过 0.9.7 ↔ 1.0.0 版本比较和 1.0.0 签名清单解析断言；更新源／更新器 26 项回归通过。重新验证版本一致性、全仓类型检查、lint、服务与 Web 生产构建，均通过。
+- 字体及其离线缓存、断网／503／冷启动恢复、多页版本切换与会话安全共 9 项浏览器回归通过，已检查字体渲染截图。Windows 发布脚本 38 项通过、8 项平台或条件跳过；指定 Linux 测试机相关专项 12 项通过、1 项 Compose 条件跳过。
+- 实际生成 1.0.0 候选更新包，服务端 schema 27、315 个文件、65,593,171 字节，确认低于旧更新器 500 文件及当前 512 MiB 限制；证据保存在忽略目录。完整 CI、多平台构建及安装卸载验收由正式发布流水线继续执行。
+
+## 2026-12-06 — 1.0.0 正式版发布准备与全仓文档完善
+
+- 同步根工作区、各子包（`core`、`db`、`logger`、`web`、`sync-server`、`desktop`）、`package-lock.json`、Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `installed-mode.json` 至 `1.0.0`，撰写 `docs/release-notes.md` `# 1.0.0` 正式版发布说明，并将 `compose.yml`、`README.md` 与 `docs/deployment/production-deployment.md` 默认镜像标签更新为 `v1.0.0`；同步更新 `tools/e2e/tests/typography.spec.mjs` 适配 4 级字体分包命名。
+- 全面核对 `README.md`、`scripts/README.md` 与 `docs/` 全部 70 份现行与历史文档，确认全仓现行文档无断链、无漏索引，并更正与补充 7 份核心现行文档：
+  - `docs/guides/web.md`：修复页面总表 `Sync` 行被正文隔断的表格断行问题；补充期间动态中文事件回退说明，并将字体与冷启动说明更新为 4 级按页面渐进加载大包。
+  - `docs/guides/offline-app.md`：更新 Service Worker 延迟空闲注册、并发 4 预缓存、无痕/隐私模式在线静默降级、4 级渐进字体大包（仅登录页 142 KB 预缓存）以及 PDF 查看器／管理后台按需运行时缓存策略。
+  - `docs/guides/ledger-startup.md` 与 `docs/guides/web-account-v2.md`：补充首次或无痕访问（无本机绑定）立即渲染登录页、后台静默探测 Cookie 会话、避免重复 `/api/health` 与误报离线的路径说明，以及分级字体预热边界。
+  - `docs/architecture/cloud-sync.md`：补充「无效提交重试与升级自愈」小节，说明 `retryInvalidCommits(store)`、版本变化自动重检与同步页「重试同步」入口。
+  - `docs/db.md`：补充 schema 134 启动时移除旧同日拆装唯一索引的说明，并将兼容边界段落中的“127–132 → 133”更正为与当前一致的“127–133 → 134”。
+  - `scripts/README.md`：补充 `scripts/split-wenkai-font.mjs` 字体分包脚本说明与目录项。
+- 补充发布前收敛项：`apps/web/src/font-loader.ts` 在 Tauri 原生壳运行时跳过后台字体预热，避免本地打包资源重复内存拉取；`docs/db.md` 明确自 `1.0.0` 起冻结本地 schema 134 与服务端 schema 27 为首个长期兼容基线。
+- 校验：`node scripts/release/check-consistency.mjs` 通过（`version=1.0.0 schema=134 workspaces=6 node=26.13.0 webview2=151.0.4129.101`）；`npm run build:server`、`npm run typecheck`、`npm run lint` 通过；全量 `npm test`（含 Web 144 个文件 1082 项）与 `npm run test:scripts`（16 项）全部通过；Playwright 定向回归 `typography.spec.mjs` 与 `offline-cache.spec.mjs` 共 4 项全部通过；全仓现行 Markdown 断链 0 处、未索引文档 0 份。
+
 ## 2026-12-06 — 霞鹜文楷字体改为 4 级按页面渐进加载大包
 
 - 解决 108 个碎分片切页时仍偶现黑体闪烁的问题：改造 `scripts/split-wenkai-font.mjs`，以 `languageAreas: false` + 1.8 MB 大包粒度重新切分为 4 个严格互斥的分级集合（总文件数由 108 降至 26），并自动生成 `apps/web/src/assets/fonts/wenkai-manifest.ts`：

@@ -16,7 +16,7 @@ test('bundled font slices load common and extended Chinese and remain cached off
   expect(fonts.common.length).toBeGreaterThan(0);
   expect(fonts.extended.length).toBeGreaterThan(0);
   expect([...fonts.common, ...fonts.extended].every((status) => status === 'loaded')).toBe(true);
-  expect(fonts.urls.some((url) => /wenkai-(?:login-)?\d+-/.test(url))).toBe(true);
+  expect(fonts.urls.some((url) => /wenkai-(?:login|home|common|rare)-\d+-/.test(url))).toBe(true);
   expect(fonts.urls.some((url) => url.includes('-full-'))).toBe(false);
   expect(fonts.urls.every((url) => new URL(url).origin === new URL(page.url()).origin)).toBe(true);
   for (const width of [1280, 390, 320, 2560, 3200]) {

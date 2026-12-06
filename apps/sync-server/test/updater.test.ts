@@ -74,6 +74,12 @@ describe('signed stable self updates', () => {
     expect(compareVersions('0.4.0', '0.3.5')).toBe(1);
     expect(compareVersions('0.4.1', '0.4.0')).toBe(1);
     expect(compareVersions('0.4.0', '0.4.1')).toBe(-1);
+    expect(compareVersions('1.0.0', '0.9.7')).toBe(1);
+    expect(compareVersions('0.9.7', '1.0.0')).toBe(-1);
+    const stable = { ...unsigned, version: '1.0.0', artifact: 'zichan-1.0.0.json' };
+    expect(parseFeed({ ...stable,
+      signature: sign(null, Buffer.from(signedFeedText(stable)), privateKey).toString('base64'),
+    }, publicPem).version).toBe('1.0.0');
     const verified = parseFeed(feed, publicPem);
     expect(parseRelease(release, verified).version).toBe('0.3.2');
   });

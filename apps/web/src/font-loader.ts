@@ -8,6 +8,7 @@
  *   4. rare   - warmed serially at lowest priority after common finishes (skipped on save-data/2G)
  */
 import { WENKAI_FONT_TIERS, type WenkaiFontTier } from './assets/fonts/wenkai-manifest.js';
+import { isTauriRuntime } from './tauri.js';
 
 const warmedUrls = new Set<string>();
 const inFlightUrls = new Map<string, Promise<void>>();
@@ -88,7 +89,7 @@ export async function preloadFontTier(tier: WenkaiFontTier, concurrency = 2): Pr
 
 /** Warm the home tier gently while the user is idle on the login screen. */
 export function warmHomeFontOnLoginIdle(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isTauriRuntime()) return;
   void (async () => {
     await waitDocumentLoad();
     await waitIdle(1500, 5000);
@@ -102,7 +103,7 @@ export function warmHomeFontOnLoginIdle(): void {
  * home (immediate) -> settle -> common (2 concurrent) -> idle -> rare (1 serial).
  */
 export function startAppFontWarmup(): void {
-  if (typeof window === 'undefined' || homeWarmupStarted) return;
+  if (typeof window === 'undefined' || isTauriRuntime() || homeWarmupStarted) return;
   homeWarmupStarted = true;
   void (async () => {
     // Stage 2: prioritize home-screen glyphs immediately upon entering the ledger.
