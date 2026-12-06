@@ -232,7 +232,7 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       { key: 'purchaseDatePrecision', label: '购买日期精度', type: 'select', half: true, defaultValue: 'day', options: [{ value: 'day', label: '准确到日' }, { value: 'year', label: '只记年份' }] },
       { key: 'purchaseDate', label: '购买日期', type: 'date', half: true, defaultValue: asOf, required: true, visibleWhen: (v) => v.purchaseDatePrecision !== 'year' },
       { key: 'purchaseYear', label: '购置年份', type: 'text', half: true, defaultValue: asOf.slice(0, 4), required: true, visibleWhen: (v) => v.purchaseDatePrecision === 'year', hint: '日期未补齐前不计算持有日均；资金来源仅可选择“仅登记”。' },
-      { key: 'purchaseAmount', label: '购买金额', type: 'number', half: true, required: true,
+      { key: 'purchaseAmount', label: '购买金额', type: 'number', half: true, defaultValue: '0', required: true,
         placeholder: '0.00，支持如 200-10-4',
         hint: (v) => fixedAmountExpressionHint(v.purchaseAmount, false) },
       { key: 'baseCurrencyAssetId', label: '记账币种', type: 'select', half: true, options: currencyOptions, required: true },

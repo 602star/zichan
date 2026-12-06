@@ -293,6 +293,12 @@
   font-family: inherit;
   font-variant-numeric: tabular-nums;
 }
+@media (pointer: coarse) {
+  .zc-input,
+  .zc-select {
+    min-height: 44px;
+  }
+}
 .zc-input::placeholder {
   color: var(--text-tertiary);
   opacity: 1;
