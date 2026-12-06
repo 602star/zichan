@@ -88,4 +88,16 @@ describe('YYYY-MM-DD segmented date input helpers', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it('keeps date/time digit inputs content-sized and gives trailing blank space to the picker button', () => {
+    const mobileBase = readFileSync(new URL('../src/styles/mobile-base.css', import.meta.url), 'utf8');
+    const calendarCss = readFileSync(new URL('../src/ui/calendar-date-picker.css', import.meta.url), 'utf8');
+    const adminCss = readFileSync(new URL('../src/admin/admin.css', import.meta.url), 'utf8');
+
+    expect(mobileBase).toMatch(/\.zc-datetime-input\s*\{[^}]*flex:\s*0 0 auto;[^}]*width:\s*auto;/);
+    expect(mobileBase).toMatch(/\.zc-datetime-picker-btn\s*\{[^}]*flex:\s*1 1 0;[^}]*justify-content:\s*flex-end;/);
+    expect(calendarCss).toMatch(/\.zc-calendar-input\s*\{[^}]*flex:\s*0 0 auto;[^}]*width:\s*auto;/);
+    expect(calendarCss).toMatch(/\.zc-calendar-icon-btn\s*\{[^}]*flex:\s*1 1 0;[^}]*justify-content:\s*flex-end;/);
+    expect(adminCss).toMatch(/\.zc-admin-root \.zc-datetime-field \.zc-datetime-picker-btn,[\s\S]*?\{[^}]*flex:\s*1 1 0;[\s\S]*?justify-content:\s*flex-end;/);
+  });
 });

@@ -97,13 +97,13 @@
 }
 .zc-admin-root .zc-datetime-field .zc-datetime-input,
 .zc-admin-root .zc-calendar-field .zc-calendar-input {
-  width: auto; min-height: 0; padding: 7px 4px 7px 10px;
+  flex: 0 0 auto; width: auto; min-height: 0; padding: 7px 4px 7px 10px;
   border: 0; border-radius: 0; background: transparent;
 }
 .zc-admin-root .zc-datetime-field .zc-datetime-picker-btn,
 .zc-admin-root .zc-calendar-field .zc-calendar-icon-btn {
-  flex: 0 0 auto; min-height: 0; min-width: 34px; padding: 0 10px 0 6px;
-  justify-content: center; border: 0; border-radius: 0;
+  flex: 1 1 0; min-height: 0; min-width: 34px; padding: 0 10px 0 6px;
+  justify-content: flex-end; border: 0; border-radius: 0;
   background: transparent; color: var(--text-tertiary);
 }
 .zc-admin-root .zc-datetime-field .zc-datetime-picker-btn:hover:not(:disabled),
