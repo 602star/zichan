@@ -1,4 +1,6 @@
 .zc-calendar-picker { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.zc-form-field .zc-calendar-picker { width: 100%; }
+.zc-form-field .zc-calendar-trigger { width: 100%; min-height: 42px; }
 .zc-calendar-trigger { font: inherit; min-height: 38px; min-width: 145px; display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: pointer; }
 .zc-calendar-trigger svg { flex: 0 0 auto; }
 .zc-calendar-trigger[aria-expanded="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }

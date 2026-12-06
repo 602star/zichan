@@ -215,7 +215,7 @@ export function FormField(props: {
           onChange={(next) => set(f.key, next)}
         />
       ) : f.type === 'checkbox' ? (
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-body)', color: 'var(--text-primary)', paddingTop: 4, minHeight: 36 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-body)', color: 'var(--text-primary)', minHeight: 42 }}>
           <input id={fieldId} name={f.key} type="checkbox" aria-label={f.label} aria-invalid={hasError || undefined} aria-describedby={describedBy} checked={value === (f.checkboxValues?.checked ?? 'true')} onChange={(e) => set(f.key, e.target.checked ? (f.checkboxValues?.checked ?? 'true') : (f.checkboxValues?.unchecked ?? 'false'))} />
           {f.checkboxValues?.label ?? '启用'}
         </label>
@@ -312,7 +312,7 @@ export function FormField(props: {
             <output className="zc-amount-currency" aria-label="当前币种">{suffix}</output>
           ))}
           {f.deviceAction && (f.deviceAction !== 'scan-barcode' || barcodeScannerAvailable()) && (
-            <button type="button" title={f.deviceAction === 'scan-barcode' ? '扫描条形码或二维码' : '读取当前位置'} disabled={deviceBusy} onClick={() => void runDeviceAction(f)} style={{ flex: '0 0 auto', minHeight: 40, padding: '0 12px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text-secondary)', background: 'var(--surface-2)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', cursor: deviceBusy ? 'wait' : 'pointer' }}>
+            <button type="button" title={f.deviceAction === 'scan-barcode' ? '扫描条形码或二维码' : '读取当前位置'} disabled={deviceBusy} onClick={() => void runDeviceAction(f)} style={{ flex: '0 0 auto', minHeight: 42, padding: '0 12px', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text-secondary)', background: 'var(--surface-2)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', cursor: deviceBusy ? 'wait' : 'pointer' }}>
               {deviceBusy ? '读取中…' : f.deviceAction === 'scan-barcode' ? '扫码' : '定位'}
             </button>
           )}

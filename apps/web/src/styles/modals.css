@@ -282,12 +282,14 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 42px;
   padding: 9px 11px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-primary);
   font-size: var(--fs-body);
+  line-height: 1.4;
   font-family: inherit;
   font-variant-numeric: tabular-nums;
 }
@@ -298,7 +300,6 @@
 .zc-input--readonly {
   display: flex;
   align-items: center;
-  min-height: 40px;
   background: var(--surface-2);
   color: var(--text-secondary);
 }

@@ -795,7 +795,7 @@
 }
 .zc-location-input-row { display: flex; gap: var(--sp-1); }
 .zc-location-input-row > input { min-width: 0; flex: 1; }
-.zc-location-action { flex-shrink: 0; min-width: 44px; min-height: 44px; padding: var(--sp-2); }
+.zc-location-action { flex-shrink: 0; min-width: 42px; min-height: 42px; padding: var(--sp-2); }
 .zc-location-suggestions {
   margin-top: var(--sp-2);
   padding: var(--sp-2);
@@ -1425,8 +1425,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   flex: 0 0 auto;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
