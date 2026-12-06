@@ -812,33 +812,6 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
     setEditingTx(transaction);
   }
 
-  function duplicateTransaction(transaction: Transaction) {
-    if (!canNavigateWorkspace()) return;
-    setEntryGeneration((current) => current + 1);
-    setEntryFields({
-      type: transaction.type,
-      date: localToday(),
-      amount: '',
-      assetId: transaction.assetId,
-      category: transaction.category ?? '',
-      accountId: transaction.accountId ?? '',
-      transferAccountId: transaction.transferAccountId ?? '',
-      transferAssetId: transaction.transferAssetId ?? '',
-      payeeId: transaction.payeeId ?? '',
-      merchant: transaction.merchant ?? '',
-      description: transaction.description ?? '',
-      locationId: transaction.locationId ?? '',
-      locationName: transaction.locationName ?? '',
-      tagIds: (transaction.tagIds ?? []).join(','),
-      note: transaction.note ?? '',
-    });
-    setQuickExpenseOpen(false);
-    setQuickTemplate(null);
-    setRefundDraft(null);
-    setTemplateDraft(null);
-    setEditingTx('new');
-  }
-
   /** The refund rows of one expense, newest first. Available even on a 支出-scoped page. */
   function refundsOf(original: Transaction): RefundRowSummary[] {
     return readyTransactionRead.page.refundsByOriginal[original.id] ?? [];
@@ -1758,7 +1731,6 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                 revealMatches={readyTransactionRead.revealMatches}
                 initialDetailId={screenTarget?.tab === 'records' ? screenTarget.id : undefined}
                 onEdit={openTransaction}
-                onDuplicate={duplicateTransaction}
                 usesAccounts={usesAccounts}
                 tagName={tagName}
                 locationName={locationName}

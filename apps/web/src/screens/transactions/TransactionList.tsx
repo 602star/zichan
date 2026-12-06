@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { ChevronDown, Copy, FileText, MoreHorizontal, Pencil, Undo2 } from 'lucide-react';
+import { ChevronDown, FileText, MoreHorizontal, Pencil, Undo2 } from 'lucide-react';
 import { D, localToday, type Transaction } from '@zichan/core';
 import type { RefundRowSummary } from '@zichan/db';
 import { money, num, signedMoney } from '../../format.js';
@@ -36,13 +36,12 @@ export function SummaryGrid({ vm, usesAccounts }: { vm: NonNullable<ReturnType<t
   );
 }
 
-export function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit, onDuplicate, onRefund, refundRemaining, refundsFor, onManageRefunds, assetCode, usesAccounts, tagName, locationName, attachmentCount, selectedIds, setSelectedIds }: {
+export function TransactionList({ resetKey, vm, revealMatches, initialDetailId, onEdit, onRefund, refundRemaining, refundsFor, onManageRefunds, assetCode, usesAccounts, tagName, locationName, attachmentCount, selectedIds, setSelectedIds }: {
   resetKey: string;
   vm: NonNullable<ReturnType<typeof buildTransactions>>;
   revealMatches: boolean;
   initialDetailId?: string;
   onEdit: (tx: Transaction) => void;
-  onDuplicate?: (tx: Transaction) => void;
   onRefund: (tx: Transaction) => void;
   refundRemaining: (tx: Transaction) => string;
   refundsFor: (tx: Transaction) => RefundRowSummary[];
@@ -320,9 +319,6 @@ export function TransactionList({ resetKey, vm, revealMatches, initialDetailId, 
                     {tx.note && <p className="zc-record-expansion-note">{tx.note}</p>}
                     <div className="zc-record-expansion-actions">
                       <button type="button" className="zc-btn zc-btn--primary" onClick={() => onEdit(tx)}><Pencil size={15} aria-hidden="true" />{tx.type === 'adjustment' && tx.reconciliationSessionId ? '查看关联对账' : '编辑流水'}</button>
-                      {onDuplicate && tx.type !== 'adjustment' && tx.type !== 'refund' && (
-                        <button type="button" className="zc-btn" onClick={() => onDuplicate(tx)}><Copy size={15} aria-hidden="true" />复制为新记录</button>
-                      )}
                       {tx.type === 'expense' && D(remaining).gt(0) && <button type="button" className="zc-btn" onClick={() => onRefund(tx)}>记录退款</button>}
                       {refunds.length > 0 && <button type="button" className="zc-btn" onClick={() => onManageRefunds(tx)}>查看退款记录</button>}
                     </div>
@@ -344,7 +340,6 @@ export function TransactionList({ resetKey, vm, revealMatches, initialDetailId, 
           actions={[
             ...(panel.mode === 'actions' ? [
               { label: active.tx.type === 'adjustment' && active.tx.reconciliationSessionId ? '查看关联对账' : '编辑流水', icon: <Pencil size={20} />, onSelect: () => choose(() => onEdit(active.tx)) },
-              ...(onDuplicate && active.tx.type !== 'adjustment' && active.tx.type !== 'refund' ? [{ label: '复制为新记录', icon: <Copy size={20} />, onSelect: () => choose(() => onDuplicate(active.tx)) }] : []),
               ...(active.tx.type === 'expense' && D(refundRemaining(active.tx)).gt(0) ? [{ label: '记录退款', note: `剩余可退 ${refundRemaining(active.tx)} ${active.assetCode}`, icon: <Undo2 size={20} />, onSelect: () => choose(() => onRefund(active.tx)) }] : []),
               ...(refundsFor(active.tx).length ? [{ label: '查看退款记录', icon: <FileText size={20} />, onSelect: () => choose(() => onManageRefunds(active.tx)) }] : []),
               { label: '查看详情', icon: <FileText size={20} />, onSelect: () => setPanel({ id: active.tx.id, mode: 'detail' }) },

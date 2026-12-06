@@ -61,5 +61,3 @@
 .zc-game-eff-bar.is-positive { background: var(--positive); }
 .zc-game-eff-meta { font-size: var(--fs-meta); color: var(--text-tertiary); margin-top: 4px; }
 .zc-game-eff-empty { font-size: var(--fs-caption); color: var(--text-tertiary); }
-.zc-game-record-dup { flex-shrink: 0; padding: 3px 6px; opacity: 0.72; }
-.zc-game-record-dup:hover, .zc-game-record-dup:focus-visible { opacity: 1; }
