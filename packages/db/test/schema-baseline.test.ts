@@ -12,6 +12,22 @@ import {
 const log = createLogger({ level: 'error', sinks: [nullSink()] });
 
 describe('current development schema baseline', () => {
+  it('removes the legacy same-day placement index on an existing current ledger without losing events', async () => {
+    const driver = new NodeSqliteDriver();
+    try {
+      await runMigrations(driver, log);
+      await driver.exec("CREATE UNIQUE INDEX idx_fevents_component_placement_day ON fixed_asset_events (fixed_asset_id, date) WHERE is_deleted = 0 AND type IN ('install', 'detach')");
+      await driver.run("INSERT INTO fixed_asset_events (id, fixed_asset_id, date, type, is_deleted) VALUES ('kept', 'part', '2026-12-06', 'install', 0)");
+      expect(await runMigrations(driver, log)).toBe(0);
+      await driver.run("INSERT INTO fixed_asset_events (id, fixed_asset_id, date, type, is_deleted) VALUES ('detached', 'part', '2026-12-06', 'detach', 0)");
+      expect(await runMigrations(driver, log)).toBe(0);
+      expect(await driver.all('SELECT id, type FROM fixed_asset_events ORDER BY id')).toEqual([
+        { id: 'detached', type: 'detach' }, { id: 'kept', type: 'install' },
+      ]);
+      await assertCurrentSchema(driver);
+    } finally { await driver.close(); }
+  });
+
   it('upgrades schema 133 while preserving transaction expressions and game cash amounts', async () => {
     const driver = new NodeSqliteDriver();
     try {
@@ -23,7 +39,9 @@ describe('current development schema baseline', () => {
       await driver.exec('ALTER TABLE game_records DROP COLUMN settlement_amount_expression');
       await driver.exec('ALTER TABLE game_records DROP COLUMN fee_amount_expression');
       await driver.run("UPDATE schema_migrations SET version = 133, name = 'current_schema_2026_12_01_amount_expression'");
+      await driver.exec("CREATE UNIQUE INDEX idx_fevents_component_placement_day ON fixed_asset_events (fixed_asset_id, date) WHERE is_deleted = 0 AND type IN ('install', 'detach')");
       expect(await runMigrations(driver, log)).toBe(1);
+      expect(await driver.all("SELECT name FROM sqlite_master WHERE name = 'idx_fevents_component_placement_day'")).toEqual([]);
       await assertCurrentSchema(driver);
       expect(await driver.all('SELECT amount, amount_expression, gross_amount, subsidy_amount FROM transactions')).toEqual([
         { amount: '186', amount_expression: '200-10-4', gross_amount: '200', subsidy_amount: '14' },

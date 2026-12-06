@@ -139,13 +139,45 @@ test('event tasks buy and scrap a tracked battery, change idle status, and archi
   await page.getByRole('button', { name: '返回物品', exact: true }).click();
   await page.getByRole('checkbox', { name: '选择 巡检无人机', exact: true }).check(); await page.getByRole('button', { name: '归档所选档案', exact: true }).click();
   await page.getByRole('dialog', { name: '归档所选档案', exact: true }).getByRole('button', { name: '归档档案', exact: true }).click();
-  await expect(page.locator('[data-fixed-item]')).toHaveCount(0);
+  await expect(page.locator('[data-fixed-item]')).toHaveCount(1);
+  await expect(page.locator('[data-fixed-item]')).toContainText('飞行电池');
   await page.getByRole('checkbox', { name: '查看已归档', exact: true }).check();
   await expect(page.locator('[data-fixed-item]')).toHaveCount(1); await expect(page.locator('.zc-fixed-card-status')).toHaveText('已归档 · 使用中');
   await page.getByRole('button', { name: '恢复档案', exact: true }).click(); await expect(page.locator('[data-fixed-item]')).toHaveCount(0);
   await page.getByRole('checkbox', { name: '查看已归档', exact: true }).uncheck();
-  await expect(page.locator('[data-fixed-item]')).toHaveCount(1); await expect(page.locator('[data-fixed-item]')).toContainText('2,799.00');
+  await expect(page.locator('[data-fixed-item]')).toHaveCount(2);
+  await expect(page.locator('[data-fixed-item]').filter({ has: page.getByRole('button', { name: '巡检无人机', exact: true }) })).toContainText('2,799.00');
   await go(page, 'transactions', 'records'); await expect(page.locator('.zc-transaction-row')).toHaveCount(0);
+});
+
+test('a standalone item can be installed, detached and reinstalled on the same day without duplicate spending', async ({ page }) => {
+  await setup(page); await locations(page);
+  await addItem(page, '配件测试主机', '家 / 卧室');
+  await addItem(page, '独立购入硬盘', '家 / 卧室');
+  await page.getByRole('button', { name: '独立购入硬盘', exact: true }).click();
+  const menu = () => page.getByRole('dialog', { name: '记录物品事件', exact: true });
+  await page.getByRole('button', { name: '记录生命周期事件', exact: true }).click();
+  await menu().getByRole('button', { name: /^安装到其他物品/ }).click();
+  let form = page.getByRole('dialog', { name: '新增 · 安装到其他物品', exact: true });
+  await select(form, /^目标物品/, '配件测试主机'); await save(form);
+  await page.clock.setFixedTime(new Date('2026-11-16T11:00:01Z'));
+  await page.getByRole('button', { name: '记录生命周期事件', exact: true }).click();
+  await menu().getByRole('button', { name: /^拆下或转装配件/ }).click();
+  form = page.getByRole('dialog', { name: '新增 · 拆下或转装配件', exact: true });
+  await select(form, /^操作$/, '拆下，暂不安装'); await save(form);
+  await page.getByRole('button', { name: '返回物品', exact: true }).click();
+  await expect(page.locator('[data-fixed-item]')).toHaveCount(2);
+  await page.clock.setFixedTime(new Date('2026-11-16T11:00:02Z'));
+  await page.getByRole('button', { name: '独立购入硬盘', exact: true }).click();
+  await page.getByRole('button', { name: '记录生命周期事件', exact: true }).click();
+  await menu().getByRole('button', { name: /^安装配件/ }).click();
+  form = page.getByRole('dialog', { name: '新增 · 安装配件', exact: true });
+  await select(form, /^目标物品/, '配件测试主机'); await save(form);
+  await page.getByRole('button', { name: '返回物品', exact: true }).click();
+  await expect(page.locator('[data-fixed-item]')).toHaveCount(1);
+  await expect(page.locator('[data-fixed-item]')).toContainText('4,800.00');
+  await go(page, 'transactions', 'records');
+  await expect(page.locator('.zc-transaction-row')).toHaveCount(0);
 });
 
 test('service subscription tasks fit desktop and phones and preserve a paid coverage period with one payment', async ({ page }) => {
