@@ -86,9 +86,11 @@ describe('使用费用资金处理与计量历史', () => {
       expect(saved.event.amountBase).toBe('22.55'); expect(saved.transaction?.amount).toBe('22.55');
       expect(await checkConsistency(store)).toEqual([]);
       const deleted = await deleteFixedAssetEvent(store, saved.event);
-      expect((await store.transactions.get(saved.transaction!.id))?.recordState).toBe('voided');
+      expect((await store.transactions.get(saved.transaction!.id))?.recordState).toBe('active');
+      expect((await store.fixedAssetCashflowLinks.list({ where: { sourceId: saved.event.id } }))).toHaveLength(0);
       await restoreDeletedFixedAssetEvent(store, deleted);
       expect((await store.transactions.get(saved.transaction!.id))?.recordState).toBe('active');
+      expect((await store.fixedAssetCashflowLinks.list({ where: { sourceId: saved.event.id } }))).toHaveLength(1);
       await expect(save({ mode: 'estimate', quantity: '4', unitPrice: '0.6', fromDate: '2026-01-10', toDate: '2026-01-12' }, '2026-01-12',
         { mode: 'linked_transaction', linkedTransactionId: saved.transaction!.id, sourceAmount: '1' })).rejects.toThrow('不能关联资金');
       expect(await store.transactions.list()).toHaveLength(1);

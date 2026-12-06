@@ -117,6 +117,75 @@ describe('buildFixed', () => {
     expect(status.visibleWhen?.({ status: 'sold' })).toBe(false);
   });
 
+  it('auto-fills amount, date, merchant, and remaining allocatable amount when selecting a linked expense', () => {
+    const snap = makeSnapshot();
+    const expense = makeTransaction({
+      id: 'exp-mattress',
+      type: 'expense',
+      date: '2026-12-01',
+      amount: '359',
+      assetId: snap.ids.cny,
+      description: '乳胶床垫',
+      merchant: '京东',
+    });
+    snap.transactions.push(expense);
+    snap.fixedCashflowLinks.push({
+      id: 'link-partial',
+      createdAt: '',
+      updatedAt: '',
+      version: 1,
+      isDeleted: false,
+      fixedAssetId: snap.fixedAssets[0]!.id,
+      sourceType: 'event',
+      sourceId: 'other-event',
+      transactionId: 'exp-mattress',
+      ownership: 'linked',
+      sourceAmount: '100',
+    });
+    const spec = fixedAssetForm(snap);
+    const filled = spec.onFieldChange?.({
+      name: '',
+      purchaseDatePrecision: 'day',
+      purchaseDate: '2026-12-06',
+      purchaseAmount: '',
+      baseCurrencyAssetId: snap.ids.cny,
+      purchaseMerchant: '',
+      cashflowMode: 'linked_transaction',
+      cashflowTransactionId: 'exp-mattress',
+      cashflowSourceAmount: '',
+    }, 'cashflowTransactionId', new Set());
+    expect(filled).toMatchObject({
+      name: '乳胶床垫',
+      purchaseDate: '2026-12-01',
+      purchaseMerchant: '京东',
+      purchaseAmount: '259',
+      cashflowSourceAmount: '259',
+    });
+
+    const manualKept = spec.onFieldChange?.({
+      name: '自定名称',
+      purchaseDatePrecision: 'day',
+      purchaseDate: '2026-12-06',
+      purchaseAmount: '200',
+      baseCurrencyAssetId: snap.ids.cny,
+      purchaseMerchant: '天猫',
+      cashflowMode: 'linked_transaction',
+      cashflowTransactionId: 'exp-mattress',
+      cashflowSourceAmount: '',
+    }, 'cashflowTransactionId', new Set(['name', 'purchaseAmount', 'purchaseMerchant']));
+    expect(manualKept).toMatchObject({
+      name: '自定名称',
+      purchaseDate: '2026-12-01',
+      purchaseMerchant: '天猫',
+      purchaseAmount: '200',
+      cashflowSourceAmount: '200',
+    });
+
+    const txField = spec.fields.find((field) => field.key === 'cashflowTransactionId')!;
+    const options = typeof txField.options === 'function' ? txField.options({}) : txField.options ?? [];
+    expect(options.find((opt) => opt.value === 'exp-mattress')?.label).toContain('剩余 259 / 359');
+  });
+
   it('offers one explicit cashflow mode for acquisition, lifecycle events, and consumables', () => {
     const snap = makeSnapshot();
     const modes = ['record_only', 'linked_transaction', 'create_transaction'];

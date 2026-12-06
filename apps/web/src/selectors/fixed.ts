@@ -36,8 +36,8 @@ export function canConvertFixedUpgrade(asset: FixedAsset, event: FixedAssetEvent
 
 const CASHFLOW_LABEL = {
   record_only: '仅登记，不影响余额',
-  linked_transaction: '已关联现有流水',
-  create_transaction: '已创建资金流水',
+  linked_transaction: '已关联流水',
+  create_transaction: '已关联流水',
 } as const;
 
 function joinDetail(...parts: (string | undefined)[]): string {
@@ -71,6 +71,7 @@ export interface FixedTimelineVM {
   kind: 'event' | 'usage' | 'consumable';
   related?: boolean;
   datePrecision?: 'year';
+  linkedTransactionId?: string;
   raw: FixedAssetEvent | FixedAssetUsageLog | FixedAssetConsumable;
 }
 
@@ -126,6 +127,7 @@ export interface FixedCardVM {
   referenceValue?: string;
   currencyCode: string;
   currencySymbol: string;
+  purchaseTransactionId?: string;
   imageAttachment?: Attachment;
   warrantyLabel: string;
   warrantyTone: 'positive' | 'warning' | 'muted';
@@ -211,6 +213,7 @@ export function buildFixed(snap: Snapshot, asOf = localToday(), today = todayIn(
           moneyKind,
           color: dotColor(event.type),
           kind: 'event',
+          linkedTransactionId: link?.transactionId,
           raw: event,
         };
       }),
@@ -242,6 +245,7 @@ export function buildFixed(snap: Snapshot, asOf = localToday(), today = todayIn(
           moneyKind: 'spend',
           color: 'var(--negative)',
           kind: 'consumable',
+          linkedTransactionId: link?.transactionId,
           raw: item,
         }];
         if (item.installedDate && item.installedDate !== item.purchaseDate) rows.push({
@@ -282,6 +286,10 @@ export function buildFixed(snap: Snapshot, asOf = localToday(), today = todayIn(
       referenceValue: cost.currentResidual,
       currencyCode: currency?.code ?? '',
       currencySymbol: currency?.symbol ?? currency?.code ?? '',
+      purchaseTransactionId: (() => {
+        const purchaseEvent = events.find((event) => event.type === 'purchase');
+        return purchaseEvent ? cashflowBySource.get(`event:${purchaseEvent.id}`)?.transactionId : undefined;
+      })(),
       imageAttachment,
       warrantyLabel,
       warrantyTone,

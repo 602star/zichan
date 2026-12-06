@@ -56,6 +56,66 @@ function fixedAmountExpressionHint(raw: string | undefined, inflow: boolean): st
   return amountExpressionHint(raw, { inflow });
 }
 
+const remainingCashflowAmount = (
+  snap: Snapshot,
+  transaction: { id: string; amount: string },
+  excludeSource?: { sourceType: 'event' | 'consumable'; sourceId?: string },
+) => {
+  const allocated = snap.fixedCashflowLinks
+    .filter((link) => !link.isDeleted
+      && link.transactionId === transaction.id
+      && !(excludeSource?.sourceId && link.sourceType === excludeSource.sourceType && link.sourceId === excludeSource.sourceId))
+    .reduce((sum, link) => sum.plus(link.sourceAmount), D(0));
+  return D(transaction.amount).minus(allocated);
+};
+
+const availableCashflowAmount = (
+  snap: Snapshot,
+  transaction: { id: string; amount: string },
+  excludeSource?: { sourceType: 'event' | 'consumable'; sourceId?: string },
+): string => {
+  const remaining = remainingCashflowAmount(snap, transaction, excludeSource);
+  return remaining.gt(0) ? remaining.toString() : transaction.amount;
+};
+
+const buildCashflowTransactionOptions = (
+  snap: Snapshot,
+  type: 'expense' | 'income',
+  selectedId?: string,
+  excludeSource?: { sourceType: 'event' | 'consumable'; sourceId?: string },
+) => snap.transactions
+  .filter((transaction) => {
+    if (transaction.isDeleted || transaction.recordState === 'voided' || transaction.type !== type) return false;
+    if (selectedId && transaction.id === selectedId) return true;
+    return remainingCashflowAmount(snap, transaction, excludeSource).gt(0);
+  })
+  .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt))
+  .map((transaction) => {
+    const remaining = remainingCashflowAmount(snap, transaction, excludeSource);
+    const code = snap.assets.find((asset) => asset.id === transaction.assetId)?.code ?? '';
+    const amountText = remaining.gt(0) && remaining.lt(transaction.amount)
+      ? `剩余 ${remaining.toString()} / ${transaction.amount} ${code}`
+      : `${transaction.amount} ${code}`;
+    return {
+      value: transaction.id,
+      label: `${transaction.date} · ${transaction.description ?? transaction.merchant ?? categoryLabel(transaction.category, snap.categories)} · ${amountText}`,
+    };
+  });
+
+const CASHFLOW_MODE_OPTIONS = [
+  { value: 'record_only', label: '仅登记金额（不影响余额）' },
+  { value: 'linked_transaction', label: '关联已有流水' },
+  { value: 'create_transaction', label: '同时创建新流水（保存后转为关联）' },
+];
+
+const cashflowModeHint = (mode: string | undefined) => mode === 'linked_transaction'
+  ? '绑定已记流水便于对账与合单拆分，不重复扣款，也不修改或作废原流水。'
+  : mode === 'create_transaction'
+    ? '保存时快捷新建一笔已入账流水并转为普通关联；如需补标签、地点或具体时间，可在流水页编辑。'
+    : '只记录物品成本，不创建也不修改流水与账户余额。';
+
+const LINKED_SOURCE_AMOUNT_HINT = '默认取该流水剩余可分配金额；若一笔流水合单买了多件物品，可只填归属本物品的金额（跨币种时填原流水币种金额）。';
+
 export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], purchaseEvent?: FixedAssetEvent): EntityFormSpec<FixedAssetFormValue> {
   const workspace = parseFixedWorkspace(snap.setting?.fixedAssetWorkspaceJson);
   const asOf = currentDate();
@@ -95,13 +155,12 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       ?? '';
   };
   const firstFixedCategoryId = fixedCategoryOpts(snap)[0]?.value ?? '';
-  const expenseOptions = snap.transactions
-    .filter((transaction) => !transaction.isDeleted && transaction.recordState !== 'voided' && transaction.type === 'expense')
-    .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt))
-    .map((transaction) => ({
-      value: transaction.id,
-      label: `${transaction.date} · ${transaction.description ?? transaction.merchant ?? categoryLabel(transaction.category, snap.categories)} · ${transaction.amount} ${snap.assets.find((asset) => asset.id === transaction.assetId)?.code ?? ''}`,
-    }));
+  const expenseOptions = (values: Record<string, string>) => buildCashflowTransactionOptions(
+    snap,
+    'expense',
+    values.cashflowTransactionId,
+    { sourceType: 'event', sourceId: purchaseEvent?.id },
+  );
   const usesAccounts = true;
   const files = (role: Attachment['role']) => attachments.filter((attachment) => attachment.role === role).map((attachment) => ({
     id: attachment.id, fileName: attachment.fileName, mimeType: attachment.mimeType, note: attachment.note,
@@ -109,6 +168,7 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
     thumbnailSha256: attachment.thumbnailSha256, thumbnailSizeBytes: attachment.thumbnailSizeBytes,
     thumbnailMimeType: attachment.thumbnailMimeType,
   }));
+  const currencyOptions = settlementOpts(snap, preferredCurrency);
   return {
     title: '物品资产',
     modalWidth: 860,
@@ -127,12 +187,40 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       if (key === 'cashflowMode' && next.cashflowMode === 'create_transaction') {
         next = { ...next, cashflowMerchant: next.purchaseMerchant ?? '', cashflowPayeeId: '' };
       }
+      if (key === 'cashflowTransactionId' && next.cashflowMode === 'linked_transaction') {
+        const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        if (selected) {
+          const available = availableCashflowAmount(snap, selected, { sourceType: 'event', sourceId: purchaseEvent?.id });
+          if (!manual.has('baseCurrencyAssetId') && currencyOptions.some((option) => option.value === selected.assetId)) {
+            next = { ...next, baseCurrencyAssetId: selected.assetId };
+          }
+          if (!manual.has('purchaseDate') && next.purchaseDatePrecision !== 'year') {
+            next = { ...next, purchaseDate: selected.date };
+          }
+          if (!manual.has('purchaseMerchant') && selected.merchant) {
+            next = { ...next, purchaseMerchant: selected.merchant };
+          }
+          if (!manual.has('name') && !(next.name ?? '').trim() && (selected.description || selected.merchant)) {
+            next = { ...next, name: selected.description || selected.merchant || '' };
+          }
+          const sameCurrency = !next.baseCurrencyAssetId || selected.assetId === next.baseCurrencyAssetId;
+          if (!manual.has('purchaseAmount') && sameCurrency) {
+            next = { ...next, purchaseAmount: available };
+          }
+        }
+      }
       if (['purchaseAmount', 'cashflowMode', 'cashflowTransactionId', 'baseCurrencyAssetId'].includes(key)
         && next.cashflowMode === 'linked_transaction' && !manual.has('cashflowSourceAmount')) {
         const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        const available = selected ? availableCashflowAmount(snap, selected, { sourceType: 'event', sourceId: purchaseEvent?.id }) : '';
         const parsedPurchase = parseFixedAmountInput(next.purchaseAmount);
-        next = { ...next, cashflowSourceAmount: !selected || selected.assetId === next.baseCurrencyAssetId
-          ? (parsedPurchase.ok ? parsedPurchase.netAmount : next.purchaseAmount ?? '') : '' };
+        const purchaseNet = parsedPurchase.ok && D(parsedPurchase.netAmount).gt(0) ? parsedPurchase.netAmount : '';
+        next = {
+          ...next,
+          cashflowSourceAmount: !selected || selected.assetId === next.baseCurrencyAssetId
+            ? (purchaseNet || available)
+            : '',
+        };
       }
       return next;
     },
@@ -144,31 +232,28 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       { key: 'purchaseDatePrecision', label: '购买日期精度', type: 'select', half: true, defaultValue: 'day', options: [{ value: 'day', label: '准确到日' }, { value: 'year', label: '只记年份' }] },
       { key: 'purchaseDate', label: '购买日期', type: 'date', half: true, defaultValue: asOf, required: true, visibleWhen: (v) => v.purchaseDatePrecision !== 'year' },
       { key: 'purchaseYear', label: '购置年份', type: 'text', half: true, defaultValue: asOf.slice(0, 4), required: true, visibleWhen: (v) => v.purchaseDatePrecision === 'year', hint: '日期未补齐前不计算持有日均；资金来源仅可选择“仅登记”。' },
-      { key: 'storageLocationId', label: '存放位置', type: 'select', half: true, allowEmpty: true, options: workspace.locations.filter((row) => !row.archived).map((row) => ({ value: row.id, label: fixedLocationPath(workspace.locations, row.id) })), hint: '在物品页“管理位置”中添加卧室、厨房或更细的位置。' },
-      { key: 'purchaseAmount', label: '购买金额', type: 'number', half: true, defaultValue: '0', required: true,
+      { key: 'purchaseAmount', label: '购买金额', type: 'number', half: true, required: true,
         placeholder: '0.00，支持如 200-10-4',
         hint: (v) => fixedAmountExpressionHint(v.purchaseAmount, false) },
-      { key: 'baseCurrencyAssetId', label: '记账币种', type: 'select', half: true, options: settlementOpts(snap, preferredCurrency), required: true },
+      { key: 'baseCurrencyAssetId', label: '记账币种', type: 'select', half: true, options: currencyOptions, required: true },
+      { key: 'storageLocationId', label: '存放位置', type: 'select', half: true, allowEmpty: true, options: workspace.locations.filter((row) => !row.archived).map((row) => ({ value: row.id, label: fixedLocationPath(workspace.locations, row.id) })), hint: '在物品页“管理位置”中添加卧室、厨房或更细的位置。' },
+      { key: 'status', label: '使用状态', type: 'select', half: true,
+        options: (values) => FIXED_STATUS.filter((option) => option.value === 'active' || option.value === 'stored' || option.value === values.status),
+        visibleWhen: (values) => values.status === 'active' || values.status === 'stored' },
       { key: 'purchaseMerchant', label: '购买商户', type: 'payee', payees: snap.payees, categories: snap.categories,
         payeeBinding: { nameKey: 'purchaseMerchant', categoryKey: 'cashflowCategory', type: 'expense', textOnly: true },
         visibleWhen: (values) => !values.bundledFromAssetId,
         hint: '填写一次即可；同时创建流水时也用作流水商户。关联已有流水不会修改原流水。' },
-      { key: 'cashflowMode', label: '资金处理', type: 'select', half: true, defaultValue: 'record_only', options: [
-        { value: 'record_only', label: '仅登记金额（不影响余额）' },
-        { value: 'linked_transaction', label: '关联已有流水' },
-        { value: 'create_transaction', label: '同时创建流水' },
-      ], required: true },
+      { key: 'cashflowMode', label: '资金处理', type: 'select', defaultValue: 'record_only', options: CASHFLOW_MODE_OPTIONS, hint: (v) => cashflowModeHint(v.cashflowMode), required: true },
       { key: 'cashflowTransactionId', label: '已有支出流水', type: 'select', options: expenseOptions, allowEmpty: true, visibleWhen: (values) => values.cashflowMode === 'linked_transaction', required: true },
-      { key: 'cashflowSourceAmount', label: '从该支出分配的金额', type: 'number', half: true, visibleWhen: (values) => values.cashflowMode === 'linked_transaction', required: true,
-        hint: '同币种时默认等于购买金额；不同币种请填写原流水币种的金额。' },
+      { key: 'cashflowSourceAmount', label: '从该支出分配的金额', type: 'number', visibleWhen: (values) => values.cashflowMode === 'linked_transaction', required: true,
+        placeholder: '填写归属本物品的流水金额',
+        hint: LINKED_SOURCE_AMOUNT_HINT },
       { key: 'cashflowCategory', label: '支出二级分类', type: 'category', options: expenseCategories, defaultValue: suggestedExpenseCategory(firstFixedCategoryId), allowEmpty: true, ...categoryPickerPreference(snap), visibleWhen: (values) => values.cashflowMode === 'create_transaction', required: true },
-      { key: 'cashflowAccountId', label: '付款账户', type: 'select', half: true, options: directionAccountOpts(snap, 'expense'), allowEmpty: !usesAccounts, visibleWhen: (values) => values.cashflowMode === 'create_transaction', required: usesAccounts },
+      { key: 'cashflowAccountId', label: '付款账户', type: 'select', options: directionAccountOpts(snap, 'expense'), allowEmpty: !usesAccounts, visibleWhen: (values) => values.cashflowMode === 'create_transaction', required: usesAccounts },
       { key: 'cashflowPayeeId', label: '流水交易对象', type: 'text', hidden: true },
       { key: 'cashflowMerchant', label: '流水商户', type: 'text', hidden: true },
       { key: 'cashflowDescription', label: '支出描述', type: 'text', section: 'more', visibleWhen: (values) => values.cashflowMode === 'create_transaction', placeholder: '默认使用“购买 + 物品名称”' },
-      { key: 'status', label: '使用状态', type: 'select', half: true,
-        options: (values) => FIXED_STATUS.filter((option) => option.value === 'active' || option.value === 'stored' || option.value === values.status),
-        visibleWhen: (values) => values.status === 'active' || values.status === 'stored' },
       { key: 'activatedDate', label: '启用日期', type: 'date', half: true, section: 'more' },
       { key: 'tag', label: '标签', type: 'text', half: true, section: 'more', placeholder: '主力机 / 客厅' },
       { key: 'brand', label: '品牌', type: 'text', half: true, section: 'more' },
@@ -199,7 +284,7 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       returnDeadline: asset.returnDeadline ?? '', priceProtectionDeadline: asset.priceProtectionDeadline ?? '', maintenanceDueDate: asset.maintenanceDueDate ?? '',
       maintenanceIntervalDays: asset.maintenanceIntervalDays?.toString() ?? '', reminderDaysBefore: (asset.reminderDaysBefore ?? 7).toString(),
       purchaseAmount: purchaseEvent?.amountExpression || asset.purchaseAmount || purchaseEvent?.amountBase || '0', activatedDate: asset.activatedDate ?? '', baseCurrencyAssetId: asset.baseCurrencyAssetId,
-      cashflowMode: purchaseEvent?.cashflowMode ?? 'record_only',
+      cashflowMode: cashflowLink ? 'linked_transaction' : 'record_only',
       cashflowTransactionId: cashflowLink?.transactionId ?? '', cashflowSourceAmount: cashflowLink?.sourceAmount ?? purchaseEvent?.amountBase ?? '',
       cashflowCategory: cashflowTransaction?.category ?? '', cashflowAccountId: cashflowTransaction?.accountId ?? '',
       cashflowPayeeId: createdCashflow && purchaseMerchant.trim() !== (cashflowTransaction?.merchant ?? '').trim()
@@ -283,27 +368,50 @@ export function fixedEventForm(
     const options = categoryOptions(snap.categories, type === 'sale' || type === 'part_sale' ? 'income' : 'expense', { leafOnly: true, includeHidden: true });
     return options.some((row) => row.value === preferred) ? preferred : '';
   };
-  const transactionOptions = (values: Record<string, string>) => snap.transactions
-    .filter((transaction) => !transaction.isDeleted
-      && transaction.recordState !== 'voided'
-      && transaction.type === (isInflow(values) ? 'income' : 'expense'))
-    .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt))
-    .map((transaction) => ({
-      value: transaction.id,
-      label: `${transaction.date} · ${transaction.description ?? transaction.merchant ?? categoryLabel(transaction.category, snap.categories)} · ${transaction.amount} ${snap.assets.find((asset) => asset.id === transaction.assetId)?.code ?? ''}`,
-    }));
+  const transactionOptions = (values: Record<string, string>) => buildCashflowTransactionOptions(
+    snap,
+    isInflow(values) ? 'income' : 'expense',
+    values.cashflowTransactionId,
+  );
   return {
     title: '物品生命周期事件',
     modalWidth: 760,
     summary: (v) => ['activate', 'store'].includes(v.type ?? '') ? '只改变使用状态，不新增费用；闲置期间仍计入持有日均。' : ['scrap', 'gift', 'retire'].includes(v.type ?? '') ? '本次仅处理当前物品或配件，历史投入保留；归档只隐藏档案，不代替处置。若有回收收入，请登记售出。' : v.type === 'part_sale' ? '适用于没有单独建档的配件。已建档电池等请在其配件档案中记录售出。' : '实际费用可仅登记、关联已有流水或同时创建流水。',
     onFieldChange: (values, key, manual) => {
-      if (key === 'cashflowMode' && values.cashflowMode === 'create_transaction' && !values.cashflowCategory && !manual.has('cashflowCategory')) {
-        return { ...values, cashflowCategory: suggestedCategory(values.type ?? '') };
+      let next = values;
+      if (key === 'cashflowMode' && next.cashflowMode === 'create_transaction' && !next.cashflowCategory && !manual.has('cashflowCategory')) {
+        next = { ...next, cashflowCategory: suggestedCategory(next.type ?? '') };
       }
-      if (key !== 'type') return values;
-      const options = categoryOptions(snap.categories, isInflow(values) ? 'income' : 'expense', { leafOnly: true, includeHidden: true });
-      if (manual.has('cashflowCategory') && options.some((row) => row.value === values.cashflowCategory)) return values;
-      return { ...values, cashflowCategory: isFinancial(values) ? suggestedCategory(values.type ?? '') : '' };
+      if (key === 'type') {
+        const options = categoryOptions(snap.categories, isInflow(next) ? 'income' : 'expense', { leafOnly: true, includeHidden: true });
+        if (!(manual.has('cashflowCategory') && options.some((row) => row.value === next.cashflowCategory))) {
+          next = { ...next, cashflowCategory: isFinancial(next) ? suggestedCategory(next.type ?? '') : '' };
+        }
+      }
+      if (key === 'cashflowTransactionId' && isFinancial(next) && next.cashflowMode === 'linked_transaction') {
+        const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        if (selected) {
+          const available = availableCashflowAmount(snap, selected);
+          if (!manual.has('date')) next = { ...next, date: selected.date };
+          if (!manual.has('amountBase') && (!fixedAsset?.baseCurrencyAssetId || selected.assetId === fixedAsset.baseCurrencyAssetId)) {
+            next = { ...next, amountBase: available };
+          }
+        }
+      }
+      if (['amountBase', 'cashflowMode', 'cashflowTransactionId'].includes(key)
+        && isFinancial(next) && next.cashflowMode === 'linked_transaction' && !manual.has('cashflowSourceAmount')) {
+        const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        const available = selected ? availableCashflowAmount(snap, selected) : '';
+        const parsedAmount = parseFixedAmountInput(next.amountBase);
+        const amountNet = parsedAmount.ok && D(parsedAmount.netAmount).gt(0) ? parsedAmount.netAmount : '';
+        next = {
+          ...next,
+          cashflowSourceAmount: !selected || selected.assetId === fixedAsset?.baseCurrencyAssetId
+            ? (amountNet || available)
+            : '',
+        };
+      }
+      return next;
     },
     fields: [
       { key: 'type', label: '事件类型', type: 'select', half: true, options: FIXED_EVENTS
@@ -316,13 +424,11 @@ export function fixedEventForm(
         hint: (v) => isFinancial(v) ? fixedAmountExpressionHint(v.amountBase, isInflow(v)) : undefined,
         visibleWhen: (v) => isFinancial(v) || v.type === 'residual_update' },
       { key: 'valueMode', label: '参考现值录入口径', type: 'select', half: true, visibleWhen: (v) => v.type === 'residual_update', options: [{ value: 'residual', label: '当前参考现值' }, { value: 'depreciation', label: '累计损耗金额' }] },
-      { key: 'cashflowMode', label: '资金处理', type: 'select', half: true, defaultValue: 'record_only', options: [
-        { value: 'record_only', label: '仅登记金额（不影响余额）' },
-        { value: 'linked_transaction', label: '关联已有流水' },
-        { value: 'create_transaction', label: '同时创建流水' },
-      ], visibleWhen: isFinancial, required: true },
+      { key: 'cashflowMode', label: '资金处理', type: 'select', defaultValue: 'record_only', options: CASHFLOW_MODE_OPTIONS, hint: (v) => cashflowModeHint(v.cashflowMode), visibleWhen: isFinancial, required: true },
       { key: 'cashflowTransactionId', label: '已有资金流水', type: 'select', options: transactionOptions, allowEmpty: true, visibleWhen: (values) => isFinancial(values) && values.cashflowMode === 'linked_transaction', required: true },
-      { key: 'cashflowSourceAmount', label: '从该流水分配的金额', type: 'number', half: true, visibleWhen: (values) => isFinancial(values) && values.cashflowMode === 'linked_transaction', required: true },
+      { key: 'cashflowSourceAmount', label: '从该流水分配的金额', type: 'number', visibleWhen: (values) => isFinancial(values) && values.cashflowMode === 'linked_transaction', required: true,
+        placeholder: '填写归属本事件的流水金额',
+        hint: LINKED_SOURCE_AMOUNT_HINT },
       { key: 'cashflowCategory', label: '流水二级分类', type: 'category', options: (values) => categoryOptions(snap.categories, isInflow(values) ? 'income' : 'expense', { leafOnly: true, includeHidden: true }), allowEmpty: true, ...categoryPickerPreference(snap), visibleWhen: (values) => isFinancial(values) && values.cashflowMode === 'create_transaction', required: true },
       { key: 'cashflowAccountId', label: '付款 / 收款账户', type: 'select', half: true, resetWhen: ['type'], options: (v) => directionAccountOpts(snap, isInflow(v) ? 'income' : 'expense'), allowEmpty: !usesAccounts, visibleWhen: (values) => isFinancial(values) && values.cashflowMode === 'create_transaction', required: usesAccounts },
       ...payeeFields(snap, 'cashflowPayeeId', 'cashflowMerchant', { payeeBinding: { nameKey: 'cashflowMerchant', categoryKey: 'cashflowCategory', type: (v) => v.type === 'sale' || v.type === 'part_sale' ? 'income' : 'expense' }, visibleWhen: (values) => isFinancial(values) && values.cashflowMode === 'create_transaction' }),
@@ -343,7 +449,7 @@ export function fixedEventForm(
         date: event.date,
         amountBase: event.amountExpression || event.enteredAmount || event.amountBase,
         valueMode: event.valueMode ?? 'residual',
-        cashflowMode: event.cashflowMode ?? 'record_only',
+        cashflowMode: link ? 'linked_transaction' : 'record_only',
         cashflowTransactionId: link?.transactionId ?? '',
         cashflowSourceAmount: link?.sourceAmount ?? event.amountBase,
         cashflowCategory: transaction?.category ?? '',
@@ -527,13 +633,11 @@ export function fixedConsumableForm(
     ?? expenseCategories.find((row) => row.value === 'other_shopping')?.value
     ?? '';
   const usesAccounts = true;
-  const expenseOptions = snap.transactions
-    .filter((transaction) => !transaction.isDeleted && transaction.recordState !== 'voided' && transaction.type === 'expense')
-    .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt))
-    .map((transaction) => ({
-      value: transaction.id,
-      label: `${transaction.date} · ${transaction.description ?? transaction.merchant ?? categoryLabel(transaction.category, snap.categories)} · ${transaction.amount} ${snap.assets.find((asset) => asset.id === transaction.assetId)?.code ?? ''}`,
-    }));
+  const expenseOptions = (values: Record<string, string>) => buildCashflowTransactionOptions(
+    snap,
+    'expense',
+    values.cashflowTransactionId,
+  );
   return {
     title: '耗材 / 易损件',
     modalWidth: 760,
@@ -550,38 +654,55 @@ export function fixedConsumableForm(
         && !values.cashflowCategory && !manual.has('cashflowCategory')) {
         next = { ...next, cashflowCategory: suggestedExpenseCategory };
       }
+      if (key === 'cashflowTransactionId' && next.cashflowMode === 'linked_transaction') {
+        const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        if (selected) {
+          const available = availableCashflowAmount(snap, selected);
+          if (!manual.has('purchaseDate')) next = { ...next, purchaseDate: selected.date };
+          if (!manual.has('purchaseMerchant') && selected.merchant) next = { ...next, purchaseMerchant: selected.merchant };
+          if (!manual.has('name') && !(next.name ?? '').trim() && (selected.description || selected.merchant)) {
+            next = { ...next, name: selected.description || selected.merchant || '' };
+          }
+          if (!manual.has('amountBase') && (!fixedAsset?.baseCurrencyAssetId || selected.assetId === fixedAsset.baseCurrencyAssetId)) {
+            next = { ...next, amountBase: available };
+          }
+        }
+      }
       if (['amountBase', 'cashflowMode', 'cashflowTransactionId'].includes(key)
         && next.cashflowMode === 'linked_transaction' && !manual.has('cashflowSourceAmount')) {
         const selected = snap.transactions.find((row) => row.id === next.cashflowTransactionId);
+        const available = selected ? availableCashflowAmount(snap, selected) : '';
         const parsedAmount = parseAmountInput(next.amountBase, { allowZero: true });
-        next = { ...next, cashflowSourceAmount: !selected || selected.assetId === fixedAsset?.baseCurrencyAssetId
-          ? (parsedAmount.ok ? parsedAmount.netAmount : next.amountBase ?? '') : '' };
+        const amountNet = parsedAmount.ok && D(parsedAmount.netAmount).gt(0) ? parsedAmount.netAmount : '';
+        next = {
+          ...next,
+          cashflowSourceAmount: !selected || selected.assetId === fixedAsset?.baseCurrencyAssetId
+            ? (amountNet || available)
+            : '',
+        };
       }
       if (key === 'status' && next.status === 'active') next = { ...next, replacedDate: '' };
       return next;
     },
     fields: [
       { key: 'name', label: '名称', type: 'text', half: true, required: true, placeholder: '空调滤芯 / 墨盒 / 轮胎' },
-      { key: 'amountBase', label: '购买金额', type: 'number', half: true, defaultValue: '0', required: true,
+      { key: 'amountBase', label: '购买金额', type: 'number', half: true, required: true,
         placeholder: '0.00，支持如 200-10-4',
         hint: (v) => amountExpressionHint(v.amountBase, { fallback: currencyCode ? `按所属物品的记账币种 ${currencyCode} 填写。` : '按所属物品的记账币种填写。' }) },
       { key: 'purchaseDate', label: '购买日期', type: 'date', half: true, defaultValue: asOf, required: true },
+      { key: 'installedDate', label: '安装日期', type: 'date', half: true, hint: '先买来备用可留空；安装后再填写日期和寿命指标。' },
       { key: 'purchaseMerchant', label: '购买商户', type: 'payee', payees: snap.payees, categories: snap.categories,
         payeeBinding: { nameKey: 'purchaseMerchant', categoryKey: 'cashflowCategory', type: 'expense', textOnly: true },
         hint: '填写一次即可；同时创建流水时也用作流水商户。关联已有流水不会修改原流水。' },
-      { key: 'cashflowMode', label: '资金处理', type: 'select', half: true, defaultValue: 'record_only', options: [
-        { value: 'record_only', label: '仅登记金额（不影响余额）' },
-        { value: 'linked_transaction', label: '关联已有流水' },
-        { value: 'create_transaction', label: '同时创建流水' },
-      ], required: true },
+      { key: 'cashflowMode', label: '资金处理', type: 'select', defaultValue: 'record_only', options: CASHFLOW_MODE_OPTIONS, hint: (v) => cashflowModeHint(v.cashflowMode), required: true },
       { key: 'cashflowTransactionId', label: '已有支出流水', type: 'select', options: expenseOptions, allowEmpty: true, visibleWhen: (values) => values.cashflowMode === 'linked_transaction', required: true },
-      { key: 'cashflowSourceAmount', label: '从该支出分配的金额', type: 'number', half: true, visibleWhen: (values) => values.cashflowMode === 'linked_transaction', required: true,
-        hint: '同币种时默认等于购买金额；不同币种请填写原流水币种的金额。' },
+      { key: 'cashflowSourceAmount', label: '从该支出分配的金额', type: 'number', visibleWhen: (values) => values.cashflowMode === 'linked_transaction', required: true,
+        placeholder: '填写归属本耗材的流水金额',
+        hint: LINKED_SOURCE_AMOUNT_HINT },
       { key: 'cashflowCategory', label: '支出二级分类', type: 'category', options: expenseCategories, defaultValue: suggestedExpenseCategory, allowEmpty: true, ...categoryPickerPreference(snap), visibleWhen: (values) => values.cashflowMode === 'create_transaction', required: true },
-      { key: 'cashflowAccountId', label: '付款账户', type: 'select', half: true, options: directionAccountOpts(snap, 'expense'), allowEmpty: !usesAccounts, visibleWhen: (values) => values.cashflowMode === 'create_transaction', required: usesAccounts },
+      { key: 'cashflowAccountId', label: '付款账户', type: 'select', options: directionAccountOpts(snap, 'expense'), allowEmpty: !usesAccounts, visibleWhen: (values) => values.cashflowMode === 'create_transaction', required: usesAccounts },
       { key: 'cashflowPayeeId', label: '流水交易对象', type: 'text', hidden: true },
       { key: 'cashflowMerchant', label: '流水商户', type: 'text', hidden: true },
-      { key: 'installedDate', label: '安装日期', type: 'date', half: true, hint: '先买来备用可留空；安装后再填写日期和寿命指标。' },
       { key: 'status', label: '当前状态', type: 'select', half: true, options: (values) => [
         { value: 'active', label: values.installedDate ? '使用中' : '待安装／持有中' },
         { value: 'replaced', label: '已更换' }, { value: 'discarded', label: '已丢弃' },
@@ -605,7 +726,7 @@ export function fixedConsumableForm(
         category: item.category ?? '',
         purchaseMerchant,
         amountBase: item.amountExpression || item.amountBase,
-        cashflowMode: item.cashflowMode ?? 'record_only',
+        cashflowMode: link ? 'linked_transaction' : 'record_only',
         cashflowTransactionId: link?.transactionId ?? '',
         cashflowSourceAmount: link?.sourceAmount ?? item.amountBase,
         cashflowCategory: transaction?.category ?? '',

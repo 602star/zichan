@@ -123,13 +123,13 @@ describe('P1 correctness boundaries', () => {
     });
 
     expect(result.transaction).toMatchObject({ amount: '500', type: 'expense', assetId: refs.currency.id });
-    expect(result.purchaseEvent).toMatchObject({ amountBase: '500', cashflowMode: 'create_transaction' });
+    expect(result.purchaseEvent).toMatchObject({ amountBase: '500', cashflowMode: 'linked_transaction' });
     expect(result.cashflowLink).toMatchObject({
       transactionId: result.transaction!.id,
       sourceType: 'event',
       sourceId: result.purchaseEvent.id,
       direction: 'outflow',
-      ownership: 'created',
+      ownership: 'linked',
       sourceAmount: '500',
       amountBase: '500',
       fxRateSnapshot: '1',
@@ -274,18 +274,18 @@ describe('P1 correctness boundaries', () => {
       },
     });
     expect(repair.transaction).toMatchObject({ type: 'expense', amount: '80' });
-    expect(repair.cashflowLink).toMatchObject({ ownership: 'created', direction: 'outflow' });
+    expect(repair.cashflowLink).toMatchObject({ ownership: 'linked', direction: 'outflow' });
 
     const repairedAgain = await saveFixedAssetEvent(store, {
       event: { ...repair.event, amountBase: '90' },
       expectedVersion: repair.event.version,
       cashflow: {
-        mode: 'create_transaction',
-        sourceAmount: '90',
-        createTransaction: { categoryId: refs.expenseLeaf.id, accountId: refs.account.id },
+        mode: 'linked_transaction',
+        linkedTransactionId: repair.transaction!.id,
+        sourceAmount: '80',
       },
     });
-    expect(repairedAgain.transaction).toMatchObject({ id: repair.transaction!.id, amount: '90' });
+    expect(repairedAgain.transaction).toMatchObject({ id: repair.transaction!.id, amount: '80' });
     expect((await store.fixedAssetCashflowLinks.list({ where: { sourceId: repair.event.id } }))).toHaveLength(1);
 
     const partSale = await saveFixedAssetEvent(store, {
@@ -355,7 +355,7 @@ describe('P1 correctness boundaries', () => {
     expect(await store.fixedAssetConsumables.get(consumable.consumable.id)).toMatchObject({ purchaseMerchant: '滤芯商店' });
 
     await deleteFixedAssetEvent(store, repairedAgain.event);
-    expect(await store.transactions.get(repair.transaction!.id)).toMatchObject({ recordState: 'voided' });
+    expect(await store.transactions.get(repair.transaction!.id)).toMatchObject({ recordState: 'active' });
     expect((await store.fixedAssetCashflowLinks.list({ where: { sourceId: repair.event.id } }))).toHaveLength(0);
     await store.close();
   });

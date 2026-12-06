@@ -25,7 +25,7 @@ export function FixedOperatingCosts({ item, actions, onViewHistory, onViewUnpric
       <button type="button" className="zc-btn" onClick={() => actions.onOperating(item.id, { mode: 'reset', meterId: meter.id })}>换表／归零</button>
     </div></div>)}
     {!records.length && <CardEmpty>可直接记一笔充电费，或登记电表起点后按读数计费。</CardEmpty>}
-    {records.length > 0 && <h4>最近 3 条使用费用记录</h4>}
+    {records.length > 0 && <h4>{records.length > 3 ? '最近 3 条使用费用记录' : '使用费用记录'}</h4>}
     <div className="zc-fixed-operating-recent">{records.slice(0, 3).map((entry) => {
       const data = parseFixedOperatingCost('operatingCostJson' in entry.raw ? entry.raw.operatingCostJson : undefined)!;
       return <button type="button" className="zc-fixed-record-row" key={entry.id} onClick={() => actions.onTimeline(item, entry)}><span>{entry.date}</span><span>{data.name} · {data.service ? '订阅与服务' : FIXED_OPERATING_LABELS[data.mode]}<small>{entry.detail}</small></span><span>{data.costKnown ? `${data.mode === 'estimate' ? '参考 ' : ''}${cash('amountBase' in entry.raw ? entry.raw.amountBase : '0')}` : data.quantity !== undefined ? '费用待补' : '查看'}</span></button>;

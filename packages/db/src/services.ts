@@ -4328,15 +4328,8 @@ async function currentFixedAssetCashflowLink(
 async function clearFixedAssetCashflow(
   store: SqlLedgerStore,
   current: FixedAssetCashflowLink | undefined,
-  reason: string,
 ): Promise<void> {
   if (!current || current.isDeleted) return;
-  if (current.ownership === 'created') {
-    const transaction = await store.transactions.get(current.transactionId);
-    if (transaction && !transaction.isDeleted && isTransactionActive(transaction)) {
-      await voidTransaction(store, transaction.id, reason);
-    }
-  }
   await store.fixedAssetCashflowLinks.remove(current.id, current.version);
 }
 
@@ -4347,7 +4340,7 @@ async function saveFixedAssetCashflow(
 ): Promise<{ link?: FixedAssetCashflowLink; transaction?: Transaction }> {
   const current = await currentFixedAssetCashflowLink(store, source.sourceType, source.sourceId);
   if (draft.mode === 'record_only') {
-    await clearFixedAssetCashflow(store, current, '物品资金模式改为仅登记');
+    await clearFixedAssetCashflow(store, current);
     return {};
   }
 
@@ -4358,16 +4351,9 @@ async function saveFixedAssetCashflow(
   }
 
   let transaction: Transaction | null = null;
-  let ownership: FixedAssetCashflowLink['ownership'] = 'linked';
   if (draft.mode === 'create_transaction') {
     const transactionDraft = draft.createTransaction;
     if (!transactionDraft?.categoryId) validation('请选择同时创建流水的二级分类', 'cashflowCategory');
-    const existingOwned = current?.ownership === 'created'
-      ? await store.transactions.get(current.transactionId)
-      : null;
-    if (existingOwned && (existingOwned.isDeleted || !isTransactionActive(existingOwned))) {
-      validation('自动创建的流水已被作废或删除，请改用关联已有流水', 'cashflowMode');
-    }
     const type: TransactionType = source.direction === 'outflow' ? 'expense' : 'income';
     const parsedExpression = source.amountExpression ? parseAmountExpression(source.amountExpression, { trackSubsidy: true }) : undefined;
     const expressionFields = parsedExpression?.ok && parsedExpression.netAmount === amountBase.toString()
@@ -4375,10 +4361,10 @@ async function saveFixedAssetCashflow(
       : { amountExpression: undefined, grossAmount: undefined, subsidyAmount: undefined };
     transaction = (await saveTransactionAggregate(store, {
       transaction: {
-        id: existingOwned?.id ?? newId(),
-        createdAt: existingOwned?.createdAt ?? '',
-        updatedAt: existingOwned?.updatedAt ?? '',
-        version: existingOwned?.version ?? 1,
+        id: newId(),
+        createdAt: '',
+        updatedAt: '',
+        version: 1,
         isDeleted: false,
         date: source.date,
         timePrecision: 'day',
@@ -4392,24 +4378,19 @@ async function saveFixedAssetCashflow(
         merchant: transactionDraft.merchant,
         description: transactionDraft.description?.trim() || source.description,
         note: transactionDraft.note,
-        status: existingOwned?.status ?? 'cleared',
+        status: 'cleared',
         reportingTreatment: source.direction === 'inflow'
           ? transactionDraft.reportingTreatment ?? 'ordinary'
           : 'ordinary',
         recordState: 'active',
       },
-      expectedVersion: existingOwned?.version,
     })).transaction;
-    ownership = 'created';
   } else {
     if (!draft.linkedTransactionId) validation('请选择已有资金流水', 'cashflowTransactionId');
     transaction = await store.transactions.get(draft.linkedTransactionId);
     const expectedType = source.direction === 'outflow' ? 'expense' : 'income';
     if (!transaction || transaction.isDeleted || !isTransactionActive(transaction) || transaction.type !== expectedType) {
       validation(source.direction === 'outflow' ? '资金来源必须是有效支出流水' : '资金来源必须是有效收入流水', 'cashflowTransactionId');
-    }
-    if (current?.ownership === 'created' && current.transactionId !== transaction.id) {
-      await clearFixedAssetCashflow(store, current, '物品资金模式改为关联已有流水');
     }
   }
 
@@ -4438,13 +4419,13 @@ async function saveFixedAssetCashflow(
     sourceId: source.sourceId,
     transactionId: transaction.id,
     direction: source.direction,
-    ownership,
+    ownership: 'linked',
     sourceAmount: sourceAmount.toString(),
     sourceAssetId: transaction.assetId,
     amountBase: amountBase.toString(),
     baseAssetId: source.fixedAsset.baseCurrencyAssetId,
     fxRateSnapshot: amountBase.div(sourceAmount).toString(),
-    note: ownership === 'created' ? '由物品资产模块创建' : undefined,
+    note: undefined,
   });
   return { link, transaction };
 }
@@ -4513,7 +4494,7 @@ export async function saveFixedAssetAcquisition(
       type: 'purchase',
       amountBase: purchaseAmount.toString(),
       amountExpression: input.purchaseAmountExpression,
-      cashflowMode: input.cashflow.mode,
+      cashflowMode: input.cashflow.mode === 'record_only' ? 'record_only' : 'linked_transaction',
       note: currentPurchase?.note ?? '购买记录',
     });
     const cashflow = await saveFixedAssetCashflow(store, {
@@ -4628,16 +4609,13 @@ export interface DeletedFixedAssetConsumableCompensation {
 }
 
 async function fixedCashflowDeleteSnapshot(
-  store: SqlLedgerStore,
+  _store: SqlLedgerStore,
   link: FixedAssetCashflowLink | undefined,
 ): Promise<{ link?: FixedAssetCashflowLink; createdTransactionWasActive: boolean }> {
   if (!link || link.isDeleted) return { createdTransactionWasActive: false };
-  const transaction = link.ownership === 'created'
-    ? await store.transactions.get(link.transactionId)
-    : undefined;
   return {
     link,
-    createdTransactionWasActive: !!transaction && !transaction.isDeleted && isTransactionActive(transaction),
+    createdTransactionWasActive: false,
   };
 }
 
@@ -4647,14 +4625,10 @@ async function fixedCashflowDeleteCompensation(
 ): Promise<DeletedFixedCashflowCompensation | undefined> {
   if (!snapshot.link) return undefined;
   const deletedLink = await store.fixedAssetCashflowLinks.get(snapshot.link.id);
-  const transaction = snapshot.link.ownership === 'created'
-    ? await store.transactions.get(snapshot.link.transactionId)
-    : undefined;
   return {
     link: snapshot.link,
     deletedVersion: deletedLink?.version ?? snapshot.link.version + 1,
-    createdTransactionVersion: transaction?.version,
-    createdTransactionWasActive: snapshot.createdTransactionWasActive,
+    createdTransactionWasActive: false,
   };
 }
 
@@ -4666,15 +4640,6 @@ async function restoreFixedCashflowCompensation(
   const deletedLink = await store.fixedAssetCashflowLinks.get(compensation.link.id);
   if (!deletedLink?.isDeleted || deletedLink.version !== compensation.deletedVersion) {
     validation('物品资金关联删除后又发生了变化，不能直接撤销');
-  }
-  if (compensation.link.ownership === 'created' && compensation.createdTransactionWasActive) {
-    const transaction = await store.transactions.get(compensation.link.transactionId);
-    if (!transaction
-      || transaction.version !== compensation.createdTransactionVersion
-      || transaction.recordState !== 'voided') {
-      validation('物品模块创建的流水后来发生了变化，不能直接撤销');
-    }
-    await restoreTransaction(store, transaction.id);
   }
   await store.fixedAssetCashflowLinks.put({
     ...compensation.link,
@@ -4802,7 +4767,9 @@ export async function saveFixedAssetEvent(
     const event = await store.fixedAssetEvents.put({
       ...input.event,
       version: current ? (input.expectedVersion ?? input.event.version) : input.event.version,
-      cashflowMode: direction ? input.cashflow?.mode ?? 'record_only' : undefined,
+      cashflowMode: direction
+        ? (input.cashflow?.mode && input.cashflow.mode !== 'record_only' ? 'linked_transaction' : 'record_only')
+        : undefined,
     });
     if (event.type === 'install' || event.type === 'detach') {
       const latest = [...previousPlacements.filter((row) => row.id !== event.id), event]
@@ -4855,7 +4822,6 @@ export async function saveFixedAssetEvent(
       await clearFixedAssetCashflow(
         store,
         await currentFixedAssetCashflowLink(store, 'event', event.id),
-        '物品事件不再产生资金流水',
       );
     }
     await reconcileFixedAssetStatus(
@@ -4885,7 +4851,6 @@ export async function deleteFixedAssetEvent(
     await clearFixedAssetCashflow(
       store,
       await currentFixedAssetCashflowLink(store, 'event', event.id),
-      '物品生命周期事件已删除',
     );
     for (const attachment of attachments) await store.attachments.remove(attachment.id, attachment.version);
     for (const child of included) {
@@ -4974,7 +4939,7 @@ export async function saveFixedAssetConsumable(
     const consumable = await store.fixedAssetConsumables.put({
       ...input.consumable,
       version: current ? (input.expectedVersion ?? input.consumable.version) : input.consumable.version,
-      cashflowMode: input.cashflow.mode,
+      cashflowMode: input.cashflow.mode === 'record_only' ? 'record_only' : 'linked_transaction',
     });
     const cashflow = await saveFixedAssetCashflow(store, {
       fixedAsset,
@@ -5004,7 +4969,6 @@ export async function deleteFixedAssetConsumable(
     await clearFixedAssetCashflow(
       store,
       await currentFixedAssetCashflowLink(store, 'consumable', consumable.id),
-      '物品耗材已删除',
     );
     const attachments = await store.attachments.list({ where: { entityType: 'fixed_asset_consumable', entityId: consumable.id } });
     for (const attachment of attachments) await store.attachments.remove(attachment.id, attachment.version);

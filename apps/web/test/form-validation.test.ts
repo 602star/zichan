@@ -147,7 +147,7 @@ describe('required means "required when shown"', () => {
     const snap = makeSnapshot();
     if (snap.setting) snap.setting.ledgerMode = 'accounts';
     const spec = forms.fixedAssetForm(snap) as unknown as { fields: Field[] };
-    const values = { ...defaultsOf(spec.fields), name: '车', categoryId: 'cat-1' };
+    const values = { ...defaultsOf(spec.fields), name: '车', categoryId: 'cat-1', purchaseAmount: '100' };
     expect(values.cashflowMode).toBe('record_only');
     expect(requiredFieldErrors(spec.fields, values)).toEqual({});
   });
