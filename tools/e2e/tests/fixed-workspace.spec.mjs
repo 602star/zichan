@@ -170,7 +170,7 @@ test('service subscription tasks fit desktop and phones and preserve a paid cove
   await expect(form.getByLabel(/^用量单位/)).toHaveCount(0);
   await form.getByLabel(/^费用项目/).fill('监控云存储年费'); await form.getByLabel('服务商', { exact: true }).fill('测试云服务商');
   await fillDateTime(form.getByLabel(/^服务开始日期/), '2026-11-16'); await fillDateTime(form.getByLabel(/^服务截止日期/), '2027-11-15');
-  await form.getByLabel(/^实际总费用/).fill('99'); await select(form, /^资金处理/, '同时创建流水');
+  await form.getByLabel(/^实际总费用/).fill('99'); await select(form, /^资金处理/, '同时创建新流水（保存后转为关联）');
   await form.getByLabel(/^流水二级分类/).click(); await page.getByRole('dialog', { name: '选择分类', exact: true }).getByRole('option').first().click();
   await save(form);
   await page.getByRole('tab', { name: '概况', exact: true }).click(); await expect(page.locator('.zc-fixed-item-detail')).toContainText('2,499.00');
@@ -217,7 +217,7 @@ test('an existing expense becomes an item without a second expense', async ({ pa
   form=page.getByRole('dialog',{name:'新增 · 从已有支出登记物品',exact:true}); const control=form.getByRole('combobox',{name:/^已有支出流水/}); const option=await control.locator('option').filter({hasText:'购入台灯'}).getAttribute('value'); await control.selectOption(option); await save(form);
   form=page.getByRole('dialog',{name:'新增 · 物品资产',exact:true}); await expect(form.getByLabel(/^名称/)).toHaveValue('购入台灯'); await expect(form.getByLabel(/^购买金额/)).toHaveValue('125.45');
   await form.getByLabel(/^分类/).click(); const picker=page.getByRole('dialog',{name:'选择分类',exact:true}); await picker.getByRole('option').first().click(); await save(form);
-  await page.getByRole('button',{name:'购入台灯',exact:true}).click(); await page.getByRole('tab',{name:'记录与凭证',exact:true}).click(); await expect(page.locator('.zc-fixed-item-detail')).toContainText('已关联现有流水');
+  await page.getByRole('button',{name:'购入台灯',exact:true}).click(); await page.getByRole('tab',{name:'记录与凭证',exact:true}).click(); await expect(page.locator('.zc-fixed-item-detail')).toContainText('已关联流水');
   await go(page,'transactions','records'); await expect(page.locator('.zc-transaction-row')).toHaveCount(1); await expect(page.locator('.zc-transaction-amount-original')).toHaveText('-125.45 CNY');
 });
 
@@ -275,7 +275,7 @@ test('actual usage expenses create one payment and estimates stay outside actual
   await expect(dialog().locator('.zc-form-task-group').first().getByLabel(/^记录方式/)).toBeVisible();
   await select(dialog(), /^记录方式/, '直接记费用'); await dialog().getByLabel(/^实际总费用/).fill('12.34');
   await page.setViewportSize({ width: 1280, height: 900 });
-  await select(dialog(), /^资金处理/, '同时创建流水');
+  await select(dialog(), /^资金处理/, '同时创建新流水（保存后转为关联）');
   await dialog().getByLabel(/^流水二级分类/).click(); await page.getByRole('dialog', { name: '选择分类', exact: true }).getByRole('option').first().click();
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -290,10 +290,11 @@ test('actual usage expenses create one payment and estimates stay outside actual
   await expect(dialog().getByLabel(/^资金处理/)).toBeHidden(); await save(dialog());
   await expect(detail.locator('.zc-card-fact').filter({ hasText: '估算参考费用' })).toContainText('6.00');
   await detail.locator('.zc-fixed-record-row').filter({ hasText: '直接记费用' }).click();
+  await expect(dialog().getByLabel(/^资金处理/)).toHaveValue('linked_transaction');
   await dialog().getByLabel(/^实际总费用/).fill('18.76'); await save(dialog());
   await page.getByRole('tab', { name: '概况', exact: true }).click(); await expect(detail).toContainText('2,418.76');
   await go(page, 'transactions', 'records'); await expect(page.locator('.zc-transaction-row')).toHaveCount(1);
-  await expect(page.locator('.zc-transaction-amount-original')).toHaveText('-18.76 CNY');
+  await expect(page.locator('.zc-transaction-amount-original')).toHaveText('-12.34 CNY');
 });
 
 test('long meter histories stay bounded and old unpriced readings remain editable', async ({ page }) => {

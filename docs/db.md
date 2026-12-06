@@ -222,7 +222,7 @@ or fixed-asset report.
   已关闭对账账户、跨收支类型分类、一级/二级分类错层等危险合并会被拒绝。
 - **`saveFixedAssetAcquisition` / `saveFixedAssetEvent` / `saveFixedAssetConsumable`** —— 购买、维修、升级、出售和耗材统一使用
   “仅登记 / 关联已有流水 / 同时创建流水”三种模式。`fixed_asset_cashflow_links` 一对一冻结方向、来源金额、记账币种金额、
-  实际汇率和流水所有权；同一流水不得超额分配，删除来源时仅自动作废由该来源创建的流水。
+  实际汇率和流水关联；同一流水不得超额分配。“同时创建流水”为一次性创建动作，保存后记录为已有流水关联；修改／删除物品来源只调整关联，不改写或作废流水，历史 `created` 关联也不再触发级联作废。
 - **`previewReconciliation` / `closeReconciliation` / `undoLatestReconciliation`** —— 以最近账单期末余额为期初，
   按账户分录逐笔勾选本期已清算流水，只读计算差额；差额只能继续核对或生成不进入收支报表的余额调整。`reconciliation_items` 固化每期明细，且只能从最新一期逆序撤销。
 - **`materializeScheduledTransaction` / `runDueScheduledTransactions`** —— 从原始日期生成日/周/月/年周期，
