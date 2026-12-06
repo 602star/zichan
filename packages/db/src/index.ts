@@ -234,6 +234,7 @@ export {
 } from './http-transport.js';
 export {
   applyPendingCommits,
+  retryInvalidCommits,
   connectReplica,
   pullReplica,
   pushReplica,

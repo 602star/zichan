@@ -1,6 +1,7 @@
 import {
   HttpRequestError,
   httpCommitTransport,
+  retryInvalidCommits,
   syncReplicas,
   type CommitTransport,
   type MultiReplicaSyncResult,
@@ -179,6 +180,19 @@ export function syncConfiguredServers(store: SqlLedgerStore, profiles: SyncConne
   return withSyncLock(() => syncConfiguredServersNow(store, profiles, options));
 }
 
+const INVALID_RETRY_VERSION_KEY = 'zichan.sync.invalidRetryVersion.v1';
+
+async function maybeRetryInvalidOnVersionChange(store: SqlLedgerStore): Promise<void> {
+  if (typeof store.listSyncCommits !== 'function' || typeof store.setSyncCommitState !== 'function') return;
+  const shellVersion = typeof document !== 'undefined'
+    ? document.querySelector<HTMLMetaElement>('meta[name="zichan-shell-version"]')?.content ?? ''
+    : '';
+  const version = `${clientIdentity().version}:${shellVersion}`;
+  if (accountLocalStorage.getItem(INVALID_RETRY_VERSION_KEY) === version) return;
+  await retryInvalidCommits(store).catch(() => undefined);
+  accountLocalStorage.setItem(INVALID_RETRY_VERSION_KEY, version);
+}
+
 async function syncConfiguredServersNow(
   store: SqlLedgerStore,
   profiles: SyncConnection[],
@@ -186,6 +200,7 @@ async function syncConfiguredServersNow(
 ): Promise<ConfiguredSyncResult> {
   const startedAt = performance.now();
   const runId = newId();
+  await maybeRetryInvalidOnVersionChange(store);
   const selected = profiles.filter((profile) => profile.enabled);
   const meters = new Map<string, MeteredTransport>();
   const targets: SyncReplicaTarget[] = selected.map((profile) => {

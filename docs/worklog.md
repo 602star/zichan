@@ -2,6 +2,14 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-06 — 修复期间动态英文回退、同步无效提交重试与 Web 首屏/字体/SW 瘦身
+
+- 仪表盘“期间动态”与游戏附件展示：在 `apps/web/src/entity-labels.ts` 抽出共享的 `GAME_RECORD_TYPE_LABELS` / `gameRecordTypeLabel`，修复游戏记录无备注或空白备注时直接回退英文 `recordType`（如 `season_pass`、`boosting_cost`），以及资产转换无标题时回退英文类型的问题；`Game.tsx` 同步复用同一映射。
+- 同步无效提交自愈：在 `packages/db/src/event-sync.ts` 新增并导出 `retryInvalidCommits(store)`，将远端已封装但先前被旧版标为 `invalid` 的提交重置为 `pending` 后重新执行 `applyPendingCommits`；`apps/web/src/sync-orchestrator.ts` 在客户端版本变更时自动触发一次重检，`apps/web/src/screens/Sync.tsx` 无效提交卡片新增「重试同步」按钮。
+- Web 首屏与无痕离线误报修复：`apps/web/src/WebAccountApp.tsx` 在无本地 `binding`（首次/无痕访问）时立即渲染登录页并在后台静默探测 cookie 会话，消除首屏串行等待与重复 `/api/health` 请求；`apps/web/src/ui/OfflineShellStatus.tsx` 改为 `load` 后空闲延迟注册 Service Worker，且在无痕模式禁用 SW（在线状态）时静默降级，不再误报“离线启动资源尚未准备好”。
+- 霞鹜文楷字体按 `unicode-range` 切片与 SW 预缓存瘦身：新增 `scripts/split-wenkai-font.mjs`，将 10.08 MB 单文件 `wenkai-screen-1.530-full.woff2` 切分为 108 个 `unicode-range` 分片，其中登录页专属分片 `wenkai-login-1.woff2` + `wenkai-login-2.woff2` 仅 155.4 KB（降幅 98.5%）；`apps/web/offline-build.ts` 与 `apps/web/offline-worker.js` 将扩展字体、PDF 查看器（`pdf.worker` / `PdfAttachment` / `openjpeg.wasm`）与 `AdminApp` 移出首屏 SW 预缓存改为运行时按需缓存，并将安装预缓存并发数限制为 4（SW 预缓存总量降至 5.56 MB）。
+- 本地验证：`npm run build`、`npm run build -w @zichan/web`、`npm run typecheck` 通过；`@zichan/db` `event-sync.test.ts`（26 项）与 `@zichan/web` `dashboard.test.ts` / `game.test.ts` / `attachment-presentation.test.ts` / `order-offline-cache.test.ts`（36 项）全部通过。
+
 ## 2026-12-06 — 0.9.6 正式发布
 
 - `v0.9.6` 发布提交为 `5c6ffc8`；[完整发布流水线](https://github.com/602star/zichan/actions/runs/47625445614)全部通过，包含静态检查、覆盖率、两组完整浏览器回归、容器与 Rust 验收，以及所有平台产物和 Windows MSI／NSIS 安装卸载验收。

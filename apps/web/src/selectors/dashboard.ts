@@ -12,6 +12,7 @@ import type { DashboardTransactionReadModel } from '@zichan/db';
 import { ledgerAsOfDate, ledgerToday } from '../as-of.js';
 import { balanceOfAsset, isZeroish } from '../db/derive.js';
 import { createReportCurrency } from '../reportCurrency.js';
+import { gameRecordTypeLabel } from '../entity-labels.js';
 import { reportingEffect } from './transaction-effect.js';
 
 export interface Alloc { name: string; note: string; value: string; weight: number }
@@ -254,9 +255,10 @@ export function buildDashboard(
     const amt = reportValue
       ? (isSell || c.chain.type === 'deposit' ? reportValue : reportValue.negated()).toString()
       : undefined;
+    const chainTypeLabel = TYPE_LABEL[c.chain.type] ?? c.chain.type;
     evs.push({
-      date: c.chain.date, desc: c.chain.title ?? c.chain.type,
-      type: TYPE_LABEL[c.chain.type] ?? c.chain.type,
+      date: c.chain.date, desc: c.chain.title?.trim() || chainTypeLabel,
+      type: chainTypeLabel,
       detail: isSell
         ? `到账 ${report.formatNative(t.totalBaseProceeds, c.chain.baseCurrencyAssetId)}`
         : `${c.chain.type === 'deposit' ? '入金' : '成本'} ${report.formatNative(t.totalBaseCost, c.chain.baseCurrencyAssetId)}`,
@@ -275,7 +277,7 @@ export function buildDashboard(
       ? report.formatNative(r.settlementAmount, r.settlementAssetId)
       : '';
     evs.push({
-      date: r.date, desc: r.note ?? r.recordType, type: '游戏',
+      date: r.date, desc: r.note?.trim() || gameRecordTypeLabel(r.recordType), type: '游戏',
       detail: [game?.name ?? '游戏记录', native].filter(Boolean).join(' · '),
       amt: reportNet?.toString(),
     });

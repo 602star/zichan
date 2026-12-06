@@ -20,7 +20,12 @@ export function offlineBuild(): Plugin {
       }
       const files = allFiles.filter((name) => !(name.startsWith('worker-entry-') && name.endsWith('.js')));
       const isOcr = (name: string) => /^(ocr-worker-|ort[.-]|worker-entry-)/.test(name);
-      const isOnDemandPdfAsset = (name: string) => /\.(bcmap|pfb|ttf)$/i.test(name);
+      const isOnDemandPdfAsset = (name: string) => /\.(bcmap|pfb|ttf)$/i.test(name)
+        || /^(pdf\.worker\.min-|PdfAttachment-|openjpeg-)/.test(name);
+      // Keep only the tiny login-screen font subset in the upfront SW precache;
+      // UI and extended unicode-range slices are cached on demand as the browser requests them.
+      const isOnDemandFontAsset = (name: string) => /^wenkai-(?!login-).*\.woff2$/i.test(name);
+      const isAdminOnlyAsset = (name: string) => /^AdminApp-/.test(name);
       const heavy = files.filter((name) => isOcr(name) && !name.startsWith('worker-entry-') && name.endsWith('.js'));
       const resources = JSON.parse(readFileSync(join(output, 'ocr/resources.json'), 'utf8')) as { resources: { file: string; bytes: number; sha256: string }[] };
       const entries = [...resources.resources, ...heavy.map((name) => {
@@ -29,7 +34,12 @@ export function offlineBuild(): Plugin {
       })];
       const ocrVersion = createHash('sha256').update(JSON.stringify(entries)).digest('hex').slice(0, 20);
       writeFileSync(join(output, 'ocr/manifest.json'), JSON.stringify({ version: ocrVersion, resources: entries }));
-      const assets = ['index.html', 'manifest.webmanifest', 'ocr/manifest.json', ...files.filter((name) => !isOcr(name) && !isOnDemandPdfAsset(name)).map((name) => `assets/${name}`)].sort();
+      const assets = [
+        'index.html', 'manifest.webmanifest', 'ocr/manifest.json',
+        ...files
+          .filter((name) => !isOcr(name) && !isOnDemandPdfAsset(name) && !isOnDemandFontAsset(name) && !isAdminOnlyAsset(name))
+          .map((name) => `assets/${name}`),
+      ].sort();
       const digest = createHash('sha256');
       for (const name of assets) digest.update(name).update(readFileSync(join(output, name)));
       const version = digest.digest('hex').slice(0, 20);

@@ -12,6 +12,7 @@ import type { AttachmentReplicaBlobRow, SqlLedgerStore } from '@zichan/db';
 import type { Snapshot } from './db/snapshot.js';
 import type { ScreenTarget } from './screen-target.js';
 import { categoryLabel, TYPE_LABEL } from './transactionMeta.js';
+import { gameRecordTypeLabel } from './entity-labels.js';
 
 export const ATTACHMENT_ROLE_LABELS: Record<NonNullable<Attachment['role']>, string> = {
   image: '图片',
@@ -411,7 +412,7 @@ export async function resolveAttachmentTargets(
         continue;
       }
       const gameName = gameById.get(record.gameId)?.name ?? '游戏';
-      const detail = record.gameCurrencyName || record.counterparty || record.recordType;
+      const detail = record.gameCurrencyName || record.counterparty || gameRecordTypeLabel(record.recordType);
       const title = `${gameName} · ${record.date} · ${detail}`;
       resolved[id] = {
         entityType,

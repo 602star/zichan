@@ -3,9 +3,10 @@ import { formatDateTime } from '../format.js';
 import { useCompactView } from '../ui/useCompactView.js';
 import { TaskList } from '../ui/MobilePage.js';
 import {
-  requestJson, aggregateKey, registerAccount, loginAccount, fetchAuthMe, fetchLedgerKeyEnvelope, checkConsistency, recomputeCaches, resolveConflictGroup,
+  requestJson, aggregateKey, registerAccount, loginAccount, fetchAuthMe, fetchLedgerKeyEnvelope, checkConsistency, recomputeCaches, resolveConflictGroup, retryInvalidCommits,
   type StoredSyncCommit, type SyncConflictBranchRow, type SyncConflictGroupRow,
 } from '@zichan/db';
+import { withSyncLock } from '../sync-lock.js';
 import { ProfileOperations, type ProfileOperation } from '../profile-operation.js';
 import { revokeConnectionSession } from '../revoke-connection-session.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
@@ -1398,6 +1399,27 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
     anchor.click();
     URL.revokeObjectURL(url);
   };
+  const handleRetryInvalidCommits = async () => {
+    setBusy(true);
+    setSyncNotice('');
+    try {
+      const retried = await withSyncLock(() => retryInvalidCommits(store));
+      const [nextConflicts, nextInvalid] = await Promise.all([
+        store.listConflicts(),
+        store.listSyncCommits({ state: 'invalid', includeInvalid: true }),
+      ]);
+      setConflicts(nextConflicts);
+      setInvalidCommits(nextInvalid);
+      if (retried.applied > 0 || retried.conflicts > 0) bump();
+      setSyncNotice(nextInvalid.length === 0
+        ? `已重新处理 ${retried.retried} 条无效记录，应用 ${retried.applied} 项变更。`
+        : `已重试 ${retried.retried} 条记录：应用 ${retried.applied} 项，仍有 ${nextInvalid.length} 条无效。`);
+    } catch (error) {
+      setSyncNotice(`重试失败：${msg(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const needsAttention = conflicts.length + invalidCommits.length;
   const unreachableNote = unreachableProfiles.length
@@ -1875,9 +1897,12 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
               <div className="zc-responsive-header zc-sync-head zc-sync-head--mb-sm">
                 <div>
                   <div className="zc-sync-title">有 {invalidCommits.length} 条记录没能同步</div>
-                  <div className="zc-sync-desc">这些记录没有写进账本，通常是来源设备的数据有问题。修好来源设备后再同步，或导出诊断信息排查。</div>
+                  <div className="zc-sync-desc">这些记录没有写进账本，可能是旧版本客户端不识别新数据类型，或来源设备数据有误。升级到新版后可点击“重试同步”，或导出诊断信息排查。</div>
                 </div>
-                <button type="button" onClick={exportInvalidCommits} className="zc-btn">导出诊断 JSON</button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={() => void handleRetryInvalidCommits()} disabled={busy} className="zc-btn zc-btn--primary">重试同步</button>
+                  <button type="button" onClick={exportInvalidCommits} className="zc-btn">导出诊断 JSON</button>
+                </div>
               </div>
               <div className="zc-scroll-x">
                 <table className="zc-sync-table">

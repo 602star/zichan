@@ -1,4 +1,5 @@
 /** Shared Chinese labels for ledger entities, fields, and statuses used by History and Sync screens. */
+import type { GameRecordType } from '@zichan/core';
 
 export const ENTITY_LABELS: Record<string, string> = {
   asset: '资产',
@@ -126,3 +127,28 @@ export const ENTITY_STATUS_LABELS: Record<string, string> = {
   retired: '已清退',
   gifted: '已赠出',
 };
+
+export const GAME_RECORD_TYPE_LABELS: Record<GameRecordType, string> = {
+  buy_currency: '游戏币买入',
+  sell_currency: '游戏币卖出',
+  produce: '游戏币产出',
+  consume: '游戏币消耗',
+  buy_equipment: '装备买入',
+  sell_equipment: '装备卖出',
+  buy_material: '材料买入',
+  sell_material: '材料卖出',
+  topup: '充值',
+  season_pass: '月卡 / 战令',
+  withdraw: '提现',
+  fee: '手续费',
+  account_cost: '账号成本',
+  sell_account: '账号卖出',
+  boosting_cost: '代练成本',
+  boosting_income: '代练 / 带车收入',
+  other_expense: '其他支出',
+  other_income: '其他收入',
+};
+
+export function gameRecordTypeLabel(type: string): string {
+  return GAME_RECORD_TYPE_LABELS[type as GameRecordType] ?? type;
+}

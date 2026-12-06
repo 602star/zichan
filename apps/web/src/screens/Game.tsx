@@ -36,15 +36,10 @@ import { CardHeader } from '../ui/CardHeader.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { downloadText } from '../download-text.js';
 import { gameRecordsToCsv } from '../csv-export.js';
+import { GAME_RECORD_TYPE_LABELS } from '../entity-labels.js';
 import './game.css';
 
-const REC_LABEL: Record<GameRecordType, string> = {
-  buy_currency: '游戏币买入', sell_currency: '游戏币卖出', produce: '游戏币产出', consume: '游戏币消耗',
-  buy_equipment: '装备买入', sell_equipment: '装备卖出', buy_material: '材料买入', sell_material: '材料卖出',
-  topup: '充值', season_pass: '月卡 / 战令', withdraw: '提现', fee: '手续费',
-  account_cost: '账号成本', sell_account: '账号卖出', boosting_cost: '代练成本', boosting_income: '代练 / 带车收入',
-  other_expense: '其他支出', other_income: '其他收入',
-};
+const REC_LABEL = GAME_RECORD_TYPE_LABELS;
 
 const REC_TYPE_GROUPS: { label: string; types: GameRecordType[] }[] = [
   { label: '通货流转', types: ['buy_currency', 'sell_currency', 'produce', 'consume'] },

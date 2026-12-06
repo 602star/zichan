@@ -164,4 +164,25 @@ describe('buildDashboard', () => {
     expect(missing.alloc.every((row) => row.name !== 'USD')).toBe(true);
     expect(missing.alloc.every((row) => row.weight === 0)).toBe(true);
   });
+
+  it('uses Chinese labels when game records or conversion chains have no custom note/title', () => {
+    const s = makeSnapshot();
+    const baseGame = s.gameRecords[0]!;
+    s.gameRecords = [
+      { ...baseGame, id: 'g-pass', date: '2026-12-05', recordType: 'season_pass', note: undefined, settlementAmount: '99' },
+      { ...baseGame, id: 'g-boost', date: '2026-12-04', recordType: 'boosting_cost', note: '   ', settlementAmount: '39.9' },
+      { ...baseGame, id: 'g-note', date: '2026-12-03', recordType: 'withdraw', note: '赛季回血', settlementAmount: '221.59' },
+    ];
+    const dcaChain = s.chains.find((row) => row.chain.type === 'dca')!;
+    dcaChain.chain.date = '2026-12-02';
+    dcaChain.chain.title = undefined;
+
+    const vm = buildDashboard(s, { from: '2026-12-01', to: '2026-12-31' }, undefined, '2026-12-06');
+    expect(vm.activity.map((row) => [row.date, row.desc, row.type])).toEqual([
+      ['2026-12-05', '月卡 / 战令', '游戏'],
+      ['2026-12-04', '代练成本', '游戏'],
+      ['2026-12-03', '赛季回血', '游戏'],
+      ['2026-12-02', '定投执行', '定投执行'],
+    ]);
+  });
 });

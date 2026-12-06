@@ -33,20 +33,27 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(cacheName);
     const existingKeys = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== cacheName);
     const existingCaches = await Promise.all(existingKeys.map((key) => caches.open(key)));
-    // Reuse unchanged content-hashed assets (e.g. 10 MB wenkai font) from existing caches or HTTP cache
-    // instead of forcing a second full download on mobile networks.
-    await Promise.all(urls.map(async (url) => {
-      const isHashedAsset = new URL(url).pathname.startsWith(assetPath);
-      if (isHashedAsset) {
-        for (const prev of existingCaches) {
-          const hit = await prev.match(url);
-          if (hit) { await cache.put(url, hit.clone()); return; }
+    // Reuse unchanged content-hashed assets from existing caches or HTTP cache,
+    // and bound concurrency so background precaching does not saturate mobile connections.
+    let cursor = 0;
+    const workerCount = Math.min(4, urls.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (cursor < urls.length) {
+        const url = urls[cursor++];
+        const isHashedAsset = new URL(url).pathname.startsWith(assetPath);
+        let reused = false;
+        if (isHashedAsset) {
+          for (const prev of existingCaches) {
+            const hit = await prev.match(url);
+            if (hit) { await cache.put(url, hit.clone()); reused = true; break; }
+          }
         }
+        if (reused) continue;
+        const req = new Request(url, { cache: isHashedAsset ? 'default' : 'reload', credentials: 'omit' });
+        const res = await fetch(req);
+        if (!res.ok) throw new Error(`Failed to precache ${url}: ${res.status}`);
+        await cache.put(url, res);
       }
-      const req = new Request(url, { cache: isHashedAsset ? 'default' : 'reload', credentials: 'omit' });
-      const res = await fetch(req);
-      if (!res.ok) throw new Error(`Failed to precache ${url}: ${res.status}`);
-      await cache.put(url, res);
     }));
     // The old worker has no update button. Activate this migration release so
     // those pages can get the new UI with one ordinary refresh.

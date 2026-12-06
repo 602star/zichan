@@ -16,6 +16,7 @@ import {
 import {
   aggregateKey,
   applyPendingCommits,
+  retryInvalidCommits,
   archiveMasterData,
   closeReconciliation,
   exportLedger,
@@ -1013,5 +1014,51 @@ describe('sync protocol v2', () => {
     await store.close();
   });
 
+  it('retries previously invalid remote commits and their cascaded descendants', async () => {
+    const store = await openLedger({ deviceId: 'mobile-device' });
+    const ledgerId = await store.getLedgerId();
+    const firstAsset = asset('USD');
+    const secondAsset = asset('EUR');
+    const firstCommit: SyncCommitV2 = {
+      protocol: 2,
+      ledgerId,
+      commitId: newId(),
+      originDeviceId: 'desktop-device',
+      createdAt: '2026-12-05T03:37:50.991Z',
+      parentCommitIds: [],
+      revisions: [{
+        revisionId: newId(),
+        aggregateType: 'asset',
+        aggregateId: firstAsset.id,
+        parentRevisionIds: [],
+        op: 'put',
+        payload: firstAsset as unknown as Record<string, unknown>,
+      }],
+    };
+    const secondCommit: SyncCommitV2 = {
+      protocol: 2,
+      ledgerId,
+      commitId: newId(),
+      originDeviceId: 'desktop-device',
+      createdAt: '2026-12-05T03:38:01.587Z',
+      parentCommitIds: [firstCommit.commitId],
+      revisions: [{
+        revisionId: newId(),
+        aggregateType: 'asset',
+        aggregateId: secondAsset.id,
+        parentRevisionIds: [],
+        op: 'put',
+        payload: secondAsset as unknown as Record<string, unknown>,
+      }],
+    };
+    await store.storeSyncCommit(firstCommit, { source: 'remote', state: 'invalid', error: '应用失败：游戏记录类型无效' });
+    await store.storeSyncCommit(secondCommit, { source: 'remote', state: 'invalid', error: '父提交无效' });
 
+    const retried = await retryInvalidCommits(store);
+    expect(retried).toMatchObject({ retried: 2, applied: 2, invalid: 0, pending: 0 });
+    expect(await store.listSyncCommits({ state: 'invalid', includeInvalid: true })).toEqual([]);
+    expect((await store.assets.get(firstAsset.id))?.code).toBe('USD');
+    expect((await store.assets.get(secondAsset.id))?.code).toBe('EUR');
+    await store.close();
+  });
 });

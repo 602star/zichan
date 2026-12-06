@@ -31,23 +31,47 @@ export function OfflineShellStatus() {
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-    // Relative to the actual document, including deployments under /prefix/.
+    // Defer Service Worker registration until the initial page load settles so
+    // background precaching never competes with first-paint JS/CSS or /api/health.
     const base = new URL('./', window.location.href);
-    void navigator.serviceWorker.register(new URL('sw.js', base), { scope: base.pathname, updateViaCache: 'none' }).then((registration) => {
+    let idleTimer: number | undefined;
+    let idleHandle: number | undefined;
+    const registerWorker = () => {
       if (!active) return;
-      if (!registration) { setNotice('error'); return; }
-      registrationRef.current = registration;
-      const update = () => {
+      void navigator.serviceWorker.register(new URL('sw.js', base), { scope: base.pathname, updateViaCache: 'none' }).then((registration) => {
         if (!active) return;
-        setNotice((previous) => registration.waiting ? 'waiting' : previous === 'waiting' ? 'none' : previous);
-      };
-      update();
-      registration.addEventListener('updatefound', () => registration.installing?.addEventListener('statechange', update));
-      reportVersion();
-    }).catch(() => { if (active) setNotice('error'); });
+        if (!registration) return;
+        registrationRef.current = registration;
+        const update = () => {
+          if (!active) return;
+          setNotice((previous) => registration.waiting ? 'waiting' : previous === 'waiting' ? 'none' : previous);
+        };
+        update();
+        registration.addEventListener('updatefound', () => registration.installing?.addEventListener('statechange', update));
+        reportVersion();
+      }).catch(() => {
+        // Private/incognito browsing modes commonly reject Service Worker registration
+        // even while online. Only surface an offline-shell warning when actually offline.
+        if (active && navigator.onLine === false) setNotice('error');
+      });
+    };
+    const scheduleRegister = () => {
+      if (!active) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        idleHandle = window.requestIdleCallback(() => registerWorker(), { timeout: 2500 });
+      } else {
+        idleTimer = window.setTimeout(registerWorker, 1200);
+      }
+    };
+    const onLoad = () => scheduleRegister();
+    if (document.readyState === 'complete') scheduleRegister();
+    else window.addEventListener('load', onLoad, { once: true });
     return () => {
       active = false;
       registrationRef.current = null;
+      window.removeEventListener('load', onLoad);
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer);
+      if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleHandle);
       navigator.serviceWorker.removeEventListener('message', onMessage);
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
     };

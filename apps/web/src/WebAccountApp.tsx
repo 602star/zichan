@@ -30,7 +30,7 @@ function savedBinding(): WebBinding | undefined {
 
 export function WebAccountApp() {
   const [binding] = useState(savedBinding);
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(() => Boolean(binding));
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState('');
   const [offline, setOffline] = useState(false);
@@ -105,6 +105,36 @@ export function WebAccountApp() {
           if (active) { await enter(binding); setChecking(false); }
           return;
         }
+      }
+      if (!binding) {
+        // Fresh / incognito visits have no local binding: render the login screen immediately
+        // and silently probe an existing HttpOnly cookie session in the background without
+        // blocking first paint or flashing a false "offline" banner.
+        if (active) setChecking(false);
+        const baseUrl = syncAddressPresetUrl('current');
+        if (!restoreFlight.current) restoreFlight.current = (async () => {
+          const refresh = () => refreshAccountSession(baseUrl, '', 'cookie');
+          const session = await measureStartupStage('account.sessionRestore', () => navigator.locks ? navigator.locks.request(`zichan:session-refresh:${baseUrl}`, refresh) : refresh());
+          const health = await requestJson(`${baseUrl}/api/health`, { cache: 'no-store', redirect: 'error' }, { timeoutMs: 8000 });
+          if (!health.ok) throw new HttpRequestError('http', `服务器暂不可用（HTTP ${health.status}），请稍后重试。`, health.status);
+          const identity = await health.json() as { serverId?: string; serverPublicKey?: string };
+          if (!identity.serverId || !identity.serverPublicKey) throw new Error('服务器身份响应不完整');
+          return { session, serverId: identity.serverId, serverPublicKey: identity.serverPublicKey };
+        })();
+        try {
+          const { session, serverId, serverPublicKey } = await restoreFlight.current;
+          const account = session.account ?? await fetchAuthMe(baseUrl, session.accessToken);
+          if (!account.accountId || account.accountId !== session.accountId) return;
+          const connection = {
+            ...newSyncConnection(baseUrl), alias: '当前网站', serverId, serverPublicKey,
+            username: account.username, accountId: account.accountId, enabled: true, status: 'online' as const,
+          };
+          if (active) await enter({ ...connection, role: account.role, ledgerId: account.ledgerId,
+            replicaId: account.replicaId, streamEpoch: account.streamEpoch }, session);
+        } catch {
+          // Expected on fresh/incognito sessions (401) or transient network errors; FirstServerConnectionGate handles server status.
+        }
+        return;
       }
       if (!restoreFlight.current) restoreFlight.current = (async () => {
         const baseUrl = binding?.baseUrl ?? syncAddressPresetUrl('current');

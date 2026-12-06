@@ -587,6 +587,20 @@ export async function applyPendingCommits(store: SqlLedgerStore): Promise<ApplyC
   return result;
 }
 
+/** Reset previously failed remote commits back to pending and re-apply them (e.g. after client upgrade). */
+export async function retryInvalidCommits(store: SqlLedgerStore): Promise<ApplyCommitsResult & { retried: number }> {
+  const invalid = (await store.listSyncCommits({ state: 'invalid', includeInvalid: true }))
+    .filter((commit) => commit.source === 'remote' && commit.sealed);
+  if (invalid.length === 0) {
+    return { applied: 0, conflicts: 0, skipped: 0, invalid: 0, pending: 0, retried: 0 };
+  }
+  for (const commit of invalid) {
+    await store.setSyncCommitState(commit.commitId, 'pending');
+  }
+  const applied = await applyPendingCommits(store);
+  return { ...applied, retried: invalid.length };
+}
+
 export async function connectReplica(store: SqlLedgerStore, transport: CommitTransport): Promise<ReplicaConnection> {
   await store.assertSyncReady();
   const ledgerId = await store.getLedgerId();
