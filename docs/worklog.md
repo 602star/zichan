@@ -10,6 +10,13 @@
 - 霞鹜文楷字体按 `unicode-range` 切片与 SW 预缓存瘦身：新增 `scripts/split-wenkai-font.mjs`，将 10.08 MB 单文件 `wenkai-screen-1.530-full.woff2` 切分为 108 个 `unicode-range` 分片，其中登录页专属分片 `wenkai-login-1.woff2` + `wenkai-login-2.woff2` 仅 155.4 KB（降幅 98.5%）；`apps/web/offline-build.ts` 与 `apps/web/offline-worker.js` 将扩展字体、PDF 查看器（`pdf.worker` / `PdfAttachment` / `openjpeg.wasm`）与 `AdminApp` 移出首屏 SW 预缓存改为运行时按需缓存，并将安装预缓存并发数限制为 4（SW 预缓存总量降至 5.56 MB）。
 - 本地验证：`npm run build`、`npm run build -w @zichan/web`、`npm run typecheck` 通过；`@zichan/db` `event-sync.test.ts`（26 项）与 `@zichan/web` `dashboard.test.ts` / `game.test.ts` / `attachment-presentation.test.ts` / `order-offline-cache.test.ts`（36 项）全部通过。
 
+## 2026-12-06 — 0.9.7 发布准备
+
+- 同步工作区、桌面壳、安装配置及锁文件至 0.9.7，纳入游戏中文名称、旧无效远程提交重试、首次／无痕登录首屏、Service Worker 延迟注册与字体分片和资源按需缓存优化；数据库保持 schema 134。
+- 更新 Web 文档的重试入口与离线资源边界，明确 PDF 阅读器和扩展字形需先在线加载缓存。字体浏览器回归改为验证常用及扩展字形分片加载、同源资源、登录字形预缓存，以及已使用分片断网后仍可获取。
+- 本地验证：数据库 242 项、Web 1082 项测试、全仓类型检查、lint、服务与 Web 生产构建通过。游戏与字体 2 项、离线缓存／多页版本切换／会话安全 8 项浏览器回归通过，检查了字体渲染截图；证据留在忽略目录。
+- 实际生成候选更新包，版本 0.9.7、396 个文件、67,940,563 字节，符合当前签名包及更新器限制。完整 CI、多平台构建及安装卸载验收由正式发布流水线继续执行。
+
 ## 2026-12-06 — 0.9.6 正式发布
 
 - `v0.9.6` 发布提交为 `5c6ffc8`；[完整发布流水线](https://github.com/602star/zichan/actions/runs/47625445614)全部通过，包含静态检查、覆盖率、两组完整浏览器回归、容器与 Rust 验收，以及所有平台产物和 Windows MSI／NSIS 安装卸载验收。
