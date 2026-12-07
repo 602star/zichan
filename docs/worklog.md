@@ -2,6 +2,11 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-07 — 准备 1.0.3 发布
+
+- 将根工作区、全部子包、`package-lock.json`、Tauri 配置与 `Cargo.toml`/`Cargo.lock`、`compose.yml`、`README.md` 及生产部署文档默认镜像标签更新至 `1.0.3` / `v1.0.3`，并补充 `docs/release-notes.md` `# 1.0.3` 发布说明。
+- 校验：`node scripts/release/check-consistency.mjs --tag v1.0.3`、`node scripts/release/extract-release-notes.mjs v1.0.3`、`cargo check` 与 `cargo test` 全部通过。
+
 ## 2026-12-07 — 修复 Android 新装首屏冷启动白屏竞态
 
 - 在 `apps/desktop/src-tauri/src/lib.rs` 中将移动端插件（`tauri_plugin_biometric`、`tauri_plugin_barcode_scanner`、`tauri_plugin_geolocation`）移入 `app_builder()` 提前注册，并在 `run_platform()` 中对齐 `run_windows()`：先将 `window.create = false`，待 `PortablePaths::from_platform_app`、`install_stronghold` 与 `app.manage(paths)` 全部就绪后再通过 `WebviewWindowBuilder::from_config(...).build()?` 创建 WebView 窗口，避免首次冷启动时 WebView 页面加载与 `.setup()` 里的目录创建/插件 JNI 注册争抢 Android 主线程。
