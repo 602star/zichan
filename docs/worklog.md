@@ -2,6 +2,11 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-07 — 准备 1.0.2 发布
+
+- 将根工作区、全部子包、`package-lock.json`、Tauri 配置与 `Cargo.toml`/`Cargo.lock`、`compose.yml`、`README.md` 及生产部署文档默认镜像标签更新至 `1.0.2` / `v1.0.2`，并补充 `docs/release-notes.md` `# 1.0.2` 发布说明。
+- 校验：`node scripts/release/check-consistency.mjs`、`node scripts/release/extract-release-notes.mjs v1.0.2`、`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web`、`npm run lint` 以及 `@zichan/db` / `@zichan/web` 同步与快照定向测试全部通过。
+
 ## 2026-12-07 — 1.0.1 正式发布
 
 - `v1.0.1` 发布提交为 `6be3622`；[完整发布流水线](https://github.com/602star/zichan/actions/runs/47757139519)全部通过，包含静态检查、覆盖率、两组完整浏览器回归、容器与 Rust 验收，以及所有平台产物和 Windows MSI／NSIS 安装卸载验收。
