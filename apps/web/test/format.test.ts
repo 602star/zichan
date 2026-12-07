@@ -1,11 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { money, signedMoney, pct, amount, num, setBaseSymbol, significant, formatDateTime } from '../src/format.js';
+import { money, netMoney, signedMoney, pct, amount, num, setBaseSymbol, significant, formatDateTime } from '../src/format.js';
 
 describe('format', () => {
   it('money groups and fixes 2 decimals', () => {
     expect(money('1281.07')).toBe('£1,281.07');
     expect(money('0')).toBe('£0.00');
     expect(money('9007199254740992.01')).toBe('£9,007,199,254,740,992.01');
+  });
+
+  it('netMoney preserves − (U+2212) for negative values without prefixing + on positive values', () => {
+    expect(netMoney('90')).toBe('£90.00');
+    expect(netMoney('-85')).toBe('−£85.00');
+    expect(netMoney('-0.4404')).toBe('−£0.44');
+    expect(netMoney('0')).toBe('£0.00');
+    expect(netMoney('-0')).toBe('£0.00');
   });
 
   it('signedMoney prefixes + / − (U+2212)', () => {

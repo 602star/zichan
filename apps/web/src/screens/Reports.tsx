@@ -34,7 +34,8 @@ import {
 } from '../selectors/reports.js';
 import { money } from '../format.js';
 import { th as thStyle, td as tdStyle, pillBtn, selectBase } from '../ui/styles.js';
-import { CompositionDonut, RankBars, type ChartSlice } from '../ui/charts.js';
+import { CompositionDonut, HorizontalRankBars, RankBars, type ChartSlice } from '../ui/charts.js';
+import { compareDisplayValues, sortReportRows, toggleTableSort, type TableSortState } from '../table-sort.js';
 import { categoryLabel, categoryName, rootCategoryId } from '../transactionMeta.js';
 import { createReportCurrency } from '../reportCurrency.js';
 import { ledgerAsOfDate } from '../as-of.js';
@@ -74,6 +75,8 @@ export function Reports() {
   const baseSnap = useSnapshot('reports');
   const { store } = useStore();
   const [tab, setTab] = useState<TabId>('transactions');
+  const [tableSort, setTableSort] = useState<TableSortState | null>(null);
+  useEffect(() => { setTableSort(null); }, [tab]);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [reportPickerOpen, setReportPickerOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
@@ -326,9 +329,13 @@ export function Reports() {
       : null),
     [tab, dimension, dimensionRows, reportCurrency, comparison?.expense],
   );
+  const sortedReportRows = useMemo(
+    () => (table ? sortReportRows(table.rows, tableSort) : []),
+    [table, tableSort],
+  );
   if (!snap || !reportCurrency) return null;
   if (!table) return <div role="status" style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>{transactionAggregateBusy ? '正在计算报表…' : '报表暂不可用'}</div>;
-  const reportTable = table;
+  const reportTable: Table = { ...table, rows: sortedReportRows };
   const readyReportCurrency = reportCurrency;
   const tabLabel = TABS.find(([id]) => id === tab)?.[1] ?? '报表';
 
@@ -707,10 +714,25 @@ export function Reports() {
         <div style={{ overflowX: 'auto' }}>
           <table className="zc-card-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-              <tr>{table.headers.map((h) => <th key={h} style={thStyle}>{h}</th>)}</tr>
+              <tr>{table.headers.map((h, colIndex) => {
+                const active = tableSort?.column === colIndex;
+                const dir = active ? tableSort.direction : undefined;
+                return (
+                  <th key={h} style={thStyle} aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}>
+                    <button
+                      type="button"
+                      className={`zc-sort-header${active ? ' is-active' : ''}`}
+                      onClick={() => setTableSort((current) => toggleTableSort(current, colIndex))}
+                    >
+                      <span>{h}</span>
+                      <span className="zc-sort-indicator" aria-hidden="true">{dir === 'asc' ? '↑' : dir === 'desc' ? '↓' : '↕'}</span>
+                    </button>
+                  </th>
+                );
+              })}</tr>
             </thead>
             <tbody>
-              {(compactView && !showAllRows && tab === 'transactions' ? table.rows.slice(0, 5) : table.rows).map((row, i) => {
+              {(compactView && !showAllRows && tab === 'transactions' ? reportTable.rows.slice(0, 5) : reportTable.rows).map((row, i) => {
                 const rowCategory = row[1]?.data?.category ?? '';
                 const clickable = tab === 'transactions' && !!rowCategory;
                 /* 表格行是二级行，所以点它也自带归属：板块与细分一起设，保持两级一致。 */
@@ -828,7 +850,21 @@ function TransactionDetailTable(props: {
 }) {
   const compactView = useCompactView();
   const [expanded, setExpanded] = useState(false);
+  const [detailSort, setDetailSort] = useState<TableSortState | null>(null);
   const { rows, range, selectedParent, selectedChild, drillLabel, loadedCount, hasMore, busy, error, onLoadMore } = props;
+  const sortedRows = useMemo(() => {
+    if (!detailSort) return rows;
+    const fields: (keyof TransactionDetailRow)[] = ['reportDate', 'cashDate', 'type', 'category', 'payee', 'description', 'amount', 'baseAmount'];
+    const field = fields[detailSort.column];
+    if (!field) return rows;
+    return rows
+      .map((row, index) => ({ row, index }))
+      .sort((a, b) => {
+        const cmp = compareDisplayValues(String(a.row[field] ?? ''), String(b.row[field] ?? ''), detailSort.direction);
+        return cmp !== 0 ? cmp : a.index - b.index;
+      })
+      .map((entry) => entry.row);
+  }, [rows, detailSort]);
   useEffect(() => {
     if (selectedParent || selectedChild) setExpanded(true);
   }, [selectedParent, selectedChild]);
@@ -858,9 +894,24 @@ function TransactionDetailTable(props: {
       {(!compactView || expanded) && <>
       <div style={{ overflowX: 'auto' }}>
         <table className="zc-card-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr>{['报表归属日', '实际发生时间', '类型', '分类', '交易对象', '描述', '金额', '折算'].map((h) => <th key={h} style={thStyle}>{h}</th>)}</tr></thead>
+          <thead><tr>{['报表归属日', '实际发生时间', '类型', '分类', '交易对象', '描述', '金额', '折算'].map((h, colIndex) => {
+            const active = detailSort?.column === colIndex;
+            const dir = active ? detailSort.direction : undefined;
+            return (
+              <th key={h} style={thStyle} aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}>
+                <button
+                  type="button"
+                  className={`zc-sort-header${active ? ' is-active' : ''}`}
+                  onClick={() => setDetailSort((current) => toggleTableSort(current, colIndex))}
+                >
+                  <span>{h}</span>
+                  <span className="zc-sort-indicator" aria-hidden="true">{dir === 'asc' ? '↑' : dir === 'desc' ? '↓' : '↕'}</span>
+                </button>
+              </th>
+            );
+          })}</tr></thead>
           <tbody>
-            {rows.map((row) => (
+            {sortedRows.map((row) => (
               <tr key={row.id}>
                 <td data-label="报表归属日" style={tdStyle}>{row.reportDate}</td>
                 <td data-label="实际发生时间" style={tdStyle}>{row.cashDate}</td>
@@ -972,8 +1023,19 @@ function TimeTrendChart(props: {
           {GRANULARITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
-      <div className="zc-report-chart-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(rows.length, 1)}, minmax(42px, 1fr))`, gap: 'var(--sp-2)', minHeight: 130, alignItems: 'end' }}>
-        {rows.map((row) => <div key={row.label} style={{ minWidth: 0, textAlign: 'center' }}><div style={{ width: '100%', maxWidth: 56, marginInline: 'auto', height: 82, background: 'var(--surface-2)', display: 'flex', alignItems: 'end', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}><div style={{ width: '100%', height: `${Math.max(5, row.value.abs().div(max).times(100).toNumber())}%`, background: row.value.isNegative() ? 'var(--negative)' : 'var(--positive)' }} /></div><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.label}</div><div style={{ fontSize: 'var(--fs-meta)', fontWeight: 'var(--fw-medium)', marginTop: 3 }}>{report.formatSignedReport(row.value)}</div></div>)}
+      <div className="zc-report-chart-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(rows.length, 1)}, minmax(84px, 1fr))`, gap: 12, minHeight: 130, alignItems: 'end' }}>
+        {rows.map((row) => {
+          const signedText = report.formatSignedReport(row.value);
+          return (
+            <div key={row.label} title={`${row.label}：${signedText}`} style={{ minWidth: 0, textAlign: 'center' }}>
+              <div style={{ width: '100%', maxWidth: 52, marginInline: 'auto', height: 82, background: 'var(--surface-2)', display: 'flex', alignItems: 'end', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}>
+                <div style={{ width: '100%', height: `${Math.max(5, row.value.abs().div(max).times(100).toNumber())}%`, background: row.value.isNegative() ? 'var(--negative)' : 'var(--positive)' }} />
+              </div>
+              <div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', marginTop: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.label}</div>
+              <div style={{ fontSize: 'var(--fs-meta)', fontWeight: 'var(--fw-medium)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontVariantNumeric: 'tabular-nums', color: row.value.isNegative() ? 'var(--negative)' : row.value.isZero() ? 'var(--text-secondary)' : 'var(--positive)' }}>{signedText}</div>
+            </div>
+          );
+        })}
         {rows.length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>该时间范围内暂无可绘制数据</div>}
       </div>
     </div>
@@ -1015,7 +1077,7 @@ function ReportChart(props: {
   );
   const parentLabel = selectedParent ? categoryLabel(selectedParent, snap.categories) : '';
   let title = '';
-  let rows: { label: string; value: number; text: string; color: string; category?: string }[] = [];
+  let rows: { label: string; value: number; sortValue?: number; text: string; color: string; valueColor?: string; category?: string }[] = [];
   if (tab === 'transactions') {
     /*
      * 已选板块时条形也只排那一个板块的二级：图上高亮了一段、下面却又列全部分类的话，
@@ -1068,13 +1130,16 @@ function ReportChart(props: {
       const cost = fixedAssetAttributedCost(f, snap.fixedAssets, snap.fixedEvents, { asOf, usageMetrics: snap.fixedUsageMetrics, usageLogs: snap.fixedUsageLogs, consumables: snap.fixedConsumables });
       const usage = cost.usageCosts.find((row) => row.metricId) ?? cost.usageCosts[0]!;
       const converted = report.toReport(usage.perUnit, f.baseCurrencyAssetId);
+      const isGain = Boolean(converted?.lt(0));
       return {
         label: f.name,
         value: converted?.abs().toNumber() ?? 0,
-        text: converted ? `${report.formatReport(converted)} / ${usage.unitLabel}` : '未折算',
-        color: 'var(--accent)',
+        sortValue: converted?.toNumber() ?? -Infinity,
+        text: converted ? `${isGain ? '+' : ''}${report.formatReport(converted)} / ${usage.unitLabel}` : '未折算',
+        color: isGain ? 'var(--positive)' : 'var(--accent)',
+        valueColor: isGain ? 'var(--positive)' : undefined,
       };
-    });
+    }).sort((a, b) => (b.sortValue ?? b.value) - (a.sortValue ?? a.value));
   } else {
     title = `资产转换手续费 · ${report.code}`;
     rows = snap.chains.filter((c) => c.chain.recordState !== 'voided' && c.chain.type !== 'deposit' && isDateInRange(c.chain.date, dateRange)).map((c) => {
@@ -1157,7 +1222,7 @@ function ReportChart(props: {
             </div>
           ) : null}
         </div>
-      ) : (
+      ) : tab === 'dca' ? (
         <RankBars
           ariaLabel={`${title}排名`}
           rows={rows.map((r, index) => ({
@@ -1165,7 +1230,19 @@ function ReportChart(props: {
             label: r.label,
             heightRatio: r.value / max,
             text: r.text,
+            color: r.color,
+          }))}
+        />
+      ) : (
+        <HorizontalRankBars
+          ariaLabel={`${title}排名`}
+          rows={rows.map((r, index) => ({
+            key: `${r.label}-${index}`,
+            label: r.label,
+            widthRatio: r.value / max,
+            text: r.text,
             color: isComposition ? colorAt(index) : r.color,
+            valueColor: r.valueColor,
             selected: Boolean(r.category) && r.category === selectedChild,
             /* 条形列的是二级，所以点它也自带归属——板块跟着这条二级上溯，
                与表格行、左环两条路同一个规则。 */

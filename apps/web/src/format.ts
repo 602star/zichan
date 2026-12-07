@@ -20,6 +20,12 @@ export function money(v: Numeric, symbol = BASE.symbol, decimals = 2): string {
   return `${symbol}${groupFixedDecimal(round(D(v).abs(), decimals))}`;
 }
 
+/** Base-currency amount that preserves a leading − (U+2212) when negative, without prefixing + on positive values. */
+export function netMoney(v: Numeric, symbol = BASE.symbol, decimals = 2): string {
+  const d = D(v);
+  return `${d.isNegative() && !d.isZero() ? '−' : ''}${money(d, symbol, decimals)}`;
+}
+
 /** Signed base-currency amount with a leading + / − (minus is U+2212). */
 export function signedMoney(v: Numeric, symbol = BASE.symbol, decimals = 2): string {
   const d = D(v);

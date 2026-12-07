@@ -13,8 +13,10 @@ export function FixedInventoryCard({ item, icon, selected, onChoose, onOpen, onU
 }) {
   const primary = item.metrics.find((metric) => metric.raw.isPrimary) ?? item.metrics[0];
   const measured = primary && D(primary.total).gt(0);
-  const cost = primary ? measured ? money(primary.perUnit, item.currencySymbol) : '尚未记录'
-    : item.perDay === undefined ? '待补日期' : money(item.perDay, item.currencySymbol);
+  const netGain = D(item.net).lt(0);
+  const unitGain = primary ? Boolean(measured && D(primary.perUnit).lt(0)) : item.perDay !== undefined && D(item.perDay).lt(0);
+  const cost = primary ? measured ? `${unitGain ? '+' : ''}${money(primary.perUnit, item.currencySymbol)}` : '尚未记录'
+    : item.perDay === undefined ? '待补日期' : `${unitGain ? '+' : ''}${money(item.perDay, item.currencySymbol)}`;
   const unit = primary ? measured ? primary.unitLabel : undefined : item.perDay === undefined ? undefined : '天';
   const costNote = primary ? measured ? `累计 ${primary.total} ${primary.unitLabel}` : '记录用量后计算单位成本'
     : item.perDay === undefined ? '只记年份，暂不计算日均' : `持有 ${item.days} 天`;
@@ -41,8 +43,9 @@ export function FixedInventoryCard({ item, icon, selected, onChoose, onOpen, onU
     </div>
     <div className="zc-card-band is-inset zc-fixed-card-costs">
       <CardMetric
-        label="实际净耗"
-        value={money(item.net, item.currencySymbol)}
+        label={netGain ? '实际净收益' : '实际净耗'}
+        value={netGain ? `+${money(item.net, item.currencySymbol)}` : money(item.net, item.currencySymbol)}
+        tone={netGain ? 'positive' : 'default'}
         note={item.isComponent && !item.installedHostId
           ? item.costOwner
             ? `未安装配件 · 原属 ${item.costOwner}（费用已计入整机）`
@@ -55,7 +58,7 @@ export function FixedInventoryCard({ item, icon, selected, onChoose, onOpen, onU
                 ? `含 ${item.installedComponents.length} 件配件`
                 : undefined}
       />
-      <CardMetric label={primary ? '单位使用成本' : '持有日均'} value={<>{cost}{unit && <span className="zc-fixed-card-unit"> / {unit}</span>}</>} note={costNote} />
+      <CardMetric label={primary ? (unitGain ? '单位净收益' : '单位使用成本') : (unitGain ? '持有日均收益' : '持有日均')} value={<>{cost}{unit && <span className="zc-fixed-card-unit"> / {unit}</span>}</>} tone={unitGain ? 'positive' : 'default'} note={costNote} />
     </div>
     <div className={`zc-fixed-card-reminder${pending ? ' has-pending' : ''}`}>
       {pending ? <><Bell size={16} aria-hidden="true" /><span>{reminder ? <>{reminder.label} · {reminder.days < 0 ? `逾期 ${-reminder.days} 天` : reminder.days === 0 ? '今天到期' : `剩 ${reminder.days} 天`}<small>{reminder.date}{pending > 1 ? ` · 另有 ${pending - 1} 项待处理` : ''}</small></> : <>有 {consumables} 项耗材待处理<small>打开详情查看余量与更换记录</small></>}</span></>

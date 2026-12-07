@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent } from 'react';
+import { useState, type CSSProperties, type MouseEvent } from 'react';
 
 /*
  * Chart vocabulary for 报表 and 日常支出.
@@ -281,8 +281,8 @@ export function RankBars(props: {
       aria-label={ariaLabel}
       style={{
         display: 'grid',
-        gridTemplateColumns: `repeat(${Math.max(rows.length, 1)}, minmax(42px, 1fr))`,
-        gap: 10,
+        gridTemplateColumns: `repeat(${Math.max(rows.length, 1)}, minmax(84px, 1fr))`,
+        gap: 12,
         alignItems: 'end',
       }}
     >
@@ -292,6 +292,7 @@ export function RankBars(props: {
           type="button"
           onClick={() => row.onSelect?.()}
           aria-label={`${row.label} · ${row.text}`}
+          title={`${row.label}：${row.text}`}
           style={{
             ...rankCell,
             borderColor: row.selected ? 'var(--accent)' : 'transparent',
@@ -302,9 +303,63 @@ export function RankBars(props: {
             <span className="zc-rank-fill" style={{ height: `${Math.max(6, row.heightRatio * 100)}%`, background: row.color }} />
           </span>
           <span className="zc-rank-label" title={row.label}>{row.label}</span>
-          <span className="zc-rank-value">{row.text}</span>
+          <span className="zc-rank-value" title={row.text}>{row.text}</span>
         </button>
       ))}
+      {rows.length === 0 && (
+        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>暂无可绘制数据</div>
+      )}
+    </div>
+  );
+}
+
+/** Horizontal ranked bar list: keeps long labels and formatted unit costs readable without collision. */
+export function HorizontalRankBars(props: {
+  ariaLabel: string;
+  initialLimit?: number;
+  rows: {
+    key: string;
+    label: string;
+    /** 0..1 of the widest bar. */
+    widthRatio: number;
+    text: string;
+    color: string;
+    valueColor?: string;
+    selected?: boolean;
+    onSelect?: () => void;
+  }[];
+}) {
+  const { ariaLabel, rows, initialLimit = 8 } = props;
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded || rows.length <= initialLimit ? rows : rows.slice(0, initialLimit);
+  return (
+    <div className="zc-hrank-list" role="group" aria-label={ariaLabel}>
+      {visible.map((row) => (
+        <button
+          key={row.key}
+          type="button"
+          onClick={() => row.onSelect?.()}
+          aria-label={`${row.label} · ${row.text}`}
+          title={`${row.label}：${row.text}`}
+          className={`zc-hrank-row${row.onSelect ? ' is-clickable' : ''}${row.selected ? ' is-selected' : ''}`}
+        >
+          <span className="zc-hrank-label">{row.label}</span>
+          <span className="zc-hrank-track">
+            <span className="zc-hrank-fill" style={{ width: `${Math.max(4, row.widthRatio * 100)}%`, background: row.color }} />
+          </span>
+          <span className="zc-hrank-value" style={row.valueColor ? { color: row.valueColor } : undefined}>{row.text}</span>
+        </button>
+      ))}
+      {rows.length > initialLimit && (
+        <button
+          type="button"
+          className="zc-btn zc-btn--sm zc-hrank-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? '收起' : `展开全部 ${rows.length} 项`}
+        </button>
+      )}
       {rows.length === 0 && (
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)' }}>暂无可绘制数据</div>
       )}

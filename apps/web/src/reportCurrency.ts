@@ -1,7 +1,7 @@
 import { D, latestPrices, type Decimal, type Numeric } from '@zichan/core';
 import type { Snapshot } from './db/snapshot.js';
 import { baseAsset } from './db/derive.js';
-import { amount as formatAmount, money, num, signedMoney } from './format.js';
+import { amount as formatAmount, money, netMoney, num, signedMoney } from './format.js';
 
 export interface ReportCurrency {
   assetId: string;
@@ -15,8 +15,10 @@ export interface ReportCurrency {
   toReport: (value: Numeric, sourceAssetId: string) => Decimal | undefined;
   toReportAt: (value: Numeric, sourceAssetId: string, date: string) => Decimal | undefined;
   formatReport: (value: Numeric) => string;
+  formatNetReport: (value: Numeric) => string;
   formatSignedReport: (value: Numeric) => string;
   formatNative: (value: Numeric, sourceAssetId: string) => string;
+  formatNetNative: (value: Numeric, sourceAssetId: string) => string;
   missingCodes: () => string[];
 }
 
@@ -88,6 +90,13 @@ export function createReportCurrency(snap: Snapshot, asOf?: string): ReportCurre
     return `${formatAmount(value, asset.decimals)} ${asset.code}`;
   };
 
+  const formatNetNative = (value: Numeric, sourceAssetId: string): string => {
+    const asset = snap.assets.find((row) => row.id === sourceAssetId);
+    if (!asset) return `${num(value)} ${sourceAssetId.slice(0, 8)}`;
+    if (asset.symbol) return netMoney(value, asset.symbol, asset.decimals);
+    return `${formatAmount(value, asset.decimals)} ${asset.code}`;
+  };
+
   return {
     assetId,
     code,
@@ -100,8 +109,10 @@ export function createReportCurrency(snap: Snapshot, asOf?: string): ReportCurre
     toReport,
     toReportAt,
     formatReport: (value) => money(value, symbol, decimals),
+    formatNetReport: (value) => netMoney(value, symbol, decimals),
     formatSignedReport: (value) => signedMoney(value, symbol, decimals),
     formatNative,
+    formatNetNative,
     missingCodes: () => [...missingAssetIds]
       .map((id) => snap.assets.find((asset) => asset.id === id)?.code ?? id.slice(0, 8))
       .sort((a, b) => a.localeCompare(b)),

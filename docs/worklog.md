@@ -2,6 +2,24 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-07 — 优化报表图表防重叠与列表表头点击排序
+
+- 优化 `apps/web/src/ui/charts.tsx`、`apps/web/src/styles/components.css` 与 `apps/web/src/screens/Reports.tsx`：
+  - `TimeTrendChart`（按日/按月/按年期间变化）与 `RankBars` 最小列宽由 `42px` 放宽至 `84px`，金额启用 `nowrap` + 溢出省略与 `title` 悬停提示，消除日期截断和金额跨列重叠。
+  - 新增 `HorizontalRankBars` 横向条形排名图，用于报表「物品资产单位净投入」「赛季净收益」「资产转换手续费」及「日常收支」条形视图，默认按数值降序展示前 8 项并支持展开全部，同时兼容物品溢价转卖的正向净收益色标。
+- 新增 `apps/web/src/table-sort.ts` 通用表格排序工具（支持 `Decimal` 精确数值、带货币/正负号/单位字符串、ISO 日期与中文排序，空值/未折算自动置底），为报表全部 5 个页签主表（含同步到 CSV/MD/PDF 导出）、报表「流水明细」表以及 `apps/web/src/ui/FixedInventory.tsx` 物品清单表格增加表头点击排序（降序 ↓ → 升序 ↑ → 默认）。
+- 优化 `apps/web/src/ui/FixedItemDetail.tsx` 与 `apps/web/src/styles/modals.css`「配件耗材」页签：为可追踪配件与耗材补充显式状态徽标（使用中 / 待安装 / 需更换 / 已更换 / 已丢弃 / 已报废 / 已出售），并将已处置配件与已更换／已丢弃耗材默认折叠到历史分组中，同时补充购入日、更换／丢弃日与净投入／净收益摘要。
+- 加固 `scripts/windows/test-installer-vm.ps1`：`Stop-Process -Force` 后补上 `WaitForExit` 并等待残留 `zichan` 进程退出再执行卸载。
+- 校验：`npm run typecheck`、`npm run lint` 与 `npm test -w @zichan/web -- test/table-sort.test.ts test/reports.test.ts test/fixed-inventory.test.ts`（3 文件 29 项）全部通过。
+
+## 2026-12-07 — 优化物品资产溢价转卖（净收益）展示
+
+- 在 `apps/web/src/format.ts` 新增 `netMoney`（负数保留 `−` 号、正数不加 `+` 号），并在 `apps/web/src/reportCurrency.ts` 新增 `formatNetReport` / `formatNetNative`。
+- 修复物品资产回款超出累计投入（`netCost < 0`）时因 `money()` 取绝对值而将净收益误显示为正支出的问题：
+  - 物品详情（`FixedItemDetail.tsx`）、物品卡片（`FixedInventoryCard.tsx`）与清单汇总条（`FixedInventory.tsx`）在净收益场景下动态切为「累计净收益 / 实际净收益」「持有日均收益 / 平均持有收益 / 总体日均收益」，以 `+` 号与正向色（`positive`）展示，并同步修正主指标与使用量指标的单位净收益文案。
+  - 清单表格（`FixedInventory.tsx`）、CSV/PDF 导出（`fixed-inventory.ts`）与报表「物品资产」表（`reports.ts`）保留 `−` 负号并以正向色标出。
+- 校验：`npm run typecheck`、`npm run lint` 与 `npm test -w @zichan/web -- test/format.test.ts test/fixed.test.ts test/fixed-inventory.test.ts test/fixed-inventory-summary.test.ts test/reports.test.ts`（5 文件 51 项）全部通过。
+
 ## 2026-12-07 — 准备 1.0.3 发布
 
 - 将根工作区、全部子包、`package-lock.json`、Tauri 配置与 `Cargo.toml`/`Cargo.lock`、`compose.yml`、`README.md` 及生产部署文档默认镜像标签更新至 `1.0.3` / `v1.0.3`，并补充 `docs/release-notes.md` `# 1.0.3` 发布说明。

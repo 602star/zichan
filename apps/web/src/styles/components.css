@@ -1380,6 +1380,112 @@ button.zc-header-colophon-value.is-stale {
   font-weight: var(--fw-medium);
   text-align: center;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.zc-hrank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zc-hrank-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 148px) minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.zc-hrank-row.is-clickable {
+  cursor: pointer;
+}
+
+.zc-hrank-row.is-clickable:hover {
+  background: var(--surface-2);
+}
+
+.zc-hrank-row.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.zc-hrank-label {
+  font-size: var(--fs-caption);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zc-hrank-track {
+  display: block;
+  width: 100%;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.zc-hrank-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+}
+
+.zc-hrank-value {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.zc-hrank-toggle {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.zc-sort-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: auto;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.zc-sort-header:hover {
+  color: var(--text-primary);
+}
+
+.zc-sort-header.is-active {
+  color: var(--accent);
+}
+
+.zc-sort-indicator {
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+.zc-sort-header.is-active .zc-sort-indicator {
+  opacity: 1;
 }
 
 /*

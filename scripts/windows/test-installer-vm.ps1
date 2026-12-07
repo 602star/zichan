@@ -103,7 +103,14 @@ function Start-And-Close([string]$exe) {
   } finally {
     if (-not $process.HasExited) {
       $null = $process.CloseMainWindow()
-      if (-not $process.WaitForExit(10000)) { Stop-Process -Id $process.Id -Force }
+      if (-not $process.WaitForExit(10000)) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        $null = $process.WaitForExit(10000)
+      }
+    }
+    $exitDeadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $exitDeadline -and (Get-Process -Name 'zichan' -ErrorAction SilentlyContinue)) {
+      Start-Sleep -Milliseconds 300
     }
   }
 }

@@ -7,7 +7,8 @@ import { loadFixedInventoryFilters, saveFixedInventoryFilters } from '../fixed-i
 import { filterFixedInventory, fixedInventoryCsv, fixedInventoryTable, summarizeFixedInventory } from '../selectors/fixed-inventory.js';
 import type { FixedCardVM } from '../selectors/fixed.js';
 import { downloadReportPdf } from '../report-pdf.js';
-import { money } from '../format.js';
+import { money, netMoney } from '../format.js';
+import { compareDisplayValues, toggleTableSort, type TableSortState } from '../table-sort.js';
 import { Card, CardAlert, CardEmpty, CardMetric } from './Card.js';
 import { CategoryPicker, EntityFormModal, type EntityFormSpec } from './EntityFormModal.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
@@ -32,12 +33,34 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
   const [legacyRestore, setLegacyRestore] = useState<FixedCardVM | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [showParts, setShowParts] = useState(false);
+  const [tableSort, setTableSort] = useState<TableSortState | null>(null);
   const [error, setError] = useState('');
   const update = (patch: Partial<FixedInventoryFilters>) => {
     const next = { ...filters, ...patch }; setFilters(next); setSelection([]);
+    if (patch.sort !== undefined) setTableSort(null);
     saveFixedInventoryFilters(ledgerId, next, patch.display !== undefined);
   };
-  const rows = filterFixedInventory(items, filters, preferences, showArchived);
+  const filteredRows = filterFixedInventory(items, filters, preferences, showArchived);
+  const rows = !tableSort ? filteredRows : filteredRows
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => {
+      const cellOf = (item: FixedCardVM, col: number): { text: string; num?: string } => {
+        if (col === 0) return { text: item.name };
+        if (col === 1) return { text: item.net, num: item.net };
+        if (col === 2) return { text: item.referenceValue ?? '', num: item.referenceValue };
+        if (col === 3) {
+          const primary = item.metrics.find((metric) => metric.raw.isPrimary) ?? item.metrics[0];
+          const val = primary && D(primary.total).gt(0) ? primary.perUnit : item.perDay;
+          return { text: val ?? '', num: val };
+        }
+        return { text: item.status };
+      };
+      const a = cellOf(left.item, tableSort.column);
+      const b = cellOf(right.item, tableSort.column);
+      const cmp = compareDisplayValues(a.text, b.text, tableSort.direction, a.num, b.num);
+      return cmp !== 0 ? cmp : left.index - right.index;
+    })
+    .map((entry) => entry.item);
   const hasFilters = !!filters.query || filters.categoryId !== 'all' || filters.year !== 'all' || filters.locationId !== 'all' || filters.status !== 'all' || filters.attentionOnly;
   const selected = rows.filter((item) => selection.includes(item.id));
   const roots = items.filter((item) => !item.raw.archivedAt && !(item.isComponent && item.installedHostId));
@@ -94,8 +117,8 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
     : purchaseDateLabel(item);
   const unitCost = (item: FixedCardVM) => {
     const primary = item.metrics.find((metric) => metric.raw.isPrimary) ?? item.metrics[0];
-    return primary ? D(primary.total).gt(0) ? <>{money(primary.perUnit, item.currencySymbol)} / {primary.unitLabel}<small>累计 {primary.total} {primary.unitLabel}</small></> : <>尚未记录用量<small>添加用量后计算单位成本</small></>
-      : item.perDay === undefined ? <>待补准确日期<small>只记年份，暂不计算日均</small></> : <>{money(item.perDay, item.currencySymbol)} / 天<small>持有 {item.days} 天</small></>;
+    return primary ? D(primary.total).gt(0) ? <><span style={D(primary.perUnit).lt(0) ? { color: 'var(--positive)' } : undefined}>{netMoney(primary.perUnit, item.currencySymbol)} / {primary.unitLabel}</span><small>累计 {primary.total} {primary.unitLabel}</small></> : <>尚未记录用量<small>添加用量后计算单位成本</small></>
+      : item.perDay === undefined ? <>待补准确日期<small>只记年份，暂不计算日均</small></> : <><span style={D(item.perDay).lt(0) ? { color: 'var(--positive)' } : undefined}>{netMoney(item.perDay, item.currencySymbol)} / 天</span><small>持有 {item.days} 天</small></>;
   };
   const actions = (item: FixedCardVM) => item.raw.archivedAt ? <button type="button" className="zc-btn" onClick={() => restore(item)}>恢复档案</button> : <button type="button" className="zc-btn zc-btn--sm" onClick={() => item.metrics.length && ['active', 'stored'].includes(item.raw.status) ? onUsage(item) : onOpen(item)}>{item.metrics.length && ['active', 'stored'].includes(item.raw.status) ? '记录使用' : item.sold ? '查看结算' : '查看详情'}</button>;
   const batchSpec: EntityFormSpec<{ value: string }> = {
@@ -105,13 +128,16 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
         : categoryOptions, required: batch === 'category' }],
     toValues: (value) => value, fromValues: (value) => ({ value: value.value ?? '' }),
   };
+  const totalNetGain = !summary.mixedCurrency && summary.totalNet !== undefined && D(summary.totalNet).lt(0);
+  const perItemDayGain = !summary.mixedCurrency && summary.perItemDay !== undefined && D(summary.perItemDay).lt(0);
+  const overallPerDayGain = !summary.mixedCurrency && summary.overallPerDay !== undefined && D(summary.overallPerDay).lt(0);
   return <div className="zc-fixed-inventory">
     <div className="zc-fixed-toolbar zc-fixed-toolbar--head"><div><h2>物品清单</h2>{!compact && <p className="zc-caption">购入、使用、维护与处置，共用一份物品档案。</p>}</div><div className="zc-fixed-actions"><button type="button" className={compact ? 'zc-btn zc-btn--sm' : 'zc-btn'} onClick={onLocations}>管理位置</button><button type="button" className={compact ? 'zc-btn zc-btn--sm' : 'zc-btn'} onClick={onFromExpense}>从支出登记</button><button type="button" className={compact ? 'zc-btn zc-btn--primary zc-btn--sm' : 'zc-btn zc-btn--primary'} onClick={onNew}>+ 新增物品</button></div></div>
     {!showArchived && <div className="zc-card-band zc-fixed-summary">
       <CardMetric label="整件物品" value={`${summary.count} 件`} note={statusNote} />
-      <CardMetric label="实际净耗" value={summary.mixedCurrency ? '多币种' : summary.totalNet !== undefined ? money(summary.totalNet, summary.currencySymbol) : '—'} note={netNote} />
-      <CardMetric label="平均持有成本" value={summary.mixedCurrency ? '多币种' : summary.perItemDay !== undefined ? `${money(summary.perItemDay, summary.currencySymbol)} / 件·天` : '—'} note={summary.totalItemDays > 0 ? `${summary.datedCount} 件合计持有 ${summary.totalItemDays} 天` : '补齐准确日期后计算'} />
-      <CardMetric label="总体日均成本" value={summary.mixedCurrency ? '多币种' : summary.overallPerDay !== undefined ? `${money(summary.overallPerDay, summary.currencySymbol)} / 天` : '—'} note={summary.spanDays > 0 ? `统计跨度 ${summary.spanDays} 天` : '补齐准确日期后计算'} />
+      <CardMetric label={totalNetGain ? '实际净收益' : '实际净耗'} value={summary.mixedCurrency ? '多币种' : summary.totalNet !== undefined ? `${totalNetGain ? '+' : ''}${money(summary.totalNet, summary.currencySymbol)}` : '—'} tone={totalNetGain ? 'positive' : 'default'} note={netNote} />
+      <CardMetric label={perItemDayGain ? '平均持有收益' : '平均持有成本'} value={summary.mixedCurrency ? '多币种' : summary.perItemDay !== undefined ? `${perItemDayGain ? '+' : ''}${money(summary.perItemDay, summary.currencySymbol)} / 件·天` : '—'} tone={perItemDayGain ? 'positive' : 'default'} note={summary.totalItemDays > 0 ? `${summary.datedCount} 件合计持有 ${summary.totalItemDays} 天` : '补齐准确日期后计算'} />
+      <CardMetric label={overallPerDayGain ? '总体日均收益' : '总体日均成本'} value={summary.mixedCurrency ? '多币种' : summary.overallPerDay !== undefined ? `${overallPerDayGain ? '+' : ''}${money(summary.overallPerDay, summary.currencySymbol)} / 天` : '—'} tone={overallPerDayGain ? 'positive' : 'default'} note={summary.spanDays > 0 ? `统计跨度 ${summary.spanDays} 天` : '补齐准确日期后计算'} />
     </div>}
     {!showArchived && rootAttentionCount > 0 && (
       <div className="zc-fixed-attention-bar" role="status">
@@ -155,7 +181,11 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
       const icon = category ? categoryIconValue(category.id, snap.fixedAssetCategories) : 'lucide:package';
       return <FixedInventoryCard key={item.id} item={item} icon={icon} selected={selection.includes(item.id)} onChoose={() => choose(item.id)} onOpen={() => onOpen(item)} onUsage={() => onUsage(item)} onRestore={() => restore(item)} />;
     })}</div>
-      : <Card variant="flush"><table className="zc-fixed-inventory-table"><thead><tr><th scope="col" className="is-select"><span className="zc-sr-only">选择</span></th><th scope="col">物品</th><th scope="col">累计净投入</th><th scope="col">参考现值</th><th scope="col">使用成本</th><th scope="col">状态与提醒</th><th scope="col" className="is-actions">操作</th></tr></thead><tbody>{rows.map((item) => <FixedInventoryRows key={item.id} item={item} parts={showParts ? items.filter((part) => part.installedHostId === item.id) : []} selected={selection.includes(item.id)} onChoose={() => choose(item.id)} onOpen={onOpen} action={actions(item)} unitCost={unitCost(item)} purchase={purchase(item)} />)}</tbody></table></Card>}
+      : <Card variant="flush"><table className="zc-fixed-inventory-table"><thead><tr><th scope="col" className="is-select"><span className="zc-sr-only">选择</span></th>{(['物品', '累计净投入', '参考现值', '使用成本', '状态与提醒'] as const).map((label, colIndex) => {
+        const active = tableSort?.column === colIndex;
+        const dir = active ? tableSort.direction : undefined;
+        return <th scope="col" key={label} aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}><button type="button" className={`zc-sort-header${active ? ' is-active' : ''}`} onClick={() => setTableSort((current) => toggleTableSort(current, colIndex))}><span>{label}</span><span className="zc-sort-indicator" aria-hidden="true">{dir === 'asc' ? '↑' : dir === 'desc' ? '↓' : '↕'}</span></button></th>;
+      })}<th scope="col" className="is-actions">操作</th></tr></thead><tbody>{rows.map((item) => <FixedInventoryRows key={item.id} item={item} parts={showParts ? items.filter((part) => part.installedHostId === item.id) : []} selected={selection.includes(item.id)} onChoose={() => choose(item.id)} onOpen={onOpen} action={actions(item)} unitCost={unitCost(item)} purchase={purchase(item)} />)}</tbody></table></Card>}
     <p className="zc-caption">配件费用随整机归属，不重复汇总。参考现值不抵扣净投入；按天表示持有日均，次数、里程和时长依据实际记录。</p>
     {legacyRestore && <EntityFormModal spec={{ title: '恢复旧物品档案', summary: () => '旧版本归档曾把状态改为已清退，但这份档案没有处置事件。请确认归档前的使用状态；历史费用保持不变。', fields: [{ key: 'status', label: '恢复后的状态', type: 'select', required: true, allowEmpty: true, placeholder: '请确认原来的状态', options: [{ value: 'active', label: '使用中' }, { value: 'stored', label: '闲置' }, { value: 'retired', label: '保留已清退' }] }], toValues: (v: { status: 'active' | 'stored' | 'retired' }) => v, fromValues: (v) => ({ status: v.status as 'active' | 'stored' | 'retired' }) }} onClose={() => setLegacyRestore(null)} onSave={async (v) => { await restoreFixedAssetArchive(store, legacyRestore.id, legacyRestore.raw.version, v.status); bump(); }} />}
     {(batch === 'location' || batch === 'category') && <EntityFormModal spec={batchSpec} onClose={() => setBatch(null)} onSave={async (value) => { await organizeFixedAssets(store, selectedAssets, batch === 'location' ? { locationId: value.value } : { categoryId: value.value }); setSelection([]); bump(); }} />}
@@ -170,6 +200,6 @@ function FixedInventoryRows({ item, parts, selected, onChoose, onOpen, action, u
   action: React.ReactNode; unitCost: React.ReactNode; purchase: string;
 }) {
   return <><tr className="zc-fixed-inventory-row" data-fixed-item={item.id}><td><label className="zc-check-target"><input type="checkbox" disabled={!!item.raw.archivedAt} aria-label={`选择 ${item.name}`} checked={selected} onChange={onChoose} /></label></td><td><button type="button" className="zc-workspace-link" onClick={() => onOpen(item)}>{item.name}</button><small>{item.categoryParent} / {item.category}</small><small>{purchase}</small>{item.isComponent && !item.installedHostId && <small>{item.costOwner ? `未安装配件 · 原属 ${item.costOwner}（费用已计入整机）` : '未安装配件 · 独立计费'}</small>}</td>
-    <td data-label="累计净投入">{money(item.net, item.currencySymbol)}{D(item.recovered).gt(0) && <span className="zc-fixed-card-cost-breakdown"><small>投入 {money(item.invested, item.currencySymbol)}</small><small>回收 {money(item.recovered, item.currencySymbol)}</small></span>}{item.installedComponents.length > 0 && <small>含 {item.installedComponents.length} 件配件</small>}</td><td data-label="参考现值">{item.referenceValue !== undefined ? money(item.referenceValue, item.currencySymbol) : '未记录'}</td><td data-label="使用成本">{unitCost}</td><td data-label="状态与提醒">{item.status}{item.reminders.map((reminder) => <small className="zc-fixed-warning" key={reminder.id}>{reminder.label} · {reminder.days < 0 ? `逾期 ${-reminder.days} 天` : `剩 ${reminder.days} 天`}</small>)}{item.consumables.some((row) => row.needsAttention) && <small className="zc-fixed-warning">有耗材待处理</small>}</td><td>{action}</td></tr>
+    <td data-label="累计净投入"><span style={D(item.net).lt(0) ? { color: 'var(--positive)' } : undefined}>{netMoney(item.net, item.currencySymbol)}</span>{D(item.recovered).gt(0) && <span className="zc-fixed-card-cost-breakdown"><small>投入 {money(item.invested, item.currencySymbol)}</small><small>回收 {money(item.recovered, item.currencySymbol)}</small></span>}{item.installedComponents.length > 0 && <small>含 {item.installedComponents.length} 件配件</small>}</td><td data-label="参考现值">{item.referenceValue !== undefined ? money(item.referenceValue, item.currencySymbol) : '未记录'}</td><td data-label="使用成本">{unitCost}</td><td data-label="状态与提醒">{item.status}{item.reminders.map((reminder) => <small className="zc-fixed-warning" key={reminder.id}>{reminder.label} · {reminder.days < 0 ? `逾期 ${-reminder.days} 天` : `剩 ${reminder.days} 天`}</small>)}{item.consumables.some((row) => row.needsAttention) && <small className="zc-fixed-warning">有耗材待处理</small>}</td><td>{action}</td></tr>
     {parts.map((part) => <tr className="zc-fixed-part-row" key={part.id}><td /><td><button type="button" className="zc-workspace-link" onClick={() => onOpen(part)}>配件：{part.name}</button></td><td colSpan={5}>费用已计入 {item.name}，不另行汇总。{part.installedIn ? ` 当前安装于 ${part.installedIn}` : ' 当前未安装'}</td></tr>)}</>;
 }

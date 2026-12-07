@@ -991,6 +991,39 @@
   border-style: dashed;
   color: var(--text-tertiary);
 }
+.zc-fixed-card-status.is-warning {
+  border-color: var(--warning);
+  background: var(--warn-surface);
+  color: var(--warning);
+}
+.zc-fixed-row-head {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zc-fixed-row-head .zc-fixed-card-status {
+  margin-top: 0;
+  align-self: center;
+}
+.zc-fixed-history-fold {
+  margin-top: var(--sp-3);
+  border-top: 1px dashed var(--border);
+  padding-top: var(--sp-2);
+}
+.zc-fixed-history-fold > summary {
+  cursor: pointer;
+  font-size: var(--fs-caption);
+  color: var(--text-secondary);
+  padding: 6px 0;
+  user-select: none;
+}
+.zc-fixed-history-fold > summary:hover {
+  color: var(--text-primary);
+}
+.zc-fixed-location-row.is-historical {
+  opacity: 0.8;
+}
 .zc-history-op-tag {
   display: inline-flex;
   align-items: center;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultFixedFilters, emptyFixedWorkspace } from '@zichan/core';
 import { makeSnapshot } from './fixtures.js';
 import { buildFixed } from '../src/selectors/fixed.js';
-import { filterFixedInventory, fixedInventoryCsv, summarizeFixedInventory } from '../src/selectors/fixed-inventory.js';
+import { filterFixedInventory, fixedInventoryCsv, fixedInventoryTable, summarizeFixedInventory } from '../src/selectors/fixed-inventory.js';
 import { fixedAssetForm } from '../src/forms.js';
 
 describe('物品清单筛选与导出', () => {
@@ -66,5 +66,37 @@ describe('物品清单筛选与导出', () => {
 
     const summary = summarizeFixedInventory(visible);
     expect(summary.totalNet).toBe(String(Number(host.net) + 800));
+  });
+
+  it('preserves negative net cost and daily unit cost when an item is sold for more than total spend', () => {
+    const snap = makeSnapshot();
+    const item = snap.fixedAssets[0]!;
+    item.purchaseDate = '2023-09-24';
+    item.purchaseDatePrecision = 'day';
+    item.status = 'sold';
+    const cny = snap.assets.find((asset) => asset.code === 'CNY') ?? snap.assets[0]!;
+    item.baseCurrencyAssetId = cny.id;
+    snap.fixedEvents = [
+      {
+        id: 'evt-buy', createdAt: '2023-09-24T00:00:00Z', updatedAt: '2023-09-24T00:00:00Z', version: 1, isDeleted: false,
+        fixedAssetId: item.id, type: 'purchase', date: '2023-09-24', amountBase: '900',
+      },
+      {
+        id: 'evt-sale', createdAt: '2024-04-03T00:00:00Z', updatedAt: '2024-04-03T00:00:00Z', version: 1, isDeleted: false,
+        fixedAssetId: item.id, type: 'sale', date: '2024-04-03', amountBase: '985',
+      },
+    ];
+    snap.fixedUsageMetrics = [];
+    snap.fixedUsageLogs = [];
+    snap.fixedConsumables = [];
+    const rows = buildFixed(snap, '2026-12-07').filter((row) => row.id === item.id);
+    expect(rows[0]?.net).toBe('-85');
+    expect(rows[0]?.days).toBe(193);
+    const table = fixedInventoryTable(rows);
+    expect(table.rows[0]?.[5]?.v).toBe('-85');
+    expect(table.rows[0]?.[8]?.v).toBe(`−${cny.symbol}0.44 / 天`);
+    const summary = summarizeFixedInventory(rows);
+    expect(summary.totalNet).toBe('-85');
+    expect(summary.perItemDay?.startsWith('-0.44')).toBe(true);
   });
 });

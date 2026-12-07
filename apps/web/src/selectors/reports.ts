@@ -588,10 +588,10 @@ function fixedTable(snap: Snapshot, options: ReportOptions): Table {
         { v: report.formatNative(D(c.investedCost).minus(c.purchase).toString(), f.baseCurrencyAssetId), color: 'var(--text-secondary)' },
         { v: report.formatNative(c.investedCost, f.baseCurrencyAssetId), color: 'var(--text-secondary)' },
         { v: report.formatNative(c.recoveredCost, f.baseCurrencyAssetId) },
-        { v: report.formatNative(c.netCost, f.baseCurrencyAssetId), bold: true },
-        { v: convertedNet ? report.formatReport(convertedNet) : '未折算', data: { reportAmount: convertedNet?.toString() ?? '' } },
+        { v: report.formatNetNative(c.netCost, f.baseCurrencyAssetId), color: D(c.netCost).lt(0) ? 'var(--positive)' : undefined, bold: true },
+        { v: convertedNet ? report.formatNetReport(convertedNet) : '未折算', color: convertedNet?.lt(0) ? 'var(--positive)' : undefined, data: { reportAmount: convertedNet?.toString() ?? '' } },
         { v: c.heldDays === undefined ? '购买日期不完整' : `${c.heldDays} 天`, color: 'var(--text-secondary)' },
-        { v: convertedUnit && primaryUsage ? `${report.formatReport(convertedUnit)} / ${primaryUsage.unitLabel}` : primaryUsage ? '未折算' : '待补准确日期', color: 'var(--accent)', bold: true },
+        { v: convertedUnit && primaryUsage ? `${report.formatNetReport(convertedUnit)} / ${primaryUsage.unitLabel}` : primaryUsage ? '未折算' : '待补准确日期', color: convertedUnit?.lt(0) ? 'var(--positive)' : 'var(--accent)', bold: true },
         { v: statusLabel[f.status], color: 'var(--text-secondary)' },
       ];
     });

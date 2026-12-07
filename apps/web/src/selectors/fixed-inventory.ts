@@ -1,7 +1,7 @@
 import { addDays, D, fixedLocationContains, heldDays, safeDiv, type FixedInventoryFilters, type FixedWorkspacePreferences } from '@zichan/core';
 import type { FixedCardVM } from './fixed.js';
 import type { Table } from './reports.js';
-import { money } from '../format.js';
+import { netMoney } from '../format.js';
 
 export interface FixedInventorySummary {
   count: number;
@@ -126,7 +126,7 @@ export function fixedInventoryTable(items: FixedCardVM[]): Table {
       const primary = item.metrics.find((metric) => metric.raw.isPrimary) ?? item.metrics[0];
       return [item.name, `${item.categoryParent} / ${item.category}`, item.raw.purchaseDatePrecision === 'year' ? `${item.raw.purchaseDate.slice(0, 4)} 年（日期未补）` : item.raw.purchaseDate,
         item.locationPath, item.currencyCode, item.net, item.referenceValue ?? '未记录', item.days === undefined ? '日期不足' : String(item.days),
-        primary && D(primary.total).gt(0) ? `${money(primary.perUnit, item.currencySymbol)} / ${primary.unitLabel}` : item.perDay === undefined ? '日期不足' : `${money(item.perDay, item.currencySymbol)} / 天`, item.status].map((v) => ({ v }));
+        primary && D(primary.total).gt(0) ? `${netMoney(primary.perUnit, item.currencySymbol)} / ${primary.unitLabel}` : item.perDay === undefined ? '日期不足' : `${netMoney(item.perDay, item.currencySymbol)} / 天`, item.status].map((v) => ({ v }));
     }) };
 }
 
