@@ -117,6 +117,25 @@ async function expectHealthyReplica(store: Awaited<ReturnType<typeof openLedger>
 }
 
 describe('sync protocol v2', () => {
+  it('applies a dependency chain spanning multiple commit batches and remains idempotent', async () => {
+    const a = await openLedger({ deviceId: 'batch-source' });
+    const b = await openLedger({ deviceId: 'batch-target' });
+    try {
+      await shareLedgerId(a, b);
+      for (let index = 0; index < 55; index += 1) {
+        await a.assets.put({ ...asset(`B${index}`), id: `batch-${index}` });
+      }
+      const transport = memoryCommitTransport();
+      expect(await syncOneWay(a, b, transport)).toMatchObject({ applied: 55, conflicts: 0, invalid: 0, pending: 0 });
+      expect((await b.assets.list()).filter((row) => row.id.startsWith('batch-'))).toHaveLength(55);
+      expect(await syncOneWay(a, b, transport)).toMatchObject({ applied: 0, conflicts: 0, invalid: 0, pending: 0 });
+      await expectHealthyReplica(b);
+    } finally {
+      await a.close();
+      await b.close();
+    }
+  });
+
   it('shares completed safety checks and restore rehearsals across devices without device backup state', async () => {
     const a = await openLedger({ deviceId: 'A' });
     const b = await openLedger({ deviceId: 'B' });

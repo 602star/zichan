@@ -36,7 +36,7 @@ async function listen(node, host) {
 async function openSync(page) {
   await page.locator('.zc-sidebar').getByRole('button', { name: /我的账号$/ }).click();
   await page.getByRole('button', { name: '查看服务器上的账本' }).click();
-  const settings = page.getByRole('button', { name: /^客户端同步与服务器连接/ });
+  const settings = page.getByRole('button', { name: /^服务器连接与同步明细/ });
   if (await settings.getAttribute('aria-expanded') !== 'true') await settings.click();
 }
 

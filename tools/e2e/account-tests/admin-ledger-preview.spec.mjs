@@ -60,7 +60,7 @@ async function recordExpenseAs(page, origin, username, amount) {
   await expect(form).toHaveCount(0);
   await page.locator('.zc-sidebar').getByRole('button', { name: /我的账号$/ }).click();
   await page.getByRole('button', { name: '查看服务器上的账本' }).click();
-  const syncSettings = page.getByRole('button', { name: /^客户端同步与服务器连接/ });
+  const syncSettings = page.getByRole('button', { name: /^服务器连接与同步明细/ });
   if (await syncSettings.getAttribute('aria-expanded') !== 'true') await syncSettings.click();
   await page.getByRole('button', { name: '同步账本', exact: true }).first().click();
   await expect(page.getByText(/^(?:本机提交已|本次同步：|已完成 \d+ 轮同步)/).first()).toBeVisible();

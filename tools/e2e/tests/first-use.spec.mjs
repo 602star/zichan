@@ -53,7 +53,7 @@ test('keeps administration separate while allowing additional sync servers', asy
    * the two layers below it, so the server table must NOT be reachable yet.
    */
   await expect(page.getByRole('button', { name: '新增服务器', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /^客户端同步与服务器连接/ }).click();
+  await page.getByRole('button', { name: /^服务器连接与同步明细/ }).click();
   await expect(page.getByRole('button', { name: '新增服务器', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '新增服务器', exact: true })).toBeVisible();
   await expect(page.getByLabel('完整服务器地址')).toBeDisabled();

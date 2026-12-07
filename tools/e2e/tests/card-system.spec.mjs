@@ -105,7 +105,7 @@ for (const width of [1280, 390]) {
     }
     await navigate(page, 'settings');
     await page.getByRole(width === 390 ? 'button' : 'tab', { name: '服务器与同步', exact: true }).click();
-    await page.getByRole('button', { name: /^客户端同步与服务器连接/ }).click();
+    await page.getByRole('button', { name: /^服务器连接与同步明细/ }).click();
     await expect(page.getByRole('button', { name: '新增服务器', exact: true })).toBeVisible();
     await assertStructure(page);
     await page.screenshot({ path: test.info().outputPath(`sync-expanded-${width}.png`), fullPage: true });

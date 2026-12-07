@@ -1,6 +1,6 @@
 {
   "name": "@zichan/desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Tauri 2 desktop shell wrapping the @zichan/web build",
   "scripts": {

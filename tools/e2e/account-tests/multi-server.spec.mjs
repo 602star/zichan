@@ -14,7 +14,7 @@ async function openSync(page) {
   await expect(page.locator('.zc-app-shell')).toBeVisible({ timeout: 30_000 });
   await page.locator('.zc-sidebar').getByRole('button', { name: /我的账号$/ }).click();
   await page.getByRole('button', { name: '查看服务器上的账本' }).click();
-  const settings = page.getByRole('button', { name: /^客户端同步与服务器连接/ });
+  const settings = page.getByRole('button', { name: /^服务器连接与同步明细/ });
   if (await settings.getAttribute('aria-expanded') !== 'true') await settings.click();
 }
 
@@ -44,6 +44,7 @@ test('keeps Web login isolated while editing, syncing and restoring multiple ser
     await expect(page.locator('.zc-app-shell')).toBeVisible();
     await page.keyboard.press('Escape');
     await openSync(page);
+    const syncNotice = page.locator('.zc-sync-page > .zc-card').first().locator('.zc-sync-notice');
     await expect(page.getByRole('button', { name: '新增服务器' })).toBeVisible();
     await expect(page.getByLabel('完整服务器地址')).toBeDisabled();
     await expect(page.getByLabel('用户名', { exact: true })).toBeDisabled();
@@ -98,17 +99,17 @@ test('keeps Web login isolated while editing, syncing and restoring multiple ser
     for (const status of [503, 403]) {
       await page.route(`${secondary.url}/api/health`, (route) => route.fulfill({ status, json: { error: 'unavailable' } }));
       await page.getByRole('button', { name: '登录', exact: true }).click();
-      await expect(page.getByText(new RegExp(`本机副本（remote-user）登录未完成：.*HTTP ${status}`))).toBeVisible();
+      await expect(syncNotice).toContainText(new RegExp(`本机副本（remote-user）登录未完成：.*HTTP ${status}`));
       await page.unroute(`${secondary.url}/api/health`);
     }
     await page.route(`${secondary.url}/api/health`, (route) => route.fulfill({ json: { serverId: 'changed', serverPublicKey: 'changed' } }));
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await expect(page.getByText(/本机副本（remote-user）登录未完成：.*身份已变化/)).toBeVisible();
+    await expect(syncNotice).toContainText(/本机副本（remote-user）登录未完成：.*身份已变化/);
     await page.unroute(`${secondary.url}/api/health`);
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await expect(page.getByText(/登录未完成：/)).toHaveCount(0);
     await page.getByRole('button', { name: '同步此服务器', exact: true }).click();
-    await expect(page.getByText(/请先使用“添加为浏览器同步副本”/)).toBeVisible();
+    await expect(syncNotice).toContainText(/请先使用“添加为浏览器同步副本”/);
     await page.getByLabel('这台服务器的账号密码').fill(password);
     await page.getByRole('button', { name: '添加为浏览器同步副本' }).click();
     await expect(page.getByLabel('启用 本机副本', { exact: true })).toBeChecked();
