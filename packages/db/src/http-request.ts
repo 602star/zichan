@@ -15,7 +15,7 @@ interface JsonRequestInit {
 
 export class HttpRequestError extends Error {
   constructor(readonly kind: 'network' | 'timeout' | 'http', message: string, readonly status = 0,
-    readonly code?: string) { super(message); }
+    readonly code?: string, options?: { cause?: unknown }) { super(message, options); }
 }
 
 /** One attempt only. The deadline covers both headers and the entire JSON body. */
@@ -40,7 +40,7 @@ export async function requestJson(url: string, init: JsonRequestInit = {}, optio
     try { response = await fetch(url, { ...init, signal: controller.signal }); }
     catch (error) {
       if (controller.signal.aborted) throw error;
-      throw new HttpRequestError('network', '无法连接服务器，请检查网络或服务器状态。');
+      throw new HttpRequestError('network', '无法连接服务器，请检查网络或服务器状态。', 0, undefined, { cause: error });
     }
     // Keep HTTP status even when a proxy serves HTML for an error response.
     let body: unknown;

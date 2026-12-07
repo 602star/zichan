@@ -11,7 +11,7 @@ export function createTestSyncServer(options: SyncServerOptions = {}) {
   // forbidden ports. Keep test HTTP listeners above that range and retry when
   // another process owns the selected port or Windows reserves it.
   instance.server.listen = ((...args: unknown[]) => {
-    if (args[0] !== 0) return listen(...args);
+    if (args[0] !== 0 || process.platform !== 'win32') return listen(...args);
     const callback = typeof args[args.length - 1] === 'function' ? args.pop() as () => void : undefined;
     if (callback) instance.server.once('listening', callback);
     let attempts = 0;
@@ -28,7 +28,7 @@ export function createTestSyncServer(options: SyncServerOptions = {}) {
       const onListening = () => instance.server.off('error', onError);
       instance.server.once('error', onError);
       instance.server.once('listening', onListening);
-      listen(randomInt(20_000, 49_000), ...args.slice(1));
+      listen(randomInt(20_000, 32_000), ...args.slice(1));
     };
     tryListen();
     return instance.server;

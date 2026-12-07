@@ -215,9 +215,14 @@ describe('run log export', () => {
   });
 
   it('uses the configured retention for write-path pruning', async () => {
-    const f = await fixture();
+    const dir = mkdtempSync(join(tmpdir(), 'zichan-log-retention-'));
     try {
-      const driver = new NodeSqliteDriver(join(f.dataDir, 'server.sqlite'));
+      const dbPath = join(dir, 'server.sqlite');
+      const initStore = new SyncServerStore(dbPath, 'open');
+      const serverId = initStore.serverId;
+      await initStore.close();
+
+      const driver = new NodeSqliteDriver(dbPath);
       try {
         await driver.transaction(async (tx) => {
           for (let index = 0; index < 5_001; index += 1) {
@@ -226,13 +231,13 @@ describe('run log export', () => {
           }
         });
       } finally { await driver.close(); }
-      const store = new SyncServerStore(join(f.dataDir, 'server.sqlite'), 'open', f.server.serverId);
+      const store = new SyncServerStore(dbPath, 'open', serverId);
       try {
         store.setLogRetentionProvider(() => 6_000);
         await store.appendLog({ id: 'retained-latest', at: new Date().toISOString(), level: 'info', action: 'retention_probe', message: 'new' });
         expect((await store.listLogs({ limit: 5_003, action: 'retention_probe' })).logs).toHaveLength(5_002);
       } finally { await store.close(); }
-    } finally { await f.server.close(); rmSync(f.dir, { recursive: true, force: true }); }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
 
