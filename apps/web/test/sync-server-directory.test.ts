@@ -127,4 +127,79 @@ describe('shared sync server directory', () => {
     }]);
     expect(result[0]).toMatchObject({ id: localId, serverRef: local.serverRef, alias: '共享别名' });
   });
+
+  it('reuses the existing shared entry id by serverId so another device does not rewrite syncServersJson', async () => {
+    const device1 = trustedConnection('https://zichan.uuuv.de');
+    const device2 = {
+      ...trustedConnection('https://zichan.uuuv.de'),
+      id: 'conn-device-2',
+      serverRef: 'server-ref-device-2',
+    };
+    const setting: { id: string; syncServersJson?: string } = { id: 'settings' };
+    const put = vi.fn(async (next: { id: string; syncServersJson?: string }) => {
+      setting.syncServersJson = next.syncServersJson;
+    });
+    const store = { settings: { list: vi.fn(async () => [setting]), put } } as unknown as Parameters<typeof saveSharedSyncDirectory>[0];
+
+    expect(await saveSharedSyncDirectory(store, [device1])).toBe(true);
+    expect(put).toHaveBeenCalledTimes(1);
+    const savedByDevice1 = setting.syncServersJson;
+
+    // Device 2 connects to the same serverId with its own local serverRef; saving must be a no-op.
+    expect(await saveSharedSyncDirectory(store, [device2])).toBe(false);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(setting.syncServersJson).toBe(savedByDevice1);
+  });
+
+  it('serializes multi-server directories identically across devices regardless of local serverRef or URL order', async () => {
+    const device1A = {
+      ...trustedConnection('https://a.example.com'),
+      id: 'd1-a',
+      serverRef: 'ref-d1-a',
+      sharedUrls: ['https://a.example.com', 'https://a-alt.example.com'],
+    };
+    const device1B = {
+      ...trustedConnection('https://b.example.com'),
+      id: 'd1-b',
+      serverRef: 'ref-d1-b',
+      alias: '备用服务器',
+      serverId: 'server-identity-2',
+      serverPublicKey: 'opaque-public-key-2',
+      sharedUrls: ['https://b.example.com'],
+    };
+    const device2A = {
+      ...trustedConnection('https://a-alt.example.com'),
+      id: 'd2-a',
+      serverRef: 'ref-d2-a',
+      sharedUrls: ['https://a-alt.example.com', 'https://a.example.com'],
+    };
+    const device2B = {
+      ...trustedConnection('https://b.example.com'),
+      id: 'd2-b',
+      serverRef: 'ref-d2-b',
+      alias: '备用服务器',
+      serverId: 'server-identity-2',
+      serverPublicKey: 'opaque-public-key-2',
+      sharedUrls: ['https://b.example.com'],
+    };
+
+    const setting1: { id: string; syncServersJson?: string } = { id: 'settings' };
+    const setting2: { id: string; syncServersJson?: string } = { id: 'settings' };
+    const store1 = {
+      settings: {
+        list: vi.fn(async () => [setting1]),
+        put: vi.fn(async (next: { syncServersJson?: string }) => { setting1.syncServersJson = next.syncServersJson; }),
+      },
+    } as unknown as Parameters<typeof saveSharedSyncDirectory>[0];
+    const store2 = {
+      settings: {
+        list: vi.fn(async () => [setting2]),
+        put: vi.fn(async (next: { syncServersJson?: string }) => { setting2.syncServersJson = next.syncServersJson; }),
+      },
+    } as unknown as Parameters<typeof saveSharedSyncDirectory>[0];
+
+    await saveSharedSyncDirectory(store1, [device1A, device1B]);
+    await saveSharedSyncDirectory(store2, [device2B, device2A]);
+    expect(setting1.syncServersJson).toBe(setting2.syncServersJson);
+  });
 });

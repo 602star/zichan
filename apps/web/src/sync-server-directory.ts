@@ -23,7 +23,7 @@ function uniqueSharedUrls(values: string[]): string[] {
       // Corrupt or private shared endpoints are excluded from the synced directory.
     }
   }
-  return result;
+  return result.sort();
 }
 
 function normalizeServer(value: Partial<SharedSyncServer>): SharedSyncServer | undefined {
@@ -94,8 +94,12 @@ export function parseSharedSyncDirectory(raw?: string | null): SharedSyncServer[
 export async function saveSharedSyncDirectory(store: SettingsStore, connections: SyncConnection[]): Promise<boolean> {
   const setting = (await store.settings.list({ limit: 1 }))[0];
   if (!setting) return false;
-  parseSharedSyncDirectory(setting.syncServersJson);
-  const document: SharedSyncDirectoryDocument = { version: 1, servers: sharedDirectoryFromConnections(connections) };
+  const existing = parseSharedSyncDirectory(setting.syncServersJson);
+  const existingIdByServerId = new Map(existing.map((server) => [server.serverId, server.id]));
+  const servers = sharedDirectoryFromConnections(connections)
+    .map((server) => ({ ...server, id: (server.serverId ? existingIdByServerId.get(server.serverId) : undefined) ?? server.serverId ?? server.id }))
+    .sort((left, right) => left.id.localeCompare(right.id));
+  const document: SharedSyncDirectoryDocument = { version: 1, servers };
   const serialized = JSON.stringify(document);
   if (setting.syncServersJson === serialized) return false;
   await store.settings.put({ ...setting, syncServersJson: serialized });

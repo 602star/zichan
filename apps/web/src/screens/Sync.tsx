@@ -319,6 +319,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
   const selectedIsPrimary = Boolean(selected && isPrimaryWebConnection(selected));
   const selectedBaseUrl = selected?.baseUrl;
   const sharedDirectorySignature = useMemo(() => JSON.stringify(sharedDirectoryFromConnections(profiles)), [profiles]);
+  const lastSavedDirectorySignature = useRef<string | null>(null);
   const latestProfiles = useRef(profiles);
   latestProfiles.current = profiles;
   const [addressDraft, setAddressDraft] = useState(selected?.baseUrl ?? '');
@@ -356,7 +357,9 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
     setDirectoryError('');
     void loadSharedSyncDirectory(store).then((servers) => {
       if (cancelled) return;
-      setProfiles((current) => mergeSharedSyncDirectory(current, servers));
+      const merged = mergeSharedSyncDirectory(latestProfiles.current, servers);
+      lastSavedDirectorySignature.current = JSON.stringify(sharedDirectoryFromConnections(merged));
+      setProfiles(merged);
       setSharedDirectoryReady(true);
     }).catch((error) => {
       if (!cancelled) {
@@ -369,8 +372,11 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
 
   useEffect(() => {
     if (!sharedDirectoryReady) return;
+    if (lastSavedDirectorySignature.current === sharedDirectorySignature) return;
     const timer = window.setTimeout(() => {
-      void saveSharedSyncDirectory(store, latestProfiles.current).catch((error) => {
+      void saveSharedSyncDirectory(store, latestProfiles.current).then(() => {
+        lastSavedDirectorySignature.current = sharedDirectorySignature;
+      }).catch((error) => {
         setSharedDirectoryReady(false);
         setDirectoryError(`共享服务器目录保存失败，已暂停自动写回：${msg(error)}`);
       });
@@ -1099,7 +1105,9 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       setPendingCommitsCount(pendingCommits.length);
       const sharedServers = await loadSharedSyncDirectory(store);
       // Read device state after the await so newly added connections survive.
-      setProfiles(mergeSharedSyncDirectory(loadSyncConnections(), sharedServers));
+      const mergedProfiles = mergeSharedSyncDirectory(loadSyncConnections(), sharedServers);
+      lastSavedDirectorySignature.current = JSON.stringify(sharedDirectoryFromConnections(mergedProfiles));
+      setProfiles(mergedProfiles);
       setLastSyncAt(formatDateTime(res.finishedAt));
       if (!isBrowserBridge) requestBackgroundAttachmentSync();
       if (res.endpoints.some((row) => row.error || row.attachments?.error || row.verificationIssue)) {
@@ -1234,7 +1242,9 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
     const onResult = (event: Event) => {
       const detail = (event as CustomEvent<LifecycleSyncResult>).detail;
       void loadSharedSyncDirectory(store).then((servers) => {
-        setProfiles(mergeSharedSyncDirectory(loadSyncConnections(), servers));
+        const mergedProfiles = mergeSharedSyncDirectory(loadSyncConnections(), servers);
+        lastSavedDirectorySignature.current = JSON.stringify(sharedDirectoryFromConnections(mergedProfiles));
+        setProfiles(mergedProfiles);
       }).catch((error) => setAutoSyncStatus(`共享服务器目录读取失败 · ${msg(error)}`));
       setAutoSyncStatus(detail.errors.length
         ? `自动同步部分失败 · ${detail.finishedAt ? new Date(detail.finishedAt).toLocaleTimeString() : ''}`

@@ -21,7 +21,8 @@
 - 在 `apps/web/src/sync-lock.ts` 与 `apps/web/src/db/shared-browser-driver.ts` 拆分提交同步锁（`sync`）与附件传输锁（`attachment-sync`），并按 `taskName` 隔离移动端无 SharedWorker 时的回退队列；`apps/web/src/screens/Sync.tsx` 手动“同步账本”（非浏览器桥接中继模式）改为先完成账目提交同步，再通过 `requestBackgroundAttachmentSync()` 唤醒后台分批附件同步。
 - 修正 `apps/web/src/screens/Sync.tsx` 顶部同步状态卡片：将 `pending` 未应用提交与未收敛错误纳入判断，避免同步尚未完全收敛时误显示绿色“客户端同步完成”，并在手动同步提示中展示拉取/推送条数。
 - 优化“设置 → 服务器与同步”页面布局与信息层级（`Sync.tsx`、`NodeReplicaPanel.tsx`、`Settings.tsx`、`sync.css`）：在顶部状态卡直接展示当前服务器/账号/在线状态摘要、行内自动同步设置与即时同步提示，移除重复的“恢复数据”按钮与中间冗余的“服务器”标题；单服务器未加入同步组时将副本面板收起为紧凑单行；将“新增服务器”降级为次级按钮、精简技术说明文案并收窄连接链接输入框宽度。
-- 校验：`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web` 通过；`npm test -w @zichan/db`（29 文件 242 项）与 `npm test -w @zichan/web`（含 `design-scale.test.ts` 19 项与同步定向测试）全部通过。
+- 修复多设备打开同步页必现 `setting.syncServersJson` 冲突的乒乓 Bug：`apps/web/src/sync-server-directory.ts` 的 `saveSharedSyncDirectory` 按 `serverId` 复用共享目录已有条目的 `id`（避免每台设备用各自随机 `serverRef` 互相覆盖 `syncServersJson` 并连带阻塞后续提交），`apps/web/src/screens/Sync.tsx` 仅在用户实际变更服务器目录后才写回 `setting`，不再在首次打开同步页 500ms 后自动写库。
+- 校验：`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web` 通过；`npm test -w @zichan/db`（29 文件 242 项）与 `npm test -w @zichan/web`（含 `design-scale.test.ts`、`sync-server-directory.test.ts` 12 项与同步定向测试）全部通过。
 
 ## 2026-12-06 — 1.0.0 正式发布
 
