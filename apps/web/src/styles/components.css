@@ -1480,7 +1480,7 @@ button.zc-header-colophon-value.is-stale {
 }
 
 .zc-sort-indicator {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   opacity: 0.55;
 }
 
@@ -1762,7 +1762,8 @@ button.zc-header-colophon-value.is-stale {
   .zc-btn,
   .zc-tab,
   .zc-menu-item,
-  .zc-manage-other-tab {
+  .zc-manage-other-tab,
+  .zc-sort-header {
     min-height: 44px;
   }
 
