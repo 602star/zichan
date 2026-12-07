@@ -57,11 +57,16 @@ function rejectPending(state: ConnectionState, reason: Error): void {
 }
 
 let activeConnection: ConnectionState | null = null;
-let fallbackTaskTail = Promise.resolve();
+const fallbackTaskTails = new Map<string, Promise<void>>();
 
-function queueFallbackTask<T>(operation: () => Promise<T>): Promise<T> {
-  const task = fallbackTaskTail.then(operation, operation);
-  fallbackTaskTail = task.then(() => undefined, () => undefined);
+function queueFallbackTask<T>(taskName: string, operation: () => Promise<T>): Promise<T> {
+  const previous = fallbackTaskTails.get(taskName) ?? Promise.resolve();
+  const task = previous.then(operation, operation);
+  const settled = task.then(() => undefined, () => undefined);
+  fallbackTaskTails.set(taskName, settled);
+  void settled.finally(() => {
+    if (fallbackTaskTails.get(taskName) === settled) fallbackTaskTails.delete(taskName);
+  });
   return task;
 }
 
@@ -95,7 +100,7 @@ async function withIndexedDbTaskLock<T>(taskName: string, operation: () => Promi
 /** Serialize browser-wide work that combines SQL with network or attachment I/O. */
 export async function withSharedBrowserTaskLock<T>(taskName: string, operation: () => Promise<T>): Promise<T> {
   const state = activeConnection;
-  if (!state || state.closed) return queueFallbackTask(() => {
+  if (!state || state.closed) return queueFallbackTask(taskName, () => {
     if (isTauriRuntime() || !globalThis.indexedDB) return operation();
     const locks = globalThis.navigator?.locks;
     if (locks) return locks.request<Promise<T>>(accountStorageKey(`zichan-browser-task.${taskName}`), { mode: 'exclusive' }, operation)

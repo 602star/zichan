@@ -1074,10 +1074,6 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
           </section>}
 
           {section === 'server' && <section aria-label="服务器" className="zc-settings-stack">
-            <div>
-              <h2 className="zc-section-title">服务器</h2>
-              <p className="zc-caption">这里管理日常同步和服务器副本。需要找回旧数据时，前往“恢复数据”查看本机与服务器的恢复点。</p>
-            </div>
             {serverPanel}
           </section>}
 

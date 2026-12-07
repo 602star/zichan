@@ -26,6 +26,7 @@ afterEach(() => {
   vi.doUnmock('@zichan/db');
   vi.doUnmock('../src/sync-orchestrator.js');
   vi.doUnmock('../src/attachment-sync.js');
+  vi.doUnmock('../src/db/idb.js');
   vi.restoreAllMocks();
   vi.resetModules();
 });
@@ -149,5 +150,72 @@ describe('background sync lifecycle', () => {
     } finally {
       cleanup();
     }
+  });
+
+  it('keeps commit sync lock independent from attachment sync lock', async () => {
+    const { withSyncLock, withAttachmentSyncLock } = await import('../src/sync-lock.js');
+    let releaseAttachment!: () => void;
+    const attachmentHeld = new Promise<void>((resolve) => { releaseAttachment = resolve; });
+    let attachmentStarted = false;
+    let commitCompletedWhileAttachmentHeld = false;
+
+    const attachmentTask = withAttachmentSyncLock(async () => {
+      attachmentStarted = true;
+      await attachmentHeld;
+    });
+
+    await vi.waitFor(() => expect(attachmentStarted).toBe(true));
+    await withSyncLock(async () => {
+      commitCompletedWhileAttachmentHeld = true;
+    });
+    expect(commitCompletedWhileAttachmentHeld).toBe(true);
+    releaseAttachment();
+    await attachmentTask;
+  });
+
+  it('batches missing attachment reconciliation and skips already-missing blobs', async () => {
+    vi.doMock('../src/db/idb.js', () => ({
+      deleteKv: vi.fn(),
+      hasKv: vi.fn().mockResolvedValue(false),
+      loadKv: vi.fn(),
+      moveKv: vi.fn(),
+      saveKv: vi.fn(),
+    }));
+    const shaA = 'a'.repeat(64);
+    const shaB = 'b'.repeat(64);
+    const putBlob = vi.fn().mockResolvedValue(undefined);
+    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<void>) => fn({
+      attachmentState: { putBlob, removeBlob: vi.fn() },
+    }));
+    const store = {
+      attachments: {
+        list: vi.fn().mockResolvedValue([
+          { id: 'att-1', sha256: shaA, sizeBytes: 100, mimeType: 'image/png' },
+          { id: 'att-2', sha256: shaB, sizeBytes: 200, mimeType: 'image/png' },
+        ]),
+      },
+      listConflicts: vi.fn().mockResolvedValue([]),
+      attachmentState: {
+        listBlobs: vi.fn()
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            { sha256: shaA, sizeBytes: 100, mimeType: 'image/png', state: 'missing', error: '本机正文不存在' },
+            { sha256: shaB, sizeBytes: 200, mimeType: 'image/png', state: 'missing', error: '本机正文不存在' },
+          ]),
+        putBlob,
+      },
+      transaction,
+    };
+
+    const { reconcileAttachmentStorage } = await import('../src/db/attachment-storage.js');
+    await reconcileAttachmentStorage(store as never);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(putBlob).toHaveBeenCalledTimes(2);
+
+    transaction.mockClear();
+    putBlob.mockClear();
+    await reconcileAttachmentStorage(store as never);
+    expect(transaction).not.toHaveBeenCalled();
+    expect(putBlob).not.toHaveBeenCalled();
   });
 });

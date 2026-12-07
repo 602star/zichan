@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-07 — 优化 Web 端同步性能、拆分附件锁并修正未收敛状态展示
+
+- 修复 `apps/web/src/db/attachment-storage.ts` 中 `reconcileAttachmentStorage` 对已是 `missing` 状态的按需附件重复无条件写入 `putBlob` 的问题，并将状态更新与清理合并到单次事务内；`apps/web/src/attachment-sync.ts` 在对账后直接复用 `attachmentState.listBlobs()`，避免手动同步时反复触发全库导出落盘与重复 IndexedDB 扫描。
+- 在 `packages/db/src/event-sync.ts` 的 `applyPendingCommits` 中按每批 50 条可执行提交合并外层事务，将单条远端提交在浏览器 `sql.js` 下的 3 次全库导出落盘降为每批 1 次，同时保留单条提交的 `SAVEPOINT` 隔离与循环依赖检测语义。
+- 在 `apps/web/src/sync-lock.ts` 与 `apps/web/src/db/shared-browser-driver.ts` 拆分提交同步锁（`sync`）与附件传输锁（`attachment-sync`），并按 `taskName` 隔离移动端无 SharedWorker 时的回退队列；`apps/web/src/screens/Sync.tsx` 手动“同步账本”（非浏览器桥接中继模式）改为先完成账目提交同步，再通过 `requestBackgroundAttachmentSync()` 唤醒后台分批附件同步。
+- 修正 `apps/web/src/screens/Sync.tsx` 顶部同步状态卡片：将 `pending` 未应用提交与未收敛错误纳入判断，避免同步尚未完全收敛时误显示绿色“客户端同步完成”，并在手动同步提示中展示拉取/推送条数。
+- 优化“设置 → 服务器与同步”页面布局与信息层级（`Sync.tsx`、`NodeReplicaPanel.tsx`、`Settings.tsx`、`sync.css`）：在顶部状态卡直接展示当前服务器/账号/在线状态摘要、行内自动同步设置与即时同步提示，移除重复的“恢复数据”按钮与中间冗余的“服务器”标题；单服务器未加入同步组时将副本面板收起为紧凑单行；将“新增服务器”降级为次级按钮、精简技术说明文案并收窄连接链接输入框宽度。
+- 校验：`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web` 通过；`npm test -w @zichan/db`（29 文件 242 项）与 `npm test -w @zichan/web`（含 `design-scale.test.ts` 19 项与同步定向测试）全部通过。
+
 ## 2026-12-06 — 1.0.0 正式发布
 
 - `v1.0.0` 发布提交为 `6d47401`；[完整发布流水线](https://github.com/602star/zichan/actions/runs/47664770822)全部通过，包含静态检查、覆盖率、两组完整浏览器回归、容器与 Rust 验收，以及所有平台产物和 Windows MSI／NSIS 安装卸载验收。

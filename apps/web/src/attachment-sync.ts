@@ -33,7 +33,7 @@ import { requireLedgerCryptoSession } from './ledger-key-vault.js';
 import { authenticateSyncProfile, hasAccountSession } from './sync-auth.js';
 import { accountLocalStorage } from './account-storage.js';
 import { deleteKv, loadKv, saveKv } from './db/idb.js';
-import { withSyncLock } from './sync-lock.js';
+import { withAttachmentSyncLock } from './sync-lock.js';
 
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const STATUS_BATCH_SIZE = 500;
@@ -691,7 +691,16 @@ async function publishAttachmentPromise(runtime: TargetRuntime, refs: Attachment
   clearCheckpoint();
 }
 
-export async function syncAttachmentReplicas(
+export function syncAttachmentReplicas(
+  store: SqlLedgerStore,
+  targets: AttachmentSyncTarget[],
+  publishPromises = false,
+  deferAttachmentTransfers = false,
+): Promise<AttachmentSyncResult> {
+  return withAttachmentSyncLock(() => syncAttachmentReplicasNow(store, targets, publishPromises, deferAttachmentTransfers));
+}
+
+async function syncAttachmentReplicasNow(
   store: SqlLedgerStore,
   targets: AttachmentSyncTarget[],
   publishPromises = false,
@@ -701,13 +710,11 @@ export async function syncAttachmentReplicas(
   const refs = await listAttachmentBlobReferences(store);
   const activeHashes = new Set(refs.map((ref) => ref.sha256));
   const localReady = new Set<string>();
-  if (deferAttachmentTransfers) {
-    const active = new Set(refs.map((ref) => ref.sha256));
-    for (const row of await store.attachmentState.listBlobs()) {
-      if (row.state === 'ready' && active.has(row.sha256)) localReady.add(row.sha256);
-    }
-  } else {
-    for (const ref of refs) if (await attachmentStorageStatus(ref.sha256) === 'ready') localReady.add(ref.sha256);
+  // When !deferAttachmentTransfers, reconcileAttachmentStorage just verified physical
+  // storage and persisted every ref's state, so reading attachmentState avoids a
+  // second full IndexedDB scan over all attachment blobs.
+  for (const row of await store.attachmentState.listBlobs()) {
+    if (row.state === 'ready' && activeHashes.has(row.sha256)) localReady.add(row.sha256);
   }
 
   const runtimes: TargetRuntime[] = [];
@@ -824,7 +831,7 @@ export function syncAttachmentBatch(
   store: SqlLedgerStore,
   target: AttachmentSyncTarget,
 ): Promise<AttachmentBatchResult> {
-  return withSyncLock(() => syncAttachmentBatchNow(store, target));
+  return withAttachmentSyncLock(() => syncAttachmentBatchNow(store, target));
 }
 
 async function syncAttachmentBatchNow(

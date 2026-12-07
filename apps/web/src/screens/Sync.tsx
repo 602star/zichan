@@ -67,7 +67,7 @@ import {
   unlockCredentialVault,
   type CredentialVaultState,
 } from '../credential-vault.js';
-import { SYNC_LIFECYCLE_RESULT_EVENT, type LifecycleSyncResult } from '../background-sync.js';
+import { requestBackgroundAttachmentSync, SYNC_LIFECYCLE_RESULT_EVENT, type LifecycleSyncResult } from '../background-sync.js';
 import { syncConfiguredServers, type ConfiguredSyncEndpoint, type ConfiguredSyncResult } from '../sync-orchestrator.js';
 import { ATTACHMENT_BATCH_EVENT, ATTACHMENT_TRANSFER_PROGRESS_EVENT,
   type AttachmentBatchResult, type AttachmentTransferProgress } from '../attachment-sync.js';
@@ -276,6 +276,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
   const [result, setResult] = useState<ConfiguredSyncResult | null>(null);
   const [conflicts, setConflicts] = useState<SyncConflictGroupRow[]>([]);
   const [invalidCommits, setInvalidCommits] = useState<StoredSyncCommit[]>([]);
+  const [pendingCommitsCount, setPendingCommitsCount] = useState(0);
   const [conflictRange, setConflictRange] = useState<DateRangeValue>(() => dateRangeValue('all'));
   const [branchChoices, setBranchChoices] = useState<Record<string, Record<string, string>>>({});
   const [fieldChoices, setFieldChoices] = useState<Record<string, Record<string, Record<string, string>>>>({});
@@ -450,10 +451,12 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
     void Promise.all([
       store.listConflicts(),
       store.listSyncCommits({ state: 'invalid', includeInvalid: true }),
-    ]).then(([conflictRows, invalidRows]) => {
+      store.listSyncCommits({ state: 'pending' }),
+    ]).then(([conflictRows, invalidRows, pendingRows]) => {
       if (!cancelled) {
         setConflicts(conflictRows);
         setInvalidCommits(invalidRows);
+        setPendingCommitsCount(pendingRows.length);
       }
     });
     return () => { cancelled = true; };
@@ -1076,30 +1079,40 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
         return;
       }
       setSyncNotice('');
-      const res = await syncConfiguredServers(store, targets.map((target) => ({ ...target, enabled: true })));
+      const isBrowserBridge = targets.some((target) => target.browserBridge);
+      const res = await syncConfiguredServers(
+        store,
+        targets.map((target) => ({ ...target, enabled: true })),
+        isBrowserBridge ? {} : { deferAttachmentTransfers: true, skipAttachmentSync: true },
+      );
       setEndpointRows(res.endpoints);
-      const pending = await store.listConflicts();
-      const invalid = await store.listSyncCommits({ state: 'invalid', includeInvalid: true });
+      const [pending, invalid, pendingCommits] = await Promise.all([
+        store.listConflicts(),
+        store.listSyncCommits({ state: 'invalid', includeInvalid: true }),
+        store.listSyncCommits({ state: 'pending' }),
+      ]);
       registerSync(deviceId, deviceId, res.applied);
       setDevices(listDevices());
       setResult(res);
       setConflicts(pending);
       setInvalidCommits(invalid);
+      setPendingCommitsCount(pendingCommits.length);
       const sharedServers = await loadSharedSyncDirectory(store);
       // Read device state after the await so newly added connections survive.
       setProfiles(mergeSharedSyncDirectory(loadSyncConnections(), sharedServers));
       setLastSyncAt(formatDateTime(res.finishedAt));
+      if (!isBrowserBridge) requestBackgroundAttachmentSync();
       if (res.endpoints.some((row) => row.error || row.attachments?.error || row.verificationIssue)) {
         setSyncNotice(res.endpoints.flatMap((row) => [row.error, row.attachments?.error,
           row.verificationIssue].filter((value): value is string => Boolean(value)).map((value) => `${row.alias}：${value}`)).join('；'));
       } else if (!res.converged) {
-        setSyncNotice(`已完成 ${res.rounds} 轮同步，但仍有依赖等待收敛；下次同步会继续。`);
+        setSyncNotice(`已完成 ${res.rounds} 轮同步（拉取 ${res.pulled} 条、推送 ${res.pushed} 条），仍有 ${res.pending} 条提交等待收敛；下次同步会继续。`);
       } else if (res.attachmentSync.localMissing > 0) {
         setSyncNotice(`本机提交已与当前节点收敛；${res.attachmentSync.localMissing} 个附件对象保留在服务器，查看或导出时按需下载。`);
       } else {
         setSyncNotice(res.syncMode === 'browser-bridge'
-          ? `当前浏览器已在 ${res.rounds} 轮内完成服务器间同步；关闭网页后会暂停。`
-          : `本机提交已在 ${res.rounds} 轮内与当前节点收敛；服务器后台副本状态请查看下方链路。`);
+          ? `当前浏览器已在 ${res.rounds} 轮内完成服务器间同步（拉取 ${res.pulled} 条、推送 ${res.pushed} 条）；关闭网页后会暂停。`
+          : `本机提交已在 ${res.rounds} 轮内与当前节点收敛（拉取 ${res.pulled} 条、推送 ${res.pushed} 条）；附件将在后台继续同步。`);
       }
       bump();
     } catch (error) {
@@ -1231,9 +1244,11 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       void Promise.all([
         store.listConflicts(),
         store.listSyncCommits({ state: 'invalid', includeInvalid: true }),
-      ]).then(([conflictRows, invalidRows]) => {
+        store.listSyncCommits({ state: 'pending' }),
+      ]).then(([conflictRows, invalidRows, pendingRows]) => {
         setConflicts(conflictRows);
         setInvalidCommits(invalidRows);
+        setPendingCommitsCount(pendingRows.length);
       });
     };
     const onAttachmentBatch = (event: Event) => {
@@ -1422,12 +1437,17 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
   };
 
   const needsAttention = conflicts.length + invalidCommits.length;
+  const unconvergedProfiles = enabledProfiles.filter((profile) => Boolean(profile.lastSyncError));
+  const hasUnconverged = pendingCommitsCount > 0 || (result ? !result.converged : false) || unconvergedProfiles.length > 0;
   const unreachableNote = unreachableProfiles.length
     ? ` · ${unreachableProfiles.length} 台服务器暂时连不上`
     : '';
   const retiredNote = retiredProfiles.length
     ? ` · ${retiredProfiles.length} 台节点已移出副本组，请改用仍在组内的节点`
     : '';
+  const unconvergedDetail = pendingCommitsCount > 0
+    ? `仍有 ${pendingCommitsCount} 条远端提交等待父提交到达后应用，请等待其他设备完成同步后再点“同步账本”`
+    : unconvergedProfiles[0]?.lastSyncError ?? '本轮同步尚未完全收敛，请稍后再次同步';
   const syncStatus = enabledProfiles.length === 0
     ? {
       label: '尚未配置同步',
@@ -1441,19 +1461,32 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
         detail: '下面列出的内容需要你确认后才能继续同步；在此之前，其他设备看不到这些改动。',
       }
       : lastSyncAt
-        ? {
-          label: unreachableProfiles.length ? `${unreachableProfiles.length} 台服务器暂时不可达` : '客户端同步完成',
-          tone: unreachableProfiles.length ? 'var(--negative)' : 'var(--positive)',
-          detail: `上次客户端同步 ${lastSyncAt} · 服务器副本与附件完整性请查看下方实时核对结果${unreachableNote}${retiredNote}`,
-        }
+        ? unreachableProfiles.length
+          ? {
+            label: `${unreachableProfiles.length} 台服务器暂时不可达`,
+            tone: 'var(--negative)',
+            detail: `上次客户端同步 ${lastSyncAt} · 服务器副本与附件完整性请查看下方实时核对结果${unreachableNote}${retiredNote}`,
+          }
+          : hasUnconverged
+            ? {
+              label: '同步尚未完全收敛',
+              tone: 'var(--accent)',
+              detail: `上次客户端同步 ${lastSyncAt} · ${unconvergedDetail}${retiredNote}`,
+            }
+            : {
+              label: '客户端同步完成',
+              tone: 'var(--positive)',
+              detail: `上次同步 ${lastSyncAt} · 本机与当前服务器已保持一致${retiredNote}`,
+            }
         : {
           label: '等待首次同步',
           tone: unreachableProfiles.length ? 'var(--negative)' : 'var(--text-secondary)',
-          detail: `已配置 ${enabledProfiles.length} 台服务器。已核对的后台复制组只需连接当前节点；未组网的连接仍逐台同步。${unreachableNote}${retiredNote}`,
+          detail: `已配置 ${enabledProfiles.length} 台服务器，点击右侧“同步账本”即可立即核对。${unreachableNote}${retiredNote}`,
         };
 
+  const activeConnection = primaryConnection ?? enabledProfiles[0];
   const settingsSummary = enabledProfiles.length
-    ? `${enabledProfiles.length} 台服务器 · ${autoSyncEnabled ? `每 ${autoSyncMinutes} 分钟自动同步` : '未开启自动同步'}`
+    ? `${enabledProfiles.length} 台已启用服务器 · 连接管理、同步明细与设备`
     : '还没有服务器';
 
   /*
@@ -1500,34 +1533,23 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
           requestAnimationFrame(() => document.getElementById('server-connections')
             ?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
         }} />
-      {/* ===== 第 2 层：客户端同步与服务器连接 ===== */}
+      {/* ===== 第 2 层：更多服务器连接与同步明细 ===== */}
       <SyncSection
         id="server-connections"
-        title="客户端同步与服务器连接"
+        title="服务器连接与同步明细"
         summary={settingsSummary}
         open={showSettings}
         onToggle={() => setShowSettings((value) => !value)}
       >
-        <div className="zc-sync-inline-row zc-sync-inline-row--lg">
-          <label className="zc-sync-check-label">
-            <input type="checkbox" checked={autoSyncEnabled} onChange={(event) => setAutoSyncEnabled(event.target.checked)} />
-            自动同步
-          </label>
-          <select aria-label="自动同步间隔" className="zc-select zc-sync-interval-select" value={autoSyncMinutes} onChange={(event) => setAutoSyncMinutes(Number(event.target.value))} disabled={!autoSyncEnabled}>
-            {[1, 5, 15, 30, 60].map((minutes) => <option key={minutes} value={minutes}>{minutes} 分钟</option>)}
-          </select>
-          <span className="zc-sync-desc">{autoSyncStatus}</span>
-        </div>
       {<div className="zc-card-group">
         <div className="zc-responsive-header zc-sync-head zc-sync-head--mb">
           <div>
             <div className="zc-sync-title">服务器配置</div>
             <div className="zc-sync-desc">
-              在这里连接另一台服务器。若它不在管理员同步组中，登录后可让当前浏览器把这本账同步过去。{vault.message}。
-              {!isTauriRuntime() && '本站账号负责登录与缓存隔离，附加服务器独立使用令牌会话，保存在此标签页的 sessionStorage；关闭标签页后需重新登录，不覆盖本站 Cookie。'}
+              可额外连接另一台服务器备份账本。{!isTauriRuntime() ? '附加服务器使用独立会话，关闭当前标签页后需重新登录。' : `${vault.message}。`}
             </div>
           </div>
-          <button onClick={addProfile} className="zc-btn zc-btn--primary">新增服务器</button>
+          <button onClick={addProfile} className="zc-btn">新增服务器</button>
         </div>
 
         <div className="zc-sync-import-bar">
@@ -1536,7 +1558,7 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
             className="zc-input zc-sync-url-input"
             value={connectionLinkDraft}
             onChange={(event) => setConnectionLinkDraft(event.target.value)}
-            placeholder="粘贴不含秘密的连接链接"
+            placeholder="粘贴服务器连接链接"
             spellCheck={false}
           />
           <button type="button" onClick={() => importConnectionLink(connectionLinkDraft)} disabled={!connectionLinkDraft.trim()} className="zc-btn">导入连接</button>
@@ -1869,18 +1891,45 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
           <div className="zc-card">
             <div className="zc-responsive-header zc-sync-head zc-sync-head--status">
               <div>
-                <div className="zc-sync-status-kicker">当前设备 · 同步状态</div>
-                <div className="zc-sync-status-label" style={{ color: syncStatus.tone }}>{syncStatus.label}</div>
+                <h2 className="zc-sync-status-label" style={{ color: syncStatus.tone }}>{syncStatus.label}</h2>
                 <div className="zc-sync-desc">{syncStatus.detail}</div>
               </div>
               <div className="zc-sync-actions-end">
                 <button onClick={() => void doSync()} disabled={busy || !ledgerKey.unlocked || enabledProfiles.length === 0} className="zc-btn zc-btn--primary">{busy ? '同步中…' : '同步账本'}</button>
-                <button type="button" onClick={() => onSelectSection('restore')} disabled={!ledgerKey.unlocked} className="zc-btn">恢复数据</button>
               </div>
             </div>
-            {enabledProfiles.length === 0 && (
-              <div className="zc-sync-mt-md">
-                <button type="button" onClick={() => setShowSettings(true)} className="zc-btn">配置服务器连接</button>
+            <div className="zc-sync-status-bar">
+              <div className="zc-sync-status-summary">
+                {activeConnection ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={`zc-sync-status-dot${activeConnection.status === 'online' ? ' is-positive' : activeConnection.status === 'unchecked' ? '' : ' is-negative'}`}
+                    />
+                    <span>{activeConnection.alias}</span>
+                    {activeConnection.username && <span>· 账号 {activeConnection.username}</span>}
+                    <span>· {statusText[activeConnection.status]}</span>
+                    {enabledProfiles.length > 1 && <span>· 共 {enabledProfiles.length} 台服务器</span>}
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setShowSettings(true)} className="zc-btn">配置服务器连接</button>
+                )}
+              </div>
+              {enabledProfiles.length > 0 && (
+                <div className="zc-sync-status-auto" title={autoSyncStatus}>
+                  <label className="zc-sync-check-label">
+                    <input type="checkbox" checked={autoSyncEnabled} onChange={(event) => setAutoSyncEnabled(event.target.checked)} />
+                    自动同步
+                  </label>
+                  <select aria-label="自动同步间隔" className="zc-select zc-sync-interval-select" value={autoSyncMinutes} onChange={(event) => setAutoSyncMinutes(Number(event.target.value))} disabled={!autoSyncEnabled}>
+                    {[1, 5, 15, 30, 60].map((minutes) => <option key={minutes} value={minutes}>{minutes} 分钟</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
+            {syncNotice && (
+              <div className={`zc-sync-notice${syncNotice.includes('没有启用') || syncNotice.includes('失败') ? ' is-negative' : ''}`}>
+                {syncNotice}
               </div>
             )}
           </div>

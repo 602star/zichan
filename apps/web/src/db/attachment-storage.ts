@@ -618,20 +618,26 @@ export async function reconcileAttachmentStorage(store: SqlLedgerStore, now = ne
   ]);
   const refs = referencedHashes(attachments, conflicts);
   const known = new Map(blobs.map((row) => [row.sha256, row]));
+  const blobUpdates: AttachmentBlobRow[] = [];
+  const blobRemovals: string[] = [];
+  const gcTargets: AttachmentBlobRow[] = [];
+
   for (const [sha256, metadata] of refs) {
     const current = known.get(sha256);
     if (await physicalExists(sha256)) {
       if (current?.state !== 'ready') {
-        await store.attachmentState.putBlob({ ...metadata, sha256, state: 'ready', verifiedAt: current?.verifiedAt, lastAccessedAt: now.toISOString() });
+        blobUpdates.push({ ...metadata, sha256, state: 'ready', verifiedAt: current?.verifiedAt, lastAccessedAt: now.toISOString() });
       }
       continue;
     }
     if (await physicalExists(sha256, 'trash')) {
       await movePhysical(sha256, 'trash', 'objects');
-      await store.attachmentState.putBlob({ ...metadata, sha256, state: 'ready', verifiedAt: current?.verifiedAt, lastAccessedAt: now.toISOString() });
+      blobUpdates.push({ ...metadata, sha256, state: 'ready', verifiedAt: current?.verifiedAt, lastAccessedAt: now.toISOString() });
       continue;
     }
-    await store.attachmentState.putBlob({ ...metadata, sha256, state: 'missing', error: '本机正文不存在' });
+    if (current?.state !== 'missing') {
+      blobUpdates.push({ ...metadata, sha256, state: 'missing', error: '本机正文不存在' });
+    }
   }
 
   for (const blob of blobs) {
@@ -639,18 +645,29 @@ export async function reconcileAttachmentStorage(store: SqlLedgerStore, now = ne
     if (blob.state === 'trash') {
       if (blob.trashAfter && blob.trashAfter <= now.toISOString()) {
         await purgePhysical(blob.sha256);
-        await store.attachmentState.removeBlob(blob.sha256);
+        blobRemovals.push(blob.sha256);
       }
       continue;
     }
     if (!(await physicalExists(blob.sha256))) {
       if (await physicalExists(blob.sha256, 'trash')) {
-        await store.attachmentState.putBlob({ ...blob, state: 'trash', trashAfter: blob.trashAfter ?? new Date(now.getTime() + TRASH_RETENTION_MS).toISOString() });
+        blobUpdates.push({ ...blob, state: 'trash', trashAfter: blob.trashAfter ?? new Date(now.getTime() + TRASH_RETENTION_MS).toISOString() });
       } else if (blob.state !== 'missing') {
-        await store.attachmentState.putBlob({ ...blob, state: 'missing', error: '本机正文不存在' });
+        blobUpdates.push({ ...blob, state: 'missing', error: '本机正文不存在' });
       }
       continue;
     }
+    gcTargets.push(blob);
+  }
+
+  if (blobUpdates.length > 0 || blobRemovals.length > 0) {
+    await store.transaction(async (transaction) => {
+      for (const update of blobUpdates) await transaction.attachmentState.putBlob(update);
+      for (const sha256 of blobRemovals) await transaction.attachmentState.removeBlob(sha256);
+    });
+  }
+
+  for (const blob of gcTargets) {
     const opId = newId();
     const at = now.toISOString();
     await store.attachmentState.putFileOp({

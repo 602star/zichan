@@ -107,6 +107,20 @@ export function NodeReplicaPanel({ profile, profiles, ledgerId, onConfigureServe
   const singleMemberGroup = view.kind === 'group' && expected === 1;
   const browserReplicas = profiles.filter((item) => item.browserBridge && item.ledgerId === ledgerId);
 
+  if (view.kind === 'single' && browserReplicas.length === 0) {
+    return (
+      <section aria-label="服务器上的账本" className="zc-card zc-sync-replica-strip">
+        <div className="zc-sync-replica-strip-copy">
+          <span className="zc-sync-replica-strip-title">当前服务器未加入同步组</span>
+          <span className="zc-sync-replica-strip-note">单服务器可正常记账；如需多机副本，可在下方连接其他服务器。</span>
+        </div>
+        <button type="button" className="zc-btn" disabled={checking} onClick={() => void refresh()}>
+          {checking ? '核对中…' : '刷新状态'}
+        </button>
+      </section>
+    );
+  }
+
   return <section aria-label="服务器上的账本" className="zc-card" style={{ marginBottom: "var(--sp-4)" }}>
     <div className="zc-responsive-header" style={{ display: 'flex', alignItems: 'start', justifyContent: 'space-between', gap: 12 }}>
       <div>

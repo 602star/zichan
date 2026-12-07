@@ -385,6 +385,20 @@ async function finishRemoteAudit(
   });
 }
 
+const APPLY_COMMIT_BATCH_SIZE = 50;
+
+function isActionablePendingCommit(graph: SyncGraph, commit: StoredSyncCommit): boolean {
+  const parents = commit.parentCommitIds.map((id) => graph.commits.get(id));
+  if (parents.some((parent) => !parent)) return false;
+  if (commit.parentCommitIds.some((parentId) =>
+    isAncestor(commit.commitId, parentId, (id) => commitParents(graph, id)),
+  )) return true;
+  if (parents.some((parent) => parent?.state === 'invalid')) return true;
+  if (parents.some((parent) => parent?.state === 'pending')) return false;
+  if (commit.revisions.some((revision) => revision.parentRevisionIds.some((id) => !graph.revisions.has(id)))) return false;
+  return true;
+}
+
 /** Apply every dependency-complete pending commit. */
 export async function applyPendingCommits(store: SqlLedgerStore): Promise<ApplyCommitsResult> {
   const result: ApplyCommitsResult = { applied: 0, conflicts: 0, skipped: 0, invalid: 0, pending: 0 };
@@ -395,7 +409,13 @@ export async function applyPendingCommits(store: SqlLedgerStore): Promise<ApplyC
     const pending = [...graph.commits.values()]
       .filter((commit) => commit.state === 'pending')
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.commitId.localeCompare(b.commitId));
-    for (const commit of pending) {
+    if (!pending.some((commit) => isActionablePendingCommit(graph, commit))) break;
+    await store.transaction(async (store) => {
+      let batchCount = 0;
+      for (const commit of pending) {
+        if (batchCount >= APPLY_COMMIT_BATCH_SIZE) break;
+        if (!isActionablePendingCommit(graph, commit)) continue;
+        batchCount += 1;
       let auditStarted = false;
       const ensureAudit = async () => {
         if (auditStarted) return;
@@ -582,6 +602,7 @@ export async function applyPendingCommits(store: SqlLedgerStore): Promise<ApplyC
       }
       progressed = true;
     }
+    });
   }
   result.pending = [...graph.commits.values()].filter((commit) => commit.state === 'pending').length;
   return result;

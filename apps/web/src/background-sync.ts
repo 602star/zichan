@@ -31,6 +31,11 @@ export interface LifecycleSyncResult {
 }
 
 export const SYNC_LIFECYCLE_RESULT_EVENT = 'zichan:sync-lifecycle-result';
+export const ATTACHMENT_SYNC_REQUEST_EVENT = 'zichan:attachment-sync-request';
+
+export function requestBackgroundAttachmentSync(): void {
+  globalThis.dispatchEvent?.(new CustomEvent(ATTACHMENT_SYNC_REQUEST_EVENT));
+}
 
 function attachmentEndpointUnavailable(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
@@ -247,12 +252,17 @@ export function installSyncLifecycle(
     if (kind === 'auto' || kind === 'reset') configureTimer();
     if (kind === 'auto') run('startup');
   };
+  const onAttachmentRequest = () => {
+    attachmentComplete.clear();
+    scheduleAttachments(200);
+  };
   configureTimer();
   queueMicrotask(() => run('startup'));
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener(CREDENTIALS_CHANGED_EVENT, onCredentials);
   window.addEventListener(SYNC_CONFIG_CHANGED_EVENT, onConfig);
+  window.addEventListener(ATTACHMENT_SYNC_REQUEST_EVENT, onAttachmentRequest);
   return () => {
     disposed = true;
     pendingWrite = false;
@@ -265,5 +275,6 @@ export function installSyncLifecycle(
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener(CREDENTIALS_CHANGED_EVENT, onCredentials);
     window.removeEventListener(SYNC_CONFIG_CHANGED_EVENT, onConfig);
+    window.removeEventListener(ATTACHMENT_SYNC_REQUEST_EVENT, onAttachmentRequest);
   };
 }
