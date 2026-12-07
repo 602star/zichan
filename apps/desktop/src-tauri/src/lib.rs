@@ -826,6 +826,11 @@ fn desktop_stop_server(
 
 fn app_builder(updater_configured: bool) -> tauri::Builder<tauri::Wry> {
     let builder = tauri::Builder::default().plugin(tauri_plugin_system_share::init());
+    #[cfg(mobile)]
+    let builder = builder
+        .plugin(tauri_plugin_biometric::init())
+        .plugin(tauri_plugin_barcode_scanner::init())
+        .plugin(tauri_plugin_geolocation::init());
     #[cfg(any(windows, target_os = "linux"))]
     let builder = {
         let builder = if updater_configured {
@@ -968,7 +973,14 @@ fn run_windows() {
 
 #[cfg(not(windows))]
 fn run_platform() {
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    let Some(window_config) = context.config().app.windows.first().cloned() else {
+        portable::show_native_error("应用窗口配置缺失");
+        return;
+    };
+    for window in &mut context.config_mut().app.windows {
+        window.create = false;
+    }
     #[cfg(target_os = "linux")]
     let updater_configured = context
         .config()
@@ -978,17 +990,12 @@ fn run_platform() {
         .is_some_and(serde_json::Value::is_object);
     #[cfg(not(target_os = "linux"))]
     let updater_configured = false;
-    let builder = app_builder(updater_configured).setup(|app| {
+    let builder = app_builder(updater_configured).setup(move |app| {
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let paths = PortablePaths::from_platform_app(app.handle())?;
             install_stronghold(app, &paths)?;
             app.manage(paths);
-            #[cfg(mobile)]
-            {
-                app.handle().plugin(tauri_plugin_biometric::init())?;
-                app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
-                app.handle().plugin(tauri_plugin_geolocation::init())?;
-            }
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)?.build()?;
             Ok(())
         })();
         if let Err(error) = result {

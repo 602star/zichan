@@ -4,18 +4,24 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+  private fun currentPaperColor(): Int {
+    val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    return Color.parseColor(if (nightMode) "#1b1a18" else "#ebe7dc")
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
     val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    val paperColor = Color.parseColor(if (nightMode) "#1b1a18" else "#ebe7dc")
+    val paperColor = currentPaperColor()
     window.decorView.setBackgroundColor(paperColor)
     WindowCompat.getInsetsController(window, window.decorView).apply {
       isAppearanceLightStatusBars = !nightMode
@@ -34,5 +40,10 @@ class MainActivity : TauriActivity() {
       windowInsets.inset(bars.left, bars.top, bars.right, bars.bottom)
     }
     ViewCompat.requestApplyInsets(content)
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webView.setBackgroundColor(currentPaperColor())
   }
 }
