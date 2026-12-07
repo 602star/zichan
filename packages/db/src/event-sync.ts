@@ -385,6 +385,69 @@ async function finishRemoteAudit(
   });
 }
 
+function payloadReferencesAnyId(value: unknown, ids: Set<string>): boolean {
+  if (ids.size === 0 || value == null) return false;
+  if (typeof value === 'string') return ids.has(value);
+  if (Array.isArray(value)) return value.some((item) => payloadReferencesAnyId(item, ids));
+  if (typeof value === 'object') {
+    for (const item of Object.values(value as Record<string, unknown>)) {
+      if (payloadReferencesAnyId(item, ids)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Only quarantine descendant commits that actually overlap an unresolved
+ * conflicted ancestor (same aggregate, parent revision in that commit, or a
+ * payload reference to a non-setting entity touched by it). Unrelated commits
+ * on disjoint aggregates apply normally instead of cascading one conflict onto
+ * every later transaction.
+ */
+function blockingConflictCommitIds(
+  graph: SyncGraph,
+  commit: StoredSyncCommit,
+  resolvedCommitIds: Set<string>,
+): string[] {
+  const seen = new Set<string>();
+  const queue = [...commit.parentCommitIds];
+  const conflictedAncestors: StoredSyncCommit[] = [];
+  while (queue.length) {
+    const id = queue.shift()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const anc = graph.commits.get(id);
+    if (!anc) continue;
+    if (anc.state === 'conflict' && !resolvedCommitIds.has(anc.commitId)) {
+      conflictedAncestors.push(anc);
+    }
+    for (const parentId of anc.parentCommitIds) {
+      if (!seen.has(parentId)) queue.push(parentId);
+    }
+  }
+  if (!conflictedAncestors.length) return [];
+
+  const commitAggregates = new Set(commit.revisions.map((r) => aggregateKey(r.aggregateType, r.aggregateId)));
+  const commitParentRevisions = new Set(commit.revisions.flatMap((r) => r.parentRevisionIds));
+  const blocking: string[] = [];
+  for (const anc of conflictedAncestors) {
+    const ancRefIds = new Set<string>();
+    let overlaps = false;
+    for (const rev of anc.revisions) {
+      if (commitAggregates.has(aggregateKey(rev.aggregateType, rev.aggregateId)) || commitParentRevisions.has(rev.revisionId)) {
+        overlaps = true;
+        break;
+      }
+      if (rev.aggregateType !== 'setting') ancRefIds.add(rev.aggregateId);
+    }
+    if (!overlaps && ancRefIds.size > 0) {
+      overlaps = commit.revisions.some((rev) => payloadReferencesAnyId(rev.payload, ancRefIds));
+    }
+    if (overlaps) blocking.push(anc.commitId);
+  }
+  return blocking;
+}
+
 const APPLY_COMMIT_BATCH_SIZE = 50;
 
 function isActionablePendingCommit(graph: SyncGraph, commit: StoredSyncCommit): boolean {
@@ -485,16 +548,16 @@ export async function applyPendingCommits(store: SqlLedgerStore): Promise<ApplyC
         continue;
       }
 
-      const blockedCommitIds = commit.parentCommitIds.filter((id) => graph.commits.get(id)?.state === 'conflict');
       const resolvedCommitIds = new Set(commit.resolvesConflictCommitIds ?? []);
-      const blockedByConflict = blockedCommitIds.some((id) => !resolvedCommitIds.has(id));
+      const blockingIds = blockingConflictCommitIds(graph, commit, resolvedCommitIds);
+      const blockedByConflict = blockingIds.length > 0;
       const decisions: RevisionDecision[] = [];
       for (const revision of commit.revisions) decisions.push(await decideRevision(store, graph, revision));
       const conflicted = blockedByConflict || decisions.some((decision) => decision.action === 'conflict');
       if (conflicted) {
         await ensureAudit();
         const changedPaths = blockedByConflict
-          ? [`blockedBy:${commit.parentCommitIds.filter((id) => graph.commits.get(id)?.state === 'conflict').join(',')}`]
+          ? [`blockedBy:${blockingIds.join(',')}`]
           : decisions.flatMap((decision) => decision.changedPaths.map((path) => `${decision.revision.aggregateType}.${path}`));
         await store.recordSyncConflict({
           commit,

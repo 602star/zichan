@@ -3,9 +3,10 @@ import { formatDateTime } from '../format.js';
 import { useCompactView } from '../ui/useCompactView.js';
 import { TaskList } from '../ui/MobilePage.js';
 import {
-  requestJson, aggregateKey, registerAccount, loginAccount, fetchAuthMe, fetchLedgerKeyEnvelope, checkConsistency, recomputeCaches, resolveConflictGroup, retryInvalidCommits,
+  requestJson, aggregateKey, replicaKey, registerAccount, loginAccount, fetchAuthMe, fetchLedgerKeyEnvelope, checkConsistency, recomputeCaches, resolveConflictGroup, retryInvalidCommits,
   type StoredSyncCommit, type SyncConflictBranchRow, type SyncConflictGroupRow,
 } from '@zichan/db';
+import { fetchLedgerOpenSnapshot } from '../ledger-open-snapshot.js';
 import { withSyncLock } from '../sync-lock.js';
 import { ProfileOperations, type ProfileOperation } from '../profile-operation.js';
 import { revokeConnectionSession } from '../revoke-connection-session.js';
@@ -1424,6 +1425,41 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
     anchor.click();
     URL.revokeObjectURL(url);
   };
+  async function catchUpFromSnapshot() {
+    const target = activeConnection;
+    if (!target || isTauriRuntime() || !ledgerKey.unlocked || !ledgerKey.ledgerId) return;
+    setBusy(true);
+    setSyncNotice('正在检查本机待推送改动并获取服务器加密快照…');
+    try {
+      const targetLedgerId = target.ledgerId ?? ledgerKey.ledgerId;
+      if (target.serverId && target.replicaId && target.streamEpoch) {
+        const key = replicaKey({
+          serverId: target.serverId,
+          replicaId: target.replicaId,
+          streamEpoch: target.streamEpoch,
+          ledgerId: targetLedgerId,
+        });
+        const pendingPush = await store.commitsPendingForReplica(key);
+        if (pendingPush.length > 0) {
+          throw new Error(`本机尚有 ${pendingPush.length} 条未推送改动，请先同步推送后再使用快照追平`);
+        }
+      }
+      const bytes = await fetchLedgerOpenSnapshot(
+        { ...target, ledgerId: targetLedgerId },
+        requireLedgerCryptoSession(targetLedgerId),
+        setSyncNotice,
+      );
+      await withSyncLock(() => store.replaceWithSnapshot(bytes));
+      setSyncNotice('已通过 SHA-256 校验快照追平本机账本，正在核对最新提交…');
+      bump();
+      await doSync(target);
+    } catch (error) {
+      setSyncNotice(`快照追平失败：${msg(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const handleRetryInvalidCommits = async () => {
     setBusy(true);
     setSyncNotice('');
@@ -1798,6 +1834,17 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
               {lastSyncAt && <> · 上次同步 {lastSyncAt}</>}
             </div>
           </div>
+          {!isTauriRuntime() && Boolean(accountProtection()) && activeConnection && (
+            <button
+              type="button"
+              className="zc-btn"
+              disabled={busy || !ledgerKey.unlocked}
+              onClick={() => void catchUpFromSnapshot()}
+              title="当本机无未推送改动时，下载带 SHA-256 校验的加密快照一步追平"
+            >
+              从服务器快照追平
+            </button>
+          )}
         </div>
         {enabledProfiles.length === 0 && (
           <div className="zc-sync-desc zc-sync-mt-sm">

@@ -23,6 +23,10 @@
 - 优化“设置 → 服务器与同步”页面布局与信息层级（`Sync.tsx`、`NodeReplicaPanel.tsx`、`Settings.tsx`、`sync.css`）：在顶部状态卡直接展示当前服务器/账号/在线状态摘要、行内自动同步设置与即时同步提示，移除重复的“恢复数据”按钮与中间冗余的“服务器”标题；单服务器未加入同步组时将副本面板收起为紧凑单行；将“新增服务器”降级为次级按钮、精简技术说明文案并收窄连接链接输入框宽度。
 - 修复多设备打开同步页必现 `setting.syncServersJson` 冲突的乒乓 Bug：`apps/web/src/sync-server-directory.ts` 的 `saveSharedSyncDirectory` 按 `serverId` 复用共享目录已有条目的 `id`（避免每台设备用各自随机 `serverRef` 互相覆盖 `syncServersJson` 并连带阻塞后续提交），`apps/web/src/screens/Sync.tsx` 仅在用户实际变更服务器目录后才写回 `setting`，不再在首次打开同步页 500ms 后自动写库。
 - 优化多设备定期交易自动入账防冲突：`packages/db/src/services.ts` 的 `saveScheduleExecution` 在 `created`/`skipped` 状态改用确定性的期次时间作为 `attemptedAt` 与 `completedAt`，使两台断网设备独立生成同一期定期交易时同步自动无感合并；`apps/web/src/db/store.tsx` 在线且启用自动同步时等待首次启动同步完成（3 秒超时兜底）后再执行启动维护与到期定期交易。
+- 强化类 Git 同步健壮性（3 项）：
+  - **按记录粒度隔离冲突**：`packages/db/src/event-sync.ts` 的 `blockingConflictCommitIds` 仅隔离与未解决冲突提交在聚合、父修订或非 `setting` 实体引用上存在重叠的后续提交，不再让单条设置冲突连坐阻塞后续无关流水与标签。
+  - **旧设备加密快照追平**：`packages/db` 与 Web 浏览器驱动新增 `replaceWithSnapshot`（`installSnapshot(bytes, { replace: true })`）；`apps/web/src/sync-orchestrator.ts` 在本机无未推送改动、无开放冲突且落后 ≥100 条提交时自动拉取 SHA-256 校验加密快照一步追平，并在同步页“同步结果”提供手动“从服务器快照追平”入口。
+  - **设备本地状态投影隔离**：`packages/db/src/repository.ts` 的 `projectEntity` 增加 `canonicalSyncServersJson`，在生成提交与无变更去重前统一按 `serverId` 规范化 `id` 并排序 `sharedUrls`，从底层阻止设备本地随机 ID 进入同步提交。
 - 校验：`npm run build`、`npm run typecheck`、`npm run build -w @zichan/web` 通过；`npm test -w @zichan/db`（29 文件 242 项）与 `npm test -w @zichan/web`（含 `design-scale.test.ts`、`sync-server-directory.test.ts` 12 项与同步定向测试）全部通过。
 
 ## 2026-12-06 — 1.0.0 正式发布

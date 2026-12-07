@@ -16,6 +16,7 @@ type Request = {
   taskName?: string;
   taskToken?: string;
   bytes?: Uint8Array;
+  replace?: boolean;
 };
 
 type Reply = { id: number; ok: true; value?: unknown } | { id: number; ok: false; error: { name: string; message: string } };
@@ -219,7 +220,7 @@ async function dispatch(port: MessagePort, request: Request): Promise<unknown> {
   const driver = request.txId === undefined ? database.driver : requireTransaction(port, request.txId).driver;
   if (request.op === 'snapshot') {
     if (!request.bytes || request.txId) throw new Error('初始快照请求无效');
-    const installed = await database.driver.installSnapshot(request.bytes);
+    const installed = await database.driver.installSnapshot(request.bytes, { replace: request.replace });
     if (installed) broadcastChange(port);
     return installed;
   }

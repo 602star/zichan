@@ -32,7 +32,7 @@ export class SerialTaskQueue {
 
 export interface SqlDriver {
   /** Install a verified initial snapshot, refusing to replace any initialized local ledger. */
-  installSnapshot?(bytes: Uint8Array): Promise<boolean>;
+  installSnapshot?(bytes: Uint8Array, options?: { replace?: boolean }): Promise<boolean>;
   /** Execute one or more statements without parameters (DDL, pragmas). */
   exec(sql: string): Promise<void>;
   /** Run a parameterized statement and report how many rows changed. */

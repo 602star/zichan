@@ -1,6 +1,7 @@
 import {
   HttpRequestError,
   httpCommitTransport,
+  replicaKey,
   retryInvalidCommits,
   syncReplicas,
   type CommitTransport,
@@ -30,6 +31,10 @@ import { hasNodeReplicaGroup, preferredReplicaProfiles } from './node-replica-ro
 import { reportSyncRuns } from './sync-run-reports.js';
 import { readBrowserReplicaInventory } from './browser-replica.js';
 import { accountLocalStorage } from './account-storage.js';
+import { fetchLedgerOpenSnapshot } from './ledger-open-snapshot.js';
+import { isTauriRuntime } from './tauri.js';
+
+const SNAPSHOT_CATCHUP_THRESHOLD = 100;
 
 export interface ConfiguredSyncEndpoint extends ReplicaSyncEndpointResult {
   alias: string;
@@ -193,6 +198,46 @@ async function maybeRetryInvalidOnVersionChange(store: SqlLedgerStore): Promise<
   accountLocalStorage.setItem(INVALID_RETRY_VERSION_KEY, version);
 }
 
+async function maybeCatchUpViaSnapshot(
+  store: SqlLedgerStore,
+  profile: SyncConnection,
+  meter: MeteredTransport,
+  ledgerId: string,
+): Promise<boolean> {
+  if (isTauriRuntime() || !ledgerId || profile.ledgerId !== ledgerId) return false;
+  if (typeof store.replaceWithSnapshot !== 'function'
+    || typeof store.commitsPendingForReplica !== 'function'
+    || typeof store.getReplicaState !== 'function'
+    || typeof store.listConflicts !== 'function') return false;
+  const protection = accountProtection();
+  if (!protection || protection.profileId !== profile.id) return false;
+  try {
+    const connection = await meter.transport.connect(ledgerId);
+    if (connection.ledgerId !== ledgerId) return false;
+    const state = await store.getReplicaState(connection);
+    if (connection.headSeq - state.cursor < SNAPSHOT_CATCHUP_THRESHOLD) return false;
+    const [pendingPush, conflicts] = await Promise.all([
+      store.commitsPendingForReplica(replicaKey(connection)),
+      store.listConflicts(),
+    ]);
+    if (pendingPush.length > 0 || conflicts.length > 0) return false;
+    const activeUrl = meter.activeUrl();
+    const snapshotProfile: SyncConnection = {
+      ...profile,
+      baseUrl: activeUrl,
+      activeUrl,
+      serverId: connection.serverId,
+      replicaId: connection.replicaId,
+      streamEpoch: connection.streamEpoch,
+      ledgerId: connection.ledgerId,
+    };
+    const bytes = await fetchLedgerOpenSnapshot(snapshotProfile, requireLedgerCryptoSession(ledgerId), () => undefined);
+    return await store.replaceWithSnapshot(bytes);
+  } catch {
+    return false;
+  }
+}
+
 async function syncConfiguredServersNow(
   store: SqlLedgerStore,
   profiles: SyncConnection[],
@@ -214,6 +259,11 @@ async function syncConfiguredServersNow(
   const nodeGroup = groupProfiles.length > 1 && Boolean(ledgerId)
     && await hasNodeReplicaGroup(groupProfiles, ledgerId);
   if (!nodeGroup && groupProfiles.length > 1) throw new Error('多台普通服务器需要先由管理员组成同步组');
+  if (!nodeGroup && selected.length === 1 && !browserProfiles.length) {
+    const onlyProfile = selected[0]!;
+    const onlyMeter = meters.get(onlyProfile.id);
+    if (onlyMeter) await maybeCatchUpViaSnapshot(store, onlyProfile, onlyMeter, ledgerId);
+  }
   let result: MultiReplicaSyncResult;
   if (!nodeGroup) {
     result = await syncReplicas(store, targets);

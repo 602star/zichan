@@ -769,12 +769,47 @@ function sharedSafetyStateJson(value: unknown): string | undefined {
   }
 }
 
+function canonicalSyncServersJson(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as { version?: unknown; servers?: unknown };
+    if (parsed?.version !== 1 || !Array.isArray(parsed.servers)) return raw;
+    const servers = parsed.servers
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item))
+      .map((item) => {
+        const serverId = typeof item['serverId'] === 'string' ? item['serverId'].trim() : '';
+        const id = serverId || (typeof item['id'] === 'string' ? item['id'].trim() : '');
+        const sharedUrls = Array.isArray(item['sharedUrls'])
+          ? [...new Set(item['sharedUrls'].filter((u): u is string => typeof u === 'string' && Boolean(u.trim())))].sort()
+          : [];
+        const nodePublicKey = typeof item['nodePublicKey'] === 'string' ? item['nodePublicKey'].trim() : '';
+        return {
+          id,
+          alias: typeof item['alias'] === 'string' ? item['alias'].trim() : '',
+          serverId,
+          serverPublicKey: typeof item['serverPublicKey'] === 'string' ? item['serverPublicKey'].trim() : '',
+          ...(nodePublicKey ? { nodePublicKey } : {}),
+          sharedUrls,
+        };
+      })
+      .sort((left, right) => left.id.localeCompare(right.id));
+    return JSON.stringify({ version: 1, servers });
+  } catch {
+    return raw;
+  }
+}
+
 function projectEntity(value: Record<string, unknown>): Record<string, unknown> {
   const projected = syncPayload(value);
   if ('dataSafetyStateJson' in projected) {
     const shared = sharedSafetyStateJson(projected['dataSafetyStateJson']);
     if (shared === undefined) delete projected['dataSafetyStateJson'];
     else projected['dataSafetyStateJson'] = shared;
+  }
+  if ('syncServersJson' in projected) {
+    const canonical = canonicalSyncServersJson(projected['syncServersJson']);
+    if (canonical === undefined) delete projected['syncServersJson'];
+    else projected['syncServersJson'] = canonical;
   }
   return projected;
 }
@@ -3717,6 +3752,14 @@ export class SqlLedgerStore implements LedgerStore {
   async installInitialSnapshot(bytes: Uint8Array): Promise<boolean> {
     if (!this.driver.installSnapshot) throw new Error('当前存储不支持快速打开快照');
     const installed = await this.driver.installSnapshot(bytes);
+    if (installed) this.invalidate(['*']);
+    return installed;
+  }
+
+  /** Replace a stale local browser cache with a verified remote snapshot. */
+  async replaceWithSnapshot(bytes: Uint8Array): Promise<boolean> {
+    if (!this.driver.installSnapshot) throw new Error('当前存储不支持快照追平');
+    const installed = await this.driver.installSnapshot(bytes, { replace: true });
     if (installed) this.invalidate(['*']);
     return installed;
   }

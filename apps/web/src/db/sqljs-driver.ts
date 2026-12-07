@@ -64,14 +64,16 @@ export class SqlJsDriver implements SqlDriver {
     this.state.dirty = false;
   }
 
-  async installSnapshot(bytes: Uint8Array): Promise<boolean> {
+  async installSnapshot(bytes: Uint8Array, options?: { replace?: boolean }): Promise<boolean> {
     if (this.transactionScoped) throw new Error('快照不能在现有事务内安装');
     const SQL = await (sqlModule ??= initSqlJs({ locateFile: runtimeWasmUrl }));
     return this.state.queue.run(async () => {
       this.assertUsable();
-      const tables = [...Object.values(TABLES).map(spec => spec.name), 'conversion_steps', 'operation_log', 'sync_commits'];
-      for (const table of tables) {
-        if (this.state.db.exec(`SELECT 1 FROM ${table} LIMIT 1`)[0]?.values.length) return false;
+      if (!options?.replace) {
+        const tables = [...Object.values(TABLES).map(spec => spec.name), 'conversion_steps', 'operation_log', 'sync_commits'];
+        for (const table of tables) {
+          if (this.state.db.exec(`SELECT 1 FROM ${table} LIMIT 1`)[0]?.values.length) return false;
+        }
       }
       const next = new SQL.Database(bytes);
       const previous = this.state.db;

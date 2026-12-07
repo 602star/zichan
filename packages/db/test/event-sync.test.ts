@@ -695,7 +695,7 @@ describe('sync protocol v2', () => {
     await b.close();
   });
 
-  it('quarantines an atomic commit and every descendant when one aggregate conflicts', async () => {
+  it('quarantines an atomic commit and overlapping descendants while applying disjoint commits', async () => {
     const a = await openPriceLedger('A');
     const b = await openPriceLedger('B');
     await shareLedgerId(a, b);
@@ -713,6 +713,9 @@ describe('sync protocol v2', () => {
       await tx.assets.put(eth);
       await tx.priceMarks.put({ ...(await tx.priceMarks.get(priceId))!, price: '101' });
     }));
+    // Overlapping descendant referencing the quarantined ETH asset must stay quarantined.
+    const ethMark = await a.priceMarks.put({ ...mark(newId(), '3000'), assetId: eth.id });
+    // Disjoint commit touching an unrelated asset must apply without being blocked.
     const ltc = await a.assets.put(asset('LTC'));
     await syncReplica(a, transport, 'memory');
 
@@ -721,10 +724,12 @@ describe('sync protocol v2', () => {
     expect(result.conflicts).toBe(2);
     expect(group?.remoteCommitIds).toHaveLength(2);
     expect(await b.assets.get(eth.id)).toBeNull();
-    expect(await b.assets.get(ltc.id)).toBeNull();
+    expect(await b.priceMarks.get(ethMark.id)).toBeNull();
+    expect((await b.assets.get(ltc.id))?.code).toBe('LTC');
     expect((await b.priceMarks.get(priceId))?.price).toBe('102');
     expect(group?.branches.some((branch) => branch.aggregateId === eth.id)).toBe(true);
-    expect(group?.branches.some((branch) => branch.aggregateId === ltc.id)).toBe(true);
+    expect(group?.branches.some((branch) => branch.aggregateId === ethMark.id)).toBe(true);
+    expect(group?.branches.some((branch) => branch.aggregateId === ltc.id)).toBe(false);
 
     await a.close();
     await b.close();
@@ -1130,5 +1135,41 @@ describe('sync protocol v2', () => {
 
     await deviceA.close();
     await deviceB.close();
+  });
+
+  it('ignores device-local syncServersJson id and URL order changes so no spurious commit is created', async () => {
+    const store = await openLedger({ deviceId: 'device-a' });
+    const { currency } = await seedTransactionReferences(store);
+    const setting = await store.settings.put({
+      ...base(),
+      baseCurrencyAssetId: currency.id,
+      syncServersJson: JSON.stringify({
+        version: 1,
+        servers: [{
+          id: 'server_local_random_1',
+          alias: '当前网站',
+          serverId: 'srv-79eadb92d6b8effc',
+          serverPublicKey: 'pk-1',
+          sharedUrls: ['https://b.example.com', 'https://a.example.com'],
+        }],
+      }),
+    } as Setting);
+    const commitsBefore = (await store.listSyncCommits()).length;
+
+    await store.settings.put({
+      ...setting,
+      syncServersJson: JSON.stringify({
+        version: 1,
+        servers: [{
+          id: 'server_local_random_2',
+          alias: '当前网站',
+          serverId: 'srv-79eadb92d6b8effc',
+          serverPublicKey: 'pk-1',
+          sharedUrls: ['https://a.example.com', 'https://b.example.com'],
+        }],
+      }),
+    });
+    expect((await store.listSyncCommits()).length).toBe(commitsBefore);
+    await store.close();
   });
 });

@@ -292,4 +292,31 @@ describe('SqlJsDriver', () => {
 
     expect(rejectedWrites).toHaveLength(0);
   });
+
+  it('keeps installInitialSnapshot atomic on non-empty databases while replaceWithSnapshot catches up stale caches', async () => {
+    let snapshotBytes: Uint8Array | undefined;
+    const freshDriver = await SqlJsDriver.open(null, (bytes) => { snapshotBytes = bytes.slice(); });
+    const freshStore = await createLedgerStore(freshDriver, { logger: log });
+    await freshStore.assets.put({
+      id: 'asset-fresh', createdAt: '', updatedAt: '', version: 1, isDeleted: false,
+      code: 'USD', name: 'US Dollar', type: 'fiat', decimals: 2, isActive: true,
+    });
+    await freshStore.close();
+    expect(snapshotBytes).toBeDefined();
+
+    const staleDriver = await SqlJsDriver.open(null);
+    const staleStore = await createLedgerStore(staleDriver, { logger: log });
+    await staleStore.assets.put({
+      id: 'asset-stale', createdAt: '', updatedAt: '', version: 1, isDeleted: false,
+      code: 'OLD', name: 'Old', type: 'fiat', decimals: 2, isActive: true,
+    });
+
+    expect(await staleStore.installInitialSnapshot(snapshotBytes!)).toBe(false);
+    expect(await staleStore.assets.get('asset-stale')).not.toBeNull();
+
+    expect(await staleStore.replaceWithSnapshot(snapshotBytes!)).toBe(true);
+    expect(await staleStore.assets.get('asset-stale')).toBeNull();
+    expect((await staleStore.assets.get('asset-fresh'))?.code).toBe('USD');
+    await staleStore.close();
+  });
 });
