@@ -2474,6 +2474,7 @@ async function saveScheduleExecution(
   const id = scheduleExecutionId(schedule.id, index);
   const current = await store.scheduledExecutions.get(id);
   const attemptedAt = new Date().toISOString();
+  const settledAt = status === 'failed' ? attemptedAt : createdAt;
   const retryCount = status === 'failed'
     ? (current?.retryCount ?? 0) + 1
     : current?.retryCount ?? 0;
@@ -2486,8 +2487,8 @@ async function saveScheduleExecution(
     isDeleted: false,
     scheduleId: schedule.id, occurrenceIndex: index, occurrenceDate: date, status,
     transactionId: status === 'created' ? scheduledTransactionId(schedule.id, index) : undefined,
-    attemptedAt,
-    completedAt: status === 'failed' ? undefined : attemptedAt,
+    attemptedAt: settledAt,
+    completedAt: status === 'failed' ? undefined : settledAt,
     retryCount,
     lastError: status === 'failed' ? (error instanceof Error ? error.message : String(error ?? '未知错误')) : undefined,
     nextRetryAt: status === 'failed' ? new Date(Date.parse(attemptedAt) + retryDelayMs).toISOString() : undefined,

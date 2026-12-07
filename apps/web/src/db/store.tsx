@@ -69,7 +69,8 @@ import {
   unlockRememberedLocalDevice,
 } from '../offline-access.js';
 import { ACCOUNT_EXIT_KEY, ACCOUNT_LOCK_REQUEST_EVENT, exitBrowserAccount, setAccountCloseHandlerMounted } from '../browser-account-exit.js';
-import { clearSyncConfiguration, hasSavedSyncConnection, loadSyncConnections, saveSyncConnections } from '../sync-config.js';
+import { clearSyncConfiguration, hasSavedSyncConnection, loadAutoSync, loadSyncConnections, saveSyncConnections } from '../sync-config.js';
+import { SYNC_LIFECYCLE_RESULT_EVENT } from '../background-sync.js';
 import { clearCredentialVaultRuntimeState, persistCredential, runtimeCredentialMap, unlockCredentialVault } from '../credential-vault.js';
 import { loadSharedSyncDirectory, mergeSharedSyncDirectory, saveSharedSyncDirectory } from '../sync-server-directory.js';
 import { STARTUP_READY_EVENT, startupTimingSnapshot, markStartupMilestone, measureStartupStage } from '../startup-timing.js';
@@ -735,20 +736,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!store || browserLocalRecovery) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelSyncWait: (() => void) | undefined;
+    const waitForInitialSync = () => {
+      if (!navigator.onLine || !loadAutoSync().enabled
+        || !loadSyncConnections().some((profile) => profile.enabled && profile.username.trim())) {
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(fallback);
+          window.removeEventListener(SYNC_LIFECYCLE_RESULT_EVENT, done);
+          cancelSyncWait = undefined;
+          resolve();
+        };
+        const fallback = setTimeout(done, 3_000);
+        cancelSyncWait = done;
+        window.addEventListener(SYNC_LIFECYCLE_RESULT_EVENT, done, { once: true });
+      });
+    };
     const run = () => {
       timer = setTimeout(() => {
         if (!active) return;
-        void withSharedBrowserTaskLock('sync', async () => {
+        void waitForInitialSync().then(() => {
           if (!active) return;
-          await measureStartupStage('background.recoverAttachmentOperations', () => recoverAttachmentStorage(store, false));
-          if (!active) return;
-          await measureStartupStage('background.maintenance', () => runLedgerMaintenance(store));
-          if (!active) return;
-          await reconcileLocalOrders(store).catch(() => undefined);
-          if (!active) return;
-          await measureStartupStage('background.scheduledTransactions', () => runDueScheduledTransactions(store));
-          if (!active) return;
-          await measureStartupStage('background.reconcileAttachments', () => reconcileAttachmentStorage(store));
+          return withSharedBrowserTaskLock('sync', async () => {
+            if (!active) return;
+            await measureStartupStage('background.recoverAttachmentOperations', () => recoverAttachmentStorage(store, false));
+            if (!active) return;
+            await measureStartupStage('background.maintenance', () => runLedgerMaintenance(store));
+            if (!active) return;
+            await reconcileLocalOrders(store).catch(() => undefined);
+            if (!active) return;
+            await measureStartupStage('background.scheduledTransactions', () => runDueScheduledTransactions(store));
+            if (!active) return;
+            await measureStartupStage('background.reconcileAttachments', () => reconcileAttachmentStorage(store));
+          });
         }).then(async () => {
           if (!active) return;
           const entry = await maybeAutoBackup(store);
@@ -760,7 +782,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     if (startupTimingSnapshot()) run();
     else window.addEventListener(STARTUP_READY_EVENT, run, { once: true });
-    return () => { active = false; if (timer) clearTimeout(timer); window.removeEventListener(STARTUP_READY_EVENT, run); };
+    return () => { active = false; cancelSyncWait?.(); if (timer) clearTimeout(timer); window.removeEventListener(STARTUP_READY_EVENT, run); };
   }, [store, browserLocalRecovery]);
 
   useEffect(() => {

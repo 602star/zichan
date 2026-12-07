@@ -9,6 +9,7 @@ import {
   type PriceMark,
   type ReconciliationItem,
   type ReconciliationSession,
+  type ScheduledTransaction,
   type Setting,
   type SyncCommitV2,
   type Transaction,
@@ -26,6 +27,7 @@ import {
   resolveConflictGroup,
   restoreLedger,
   restoreTransaction,
+  runDueScheduledTransactions,
   saveTransactionAggregate,
   syncReplica,
   syncReplicas,
@@ -1079,5 +1081,54 @@ describe('sync protocol v2', () => {
     expect((await store.assets.get(firstAsset.id))?.code).toBe('USD');
     expect((await store.assets.get(secondAsset.id))?.code).toBe('EUR');
     await store.close();
+  });
+
+  it('auto-merges identical scheduled transactions materialized independently on two offline devices', async () => {
+    const server = memoryCommitTransport();
+    const deviceA = await openLedger({ deviceId: 'device-a' });
+    const deviceB = await openLedger({ deviceId: 'device-b' });
+    await shareLedgerId(deviceA, deviceB);
+    const { currency, account } = await seedTransactionReferences(deviceA);
+    const schedule = await deviceA.scheduledTransactions.put({
+      ...base(),
+      name: '月租',
+      type: 'expense',
+      category: 'housing',
+      amount: '1500',
+      assetId: currency.id,
+      accountId: account.id,
+      frequency: 'monthly',
+      anchorDate: '2026-12-01',
+      anchorMode: 'calendar_day',
+      time: '09:00',
+      timezone: 'Asia/Shanghai',
+      autoCreate: true,
+      catchUpPolicy: 'all',
+      status: 'active',
+    } as ScheduledTransaction);
+
+    // Sync initial schedule to both devices before going offline.
+    await syncReplica(deviceA, server, 'memory');
+    await syncReplica(deviceB, server, 'memory');
+
+    // Both devices independently materialize the due occurrence at different wall-clock times while offline.
+    const runA = await runDueScheduledTransactions(deviceA, new Date('2026-12-02T01:05:00.000Z'));
+    const runB = await runDueScheduledTransactions(deviceB, new Date('2026-12-02T03:40:00.000Z'));
+    expect(runA.created).toBe(1);
+    expect(runB.created).toBe(1);
+
+    // Reconnect and sync both devices: must converge with zero conflicts and exactly one transaction.
+    const syncA = await syncReplica(deviceA, server, 'memory');
+    const syncB = await syncReplica(deviceB, server, 'memory');
+    expect(syncA.conflicts).toBe(0);
+    expect(syncB.conflicts).toBe(0);
+    expect(await deviceA.listConflicts()).toEqual([]);
+    expect(await deviceB.listConflicts()).toEqual([]);
+    expect((await deviceA.transactions.list()).filter((tx) => tx.scheduledExecutionId)).toHaveLength(1);
+    expect((await deviceB.transactions.list()).filter((tx) => tx.scheduledExecutionId)).toHaveLength(1);
+    expect((await deviceB.scheduledExecutions.list({ where: { scheduleId: schedule.id } }))).toHaveLength(1);
+
+    await deviceA.close();
+    await deviceB.close();
   });
 });
