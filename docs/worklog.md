@@ -2,6 +2,11 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-07 — 准备 1.0.4 发布
+
+- 将根工作区、全部子包、`package-lock.json`、Tauri 配置与 `Cargo.toml`/`Cargo.lock`、`compose.yml`、`README.md` 及生产部署文档默认镜像标签更新至 `1.0.4` / `v1.0.4`，并补充 `docs/release-notes.md` `# 1.0.4` 发布说明。
+- 校验：`node scripts/release/check-consistency.mjs --tag v1.0.4`、`node scripts/release/extract-release-notes.mjs v1.0.4`、`npm run typecheck`、`npm run lint`、`npm run build -w @zichan/web` 与定向单测全部通过。
+
 ## 2026-12-07 — 优化报表图表防重叠与列表表头点击排序
 
 - 优化 `apps/web/src/ui/charts.tsx`、`apps/web/src/styles/components.css` 与 `apps/web/src/screens/Reports.tsx`：
