@@ -2,8 +2,8 @@ import { addDays, addMonths, calendarDayInfo, isValidDay, localToday } from '@zi
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type InputHTMLAttributes } from 'react';
 import { DialogShell } from './DialogShell.js';
-import { SegmentedDateInput, type SegmentedDateInputHandle } from './SegmentedDateInput.js';
-import { SegmentedTimeInput, type SegmentedTimeInputHandle } from './SegmentedTimeInput.js';
+import { SegmentedDateInput } from './SegmentedDateInput.js';
+import { SegmentedTimeInput } from './SegmentedTimeInput.js';
 import { useCalendarDisplay } from '../calendar-display.js';
 import './calendar-date-picker.css';
 
@@ -28,8 +28,6 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
   const touch = useSyncExternalStore(subscribe, () => window.matchMedia(touchQuery).matches, () => false);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const dateInput = useRef<SegmentedDateInputHandle>(null);
-  const timeInput = useRef<SegmentedTimeInputHandle>(null);
   const titleId = useId();
   const isDate = type === 'date';
   const showSeconds = String(props.step) === '1';
@@ -39,9 +37,10 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
   const Icon = isDate ? CalendarDays : Clock3;
 
   const openPicker = () => {
-    // End text entry before mounting the picker. Touch returns focus only to its button.
+    // End text entry before mounting the picker; keep focus on the trigger button
+    // so closing the dialog never drops focus into year/hour digit-entry mode.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    (touch ? trigger.current : isDate ? dateInput.current : timeInput.current)?.focus({ preventScroll: true });
+    trigger.current?.focus({ preventScroll: true });
     setOpen(true);
   };
   const choose = (next: string) => { onChange(next); setOpen(false); };
@@ -57,7 +56,6 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
         <SegmentedDateInput
           id={props.id}
           name={props.name}
-          inputRef={dateInput}
           className="zc-datetime-input"
           value={value}
           onChange={onChange}
@@ -74,7 +72,6 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
         <SegmentedTimeInput
           id={props.id}
           name={props.name}
-          inputRef={timeInput}
           className="zc-datetime-input"
           value={value}
           onChange={onChange}
@@ -87,7 +84,7 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
           onOpenPicker={openPicker}
         />
       )}
-      <button type="button" className="zc-datetime-picker-btn" aria-label={`选择${label}`}
+      <button ref={trigger} type="button" className="zc-datetime-picker-btn" aria-label={`选择${label}`}
         title={isDate ? '打开日历选择' : '打开时间选择'}
         aria-haspopup="dialog" aria-expanded={open} disabled={props.disabled}
         onClick={openPicker}>

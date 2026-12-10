@@ -100,4 +100,15 @@ describe('YYYY-MM-DD segmented date input helpers', () => {
     expect(calendarCss).toMatch(/\.zc-calendar-icon-btn\s*\{[^}]*flex:\s*1 1 0;[^}]*justify-content:\s*flex-end;/);
     expect(adminCss).toMatch(/\.zc-admin-root \.zc-datetime-field \.zc-datetime-picker-btn,[\s\S]*?\{[^}]*flex:\s*1 1 0;[\s\S]*?justify-content:\s*flex-end;/);
   });
+
+  it('returns picker focus to the trigger button instead of activating digit segments on close', () => {
+    const calendarPicker = readFileSync(new URL('../src/ui/CalendarDatePicker.tsx', import.meta.url), 'utf8');
+    const dateTimeInput = readFileSync(new URL('../src/ui/DateTimeInput.tsx', import.meta.url), 'utf8');
+
+    expect(calendarPicker).toContain('pickerBtnRef.current?.focus({ preventScroll: true })');
+    expect(calendarPicker).not.toContain('inputRef.current?.focus(');
+    expect(dateTimeInput).toContain('trigger.current?.focus({ preventScroll: true })');
+    expect(dateTimeInput).not.toContain('dateInput.current');
+    expect(dateTimeInput).not.toContain('timeInput.current');
+  });
 });

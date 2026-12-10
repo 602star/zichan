@@ -2,7 +2,7 @@ import { addMonths, calendarDayInfo, localToday } from '@zichan/core';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { DialogShell } from './DialogShell.js';
-import { SegmentedDateInput, type SegmentedDateInputHandle } from './SegmentedDateInput.js';
+import { SegmentedDateInput } from './SegmentedDateInput.js';
 import './calendar-date-picker.css';
 import { useCalendarDisplay } from '../calendar-display.js';
 
@@ -38,7 +38,7 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>(granularity);
   const [cursor, setCursor] = useState(() => toCursor(value));
-  const inputRef = useRef<SegmentedDateInputHandle>(null);
+  const pickerBtnRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const preferences = useCalendarDisplay();
 
@@ -46,8 +46,10 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const month = Number(cursor.slice(5, 7));
   const select = (next: string) => { onChange(next); setCursor(toCursor(next)); setOpen(false); };
   const openPicker = () => {
+    // End text entry before mounting the picker; keep focus on the trigger button
+    // so DialogShell restores focus there instead of activating year digit input.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    inputRef.current?.focus({ preventScroll: true });
+    pickerBtnRef.current?.focus({ preventScroll: true });
     setCursor(toCursor(value));
     setView(granularity);
     setOpen((current) => !current);
@@ -77,7 +79,6 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
     >
       <SegmentedDateInput
         id={id}
-        inputRef={inputRef}
         className="zc-calendar-input"
         value={value}
         today={today}
@@ -92,6 +93,7 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
         onOpenPicker={openPicker}
       />
       <button
+        ref={pickerBtnRef}
         type="button"
         className="zc-calendar-icon-btn"
         aria-label={`选择${label}`}
