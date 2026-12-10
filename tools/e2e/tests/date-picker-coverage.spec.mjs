@@ -37,7 +37,8 @@ for (const device of [
       await picker.getByRole('button', { name: '56秒', exact: true }).click();
       await page.screenshot({ path: testInfo.outputPath('balance-time.png') });
       await picker.getByRole('button', { name: '确定时间', exact: true }).click();
-      await expectDateTimeFocused(time);
+      if (device.hasTouch) await expectDateTimeFocused(time);
+      else await expect(form.getByRole('button', { name: '选择余额时间', exact: true })).toBeFocused();
       if (device.hasTouch) await date.click();
       else await form.getByRole('button', { name: '选择余额日期', exact: true }).click();
       picker = page.getByRole('dialog', { name: '选择余额日期', exact: true });

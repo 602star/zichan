@@ -45,11 +45,13 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7));
   const select = (next: string) => { onChange(next); setCursor(toCursor(next)); setOpen(false); };
-  const openPicker = () => {
-    // End text entry before mounting the picker; keep focus on the trigger button
-    // so DialogShell restores focus there instead of activating year digit input.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    pickerBtnRef.current?.focus({ preventScroll: true });
+  const openPicker = (focusTriggerButton = true) => {
+    if (focusTriggerButton) {
+      // End text entry before mounting the picker; keep focus on the trigger button
+      // so DialogShell restores focus there instead of activating year digit input.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      pickerBtnRef.current?.focus({ preventScroll: true });
+    }
     setCursor(toCursor(value));
     setView(granularity);
     setOpen((current) => !current);
@@ -90,7 +92,7 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
           onChange(next);
           setCursor(toCursor(next));
         }}
-        onOpenPicker={openPicker}
+        onOpenPicker={() => openPicker(false)}
       />
       <button
         ref={pickerBtnRef}
@@ -100,7 +102,7 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
         title="打开日历选择"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={openPicker}
+        onClick={() => openPicker(true)}
       >
         <CalendarDays size={18} aria-hidden="true" />
       </button>

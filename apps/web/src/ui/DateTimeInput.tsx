@@ -36,11 +36,13 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
   const label = props['aria-label'] ?? (isDate ? '日期' : '时间');
   const Icon = isDate ? CalendarDays : Clock3;
 
-  const openPicker = () => {
-    // End text entry before mounting the picker; keep focus on the trigger button
-    // so closing the dialog never drops focus into year/hour digit-entry mode.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    trigger.current?.focus({ preventScroll: true });
+  const openPicker = (focusTriggerButton = true) => {
+    if (focusTriggerButton) {
+      // End text entry before mounting the picker; keep focus on the trigger button
+      // so closing the dialog never drops focus into year/hour digit-entry mode.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      trigger.current?.focus({ preventScroll: true });
+    }
     setOpen(true);
   };
   const choose = (next: string) => { onChange(next); setOpen(false); };
@@ -66,7 +68,7 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
           disabled={props.disabled}
           invalid={Boolean(props['aria-invalid'])}
           describedBy={props['aria-describedby']}
-          onOpenPicker={openPicker}
+          onOpenPicker={() => openPicker(false)}
         />
       ) : (
         <SegmentedTimeInput
@@ -81,19 +83,19 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
           disabled={props.disabled}
           invalid={Boolean(props['aria-invalid'])}
           describedBy={props['aria-describedby']}
-          onOpenPicker={openPicker}
+          onOpenPicker={() => openPicker(false)}
         />
       )}
       <button ref={trigger} type="button" className="zc-datetime-picker-btn" aria-label={`选择${label}`}
         title={isDate ? '打开日历选择' : '打开时间选择'}
         aria-haspopup="dialog" aria-expanded={open} disabled={props.disabled}
-        onClick={openPicker}>
+        onClick={() => openPicker(true)}>
         <Icon size={18} aria-hidden="true" />
       </button>
     </span> : <button ref={trigger} id={props.id} name={props.name} type="button" className={`${props.className ?? 'zc-input'} zc-datetime-trigger`}
       style={propStyle} aria-label={label} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
       aria-haspopup="dialog" aria-expanded={open} disabled={props.disabled}
-      onClick={openPicker}>
+      onClick={() => openPicker(true)}>
       <span>{displayValue || (isDate && value ? value.replace(/-/g, '/') : value) || (isDate ? 'YYYY/MM/DD' : showSeconds ? 'HH:MM:SS' : 'HH:MM')}</span><Icon size={18} aria-hidden="true" />
     </button>}
     {open && <DialogShell labelledBy={titleId} onDismiss={() => setOpen(false)} panelClassName="zc-datetime-panel" backdropClassName="zc-backdrop zc-datetime-backdrop"
