@@ -11,8 +11,8 @@ export function masterIdentity(kind: string, row: Named): string | undefined {
 }
 export function duplicateMasterData(kind: string, candidate: Named, rows: Named[], current?: Named): Named[] {
   const key = masterIdentity(kind, candidate);
-  if (key === undefined || (current && !current.isDeleted && masterIdentity(kind, current) === key)) return [];
-  return rows.filter((row) => !row.isDeleted && row.id !== candidate.id && (
+  if (key === undefined || candidate.mergedIntoId || (current && !current.isDeleted && masterIdentity(kind, current) === key)) return [];
+  return rows.filter((row) => !row.isDeleted && !row.mergedIntoId && row.id !== candidate.id && (
     masterIdentity(kind, row) === key || (kind === 'payee' && Array.isArray(row.aliases) && row.aliases.some((alias) => normalizeIdentity(alias) === key))
   ));
 }

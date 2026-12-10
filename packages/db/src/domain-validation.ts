@@ -1207,7 +1207,7 @@ export async function validateEntityWrite<T extends BaseEntity>(
     }
     return;
   }
-  if (!options.allowReferencedChanges && !candidate.isDeleted) {
+  if (!options.allowReferencedChanges && !options.allowInactiveReferences && !candidate.isDeleted) {
     const identityTable = entityType === 'game_account' ? TABLES.gameAccounts : entityType === 'game_season' ? TABLES.gameSeasons
       : entityType === 'transaction_tag' ? TABLES.transactionTags : entityType === 'payee' ? TABLES.payees : undefined;
     if (identityTable) {

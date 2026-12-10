@@ -2,6 +2,13 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-10 — 修复历史同步重放与合并主数据触发重名拦截导致原生端无法恢复
+
+- 修复 `packages/db/src/domain-validation.ts`：在历史提交重放与备份导入上下文（`options.allowInactiveReferences`，由 `withBackupImportContext` 启用）中放行 `DuplicateMasterDataError` 校验，仅在交互式本地新建/编辑时拦截重复主数据，避免移动端/桌面端首次从头重放历史提交（或服务端全量重建打开快照）时因早期或并发创建的重名主数据被标为 `invalid` 并级联触发「父提交无效」。
+- 修复 `packages/db/src/master-data-identity.ts`：`duplicateMasterData` 忽略已合并记录（`mergedIntoId`）及已合并候选，避免商户合并（将源商户名写入目标 `aliases`）在备份导入或乱序重放时误触发重名报错，同时保留对目标活跃别名的新建拦截。
+- 在 `packages/db/test/master-data-identity.test.ts` 补充回归测试：覆盖商户合并后的备份导出/导入往返，以及双端离线并发创建重名商户后新设备从头全量重放同步提交。
+- 校验：`npm test -w @zichan/db`（29 文件 247 项）、`npm run build`、`npm run typecheck` 全部通过。
+
 ## 2026-12-07 — 准备 1.0.4 发布
 
 - 将根工作区、全部子包、`package-lock.json`、Tauri 配置与 `Cargo.toml`/`Cargo.lock`、`compose.yml`、`README.md` 及生产部署文档默认镜像标签更新至 `1.0.4` / `v1.0.4`，并补充 `docs/release-notes.md` `# 1.0.4` 发布说明。
