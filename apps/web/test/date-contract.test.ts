@@ -103,7 +103,7 @@ describe('instants are never truncated into calendar days', () => {
   it('only slices ISO strings that are UTC-midnight anchors', () => {
     const allowed = [
       { path: CANONICAL_DAY_SOURCE, contains: 'toISOString().slice(0, 10)', why: 'formats a numeric UTC-midnight anchor' },
-      { path: 'apps/web/src/screens/Transactions.tsx', contains: 'lastDay.toISOString()', why: 'last day of a UTC-anchored month' },
+      { path: 'apps/web/src/screens/transactions/helpers.ts', contains: 'lastDay.toISOString()', why: 'last day of a UTC-anchored month' },
       { path: 'apps/web/src/selectors/transactions.ts', contains: 'date.toISOString().slice(0, 7)', why: 'month key of a UTC-anchored month' },
     ];
     const offenders = matching(/toISOString\(\)\.slice\(/)

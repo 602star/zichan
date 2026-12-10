@@ -1,7 +1,7 @@
 import {
   refreshAccountSession, requestJson,
   type SyncAuthSession,
-} from '@zichan/db';
+} from '@zichan/db/sync';
 import { credentialRevision, credentialVaultState, persistCredential, runtimeCredential, setRuntimeCredential } from './credential-vault.js';
 import { buildSyncBaseUrl, isUnauthorizedSyncError, patchSavedSyncConnection, type ServerCredential, type SyncConnection } from './sync-config.js';
 import { fingerprintServerPublicKey } from './connection-link.js';

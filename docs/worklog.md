@@ -2,6 +2,23 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-10 — 分三阶段工程架构优化与减耦重构（1A–3C）
+
+- **阶段一（包内垂直拆分、跨端契约统一与架构护栏）**：
+  - 跨端契约收口：`@zichan/core` 导出统一 `isLedgerKeyEnvelope` 校验，`@zichan/db` 导出 `PulledCommitRow`，消除 `apps/sync-server` 重复定义；在 `tools/eslint/eslint.config.mjs` 新增架构边界护栏（限制 `@zichan/core` 平台无关、隔离 Web 重型 OCR/WASM/PDF 依赖、禁止 `screens/` 直连底层 `SqlDriver`）。
+  - 垂直拆分 `packages/db/src/services.ts`（5,580 行）为 `services/` 下 10 个无环子域模块（`shared`、`conversion`、`master-data`、`transaction`、`compensation`、`reconciliation`、`schedule`、`game`、`fixed-asset`、`export-import`），原文件保留为纯 re-export 桶文件。
+  - 拆分 `packages/db/src/domain-validation.ts` 为 `validation/`（`helpers`、`references`、`entities`、`aggregates`），拆分 `packages/db/src/repository.ts` 公共类型、同步投影助手、墓碑预览与 SQL 查询过滤器至 `repository/`。
+  - 拆分 `apps/sync-server/src/store.ts`（7,850 行）为 `store/` 下 7 个子域模块（`types`、`schema`、`core`、`accounts-sessions`、`federation`、`replicas`、`admin-ops`），原文件保留 `SyncServerStore` 门面与类型导出。
+- **阶段二（控制面与数据面解耦）**：
+  - 拆分 `apps/sync-server/src/server.ts`（3,310 行 → 983 行装配层），抽离 `server-helpers.ts` 与 `routes/`（`context`、`group-replication`、`node-replication`、`auth-federation`、`account-profile`、`ledger-sync`）。
+  - 新增 `apps/sync-server/src/ledger-materializer.ts` 隔离托管账号密文重放计算，支持并发限流（默认 2）、单飞去重与基于 `headSeq` 的短周期 LRU 检查点缓存，由 `ledger-preview.ts` 委托调用。
+  - 拆分 `apps/web/src/db/store.tsx`：将生命周期工具抽入 `lifecycle-runner.ts`，将引导/解锁门禁 UI 抽入 `bootstrap/BootstrapGates.tsx`。
+- **阶段三（前端读模型细化、巨型页面切片与同步传输子入口剥离）**：
+  - 在 `packages/db/src/asset-cost-service.ts` 为 `readAssetCostState` 增加事务安全的事件驱动缓存；在 `apps/web/src/db/snapshot.ts` 增加按表粒度的读模型缓存与 `useLedgerReferenceData()` 低频主数据 Hook。
+  - 将 `Transactions.tsx`、`Sync.tsx`、`Settings.tsx` 按 Feature 目录拆出 `transactions/`（`helpers.ts`、`FirstEntryGuideBanner.tsx`）、`sync/`（`helpers.ts`）、`settings/`（`helpers.ts`、`HealthTile.tsx` + `HealthTile.module.css` CSS Modules 试点）。
+  - 为 `@zichan/db` 新增独立同步客户端子入口 `@zichan/db/sync`（`packages/db/src/sync.ts`），并将 `apps/sync-server/src/ledger-materializer.ts`、`apps/web/src/sync-orchestrator.ts` 与 `apps/web/src/sync-auth.ts` 迁至新入口，保留根入口向后兼容。
+- 校验：`npm run release:check`、`npm run build:server`、`npm run typecheck`、`npm run lint`、`npm test -w @zichan/core`（26 文件 211 项）、`npm test -w @zichan/db`（29 文件 247 项）、`npm test -w @zichan/sync-server`（阶段一全量 98 文件 479 项 + 阶段二路由/预览/报表定向 62 项）、`npm test -w @zichan/web`（145 文件 1,094 项）全部通过。
+
 ## 2026-12-10 — 修复历史同步重放与合并主数据触发重名拦截导致原生端无法恢复
 
 - 修复 `packages/db/src/domain-validation.ts`：在历史提交重放与备份导入上下文（`options.allowInactiveReferences`，由 `withBackupImportContext` 启用）中放行 `DuplicateMasterDataError` 校验，仅在交互式本地新建/编辑时拦截重复主数据，避免移动端/桌面端首次从头重放历史提交（或服务端全量重建打开快照）时因早期或并发创建的重名主数据被标为 `invalid` 并级联触发「父提交无效」。

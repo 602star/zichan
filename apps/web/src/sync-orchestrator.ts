@@ -1,3 +1,4 @@
+import type { SqlLedgerStore } from '@zichan/db';
 import {
   HttpRequestError,
   httpCommitTransport,
@@ -7,9 +8,8 @@ import {
   type CommitTransport,
   type MultiReplicaSyncResult,
   type ReplicaSyncEndpointResult,
-  type SqlLedgerStore,
   type SyncReplicaTarget,
-} from '@zichan/db';
+} from '@zichan/db/sync';
 import { newId } from '@zichan/core';
 import {
   buildSyncBaseUrl,

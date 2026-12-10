@@ -12,12 +12,63 @@ export async function readCostLedgerInput(store: SqlLedgerStore, opening: CostBa
     transactions, accounts, timezone: opening.timezone ?? settings[0]?.timezone ?? 'UTC' };
 }
 
+const COST_STATE_ENTITY_TYPES = new Set([
+  '*',
+  'cost_basis_opening',
+  'conversion_operation',
+  'conversion_chain',
+  'conversion_chain_steps',
+  'transaction',
+  'account',
+  'setting',
+]);
+
+interface CostStateCacheEntry {
+  version: number;
+  computedVersion: number;
+  promise?: Promise<AssetCostState | undefined>;
+}
+
+const costStateCache = new WeakMap<SqlLedgerStore, CostStateCacheEntry>();
+
+function getCostStateCache(store: SqlLedgerStore): CostStateCacheEntry {
+  let entry = costStateCache.get(store);
+  if (!entry) {
+    entry = { version: 0, computedVersion: -1 };
+    costStateCache.set(store, entry);
+    store.subscribe((change) => {
+      if (change.entityTypes.some((type) => COST_STATE_ENTITY_TYPES.has(type))) {
+        entry!.version += 1;
+        entry!.promise = undefined;
+      }
+    });
+  }
+  return entry;
+}
+
 export async function readAssetCostState(store: SqlLedgerStore): Promise<AssetCostState | undefined> {
-  return store.transaction(async (transactionStore) => {
+  if (store.inTransaction || typeof store.subscribe !== 'function') {
+    const openings = (await store.costBasisOpenings.list()).sort((a, b) => Date.parse(b.occurredAtUtc) - Date.parse(a.occurredAtUtc) || b.id.localeCompare(a.id));
+    const opening = openings[0];
+    return opening ? calculateAssetCostHistory({ ...await readCostLedgerInput(store, opening), openings }) : undefined;
+  }
+  const cache = getCostStateCache(store);
+  if (cache.promise && cache.computedVersion === cache.version) return cache.promise;
+  const targetVersion = cache.version;
+  const flight = store.transaction(async (transactionStore) => {
     const openings = (await transactionStore.costBasisOpenings.list()).sort((a, b) => Date.parse(b.occurredAtUtc) - Date.parse(a.occurredAtUtc) || b.id.localeCompare(a.id));
     const opening = openings[0];
     return opening ? calculateAssetCostHistory({ ...await readCostLedgerInput(transactionStore, opening), openings }) : undefined;
   });
+  cache.computedVersion = targetVersion;
+  cache.promise = flight;
+  flight.catch(() => {
+    if (cache.promise === flight) {
+      cache.promise = undefined;
+      cache.computedVersion = -1;
+    }
+  });
+  return flight;
 }
 
 export interface CostOpeningPreview {

@@ -52,4 +52,44 @@ export default [
       'no-duplicate-imports': 'error',
     },
   },
+  {
+    files: ['packages/core/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['@zichan/db', '@zichan/db/*', 'node:*'], message: '@zichan/core must remain platform- and storage-agnostic.' },
+        ],
+      }],
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: [
+      'apps/web/src/order-capture/ocr-worker.ts',
+      'apps/web/src/ui/PdfAttachment.tsx',
+    ],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          {
+            group: ['@paddleocr/paddleocr-js', '@techstark/opencv-js', 'onnxruntime-web', 'zxing-wasm', 'zxing-wasm/*', 'pdfjs-dist', 'pdfjs-dist/*'],
+            message: 'Keep heavy OCR/WASM/PDF dependencies isolated behind lazy worker/component boundaries.',
+          },
+        ],
+      }],
+    },
+  },
+  {
+    files: ['apps/web/src/screens/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          {
+            group: ['**/db/platform-driver*', '**/db/shared-browser-driver*'],
+            message: 'Screens must not import low-level SQLite drivers directly; use StoreCtx and @zichan/db services.',
+          },
+        ],
+      }],
+    },
+  },
 ];

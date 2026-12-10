@@ -17,6 +17,12 @@
       "development": "./src/node.ts",
       "node": "./dist/node.js",
       "default": "./src/node.ts"
+    },
+    "./sync": {
+      "types": "./src/sync.ts",
+      "development": "./src/sync.ts",
+      "node": "./dist/sync.js",
+      "default": "./src/sync.ts"
     }
   },
   "files": [

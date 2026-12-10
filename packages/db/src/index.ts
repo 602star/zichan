@@ -248,6 +248,7 @@ export {
   type ReplicaSyncEndpointResult,
   type MultiReplicaSyncResult,
   type ApplyCommitsResult,
+  type PulledCommitRow,
   type ReplicaConnection,
   type SyncConflictGroupRow,
   type SyncConflictBranchRow,

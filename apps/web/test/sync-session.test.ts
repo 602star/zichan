@@ -12,6 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.doUnmock('@zichan/db');
+  vi.doUnmock('@zichan/db/sync');
   vi.resetModules();
 });
 
@@ -22,7 +23,7 @@ async function setup(transport: 'token' | 'cookie' = 'token') {
   vi.stubGlobal('location', { origin: 'https://ledger.example.com' });
   const refresh = vi.fn();
   const login = vi.fn();
-  vi.doMock('@zichan/db', () => ({
+  vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
     assertSecureSyncUrl: vi.fn(), isLocalNetworkSyncUrl: vi.fn(() => false),
     refreshAccountSession: refresh, loginAccount: login,

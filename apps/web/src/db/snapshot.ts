@@ -228,6 +228,103 @@ async function pagedList<T extends BaseEntity>(
   return { rows, count };
 }
 
+interface SnapshotFieldCache {
+  entries: Map<string, { field: SnapshotField; promise: Promise<{ rows: unknown[]; count: number }> }>;
+  chains?: Promise<ChainWithSteps[]>;
+}
+
+const snapshotFieldCaches = new WeakMap<SqlLedgerStore, SnapshotFieldCache>();
+
+function getSnapshotFieldCache(store: SqlLedgerStore): SnapshotFieldCache {
+  let cache = snapshotFieldCaches.get(store);
+  if (!cache) {
+    cache = { entries: new Map() };
+    snapshotFieldCaches.set(store, cache);
+    store.subscribe((change) => {
+      if (change.entityTypes.includes('*')) {
+        cache!.entries.clear();
+        cache!.chains = undefined;
+        return;
+      }
+      const changed = new Set(change.entityTypes);
+      if (changed.has('conversion_chain') || changed.has('conversion_chain_steps')) {
+        cache!.chains = undefined;
+      }
+      for (const [key, entry] of cache!.entries) {
+        if (FIELD_ENTITY_TYPES[entry.field].some((type) => changed.has(type))) {
+          cache!.entries.delete(key);
+        }
+      }
+    });
+  }
+  return cache;
+}
+
+export interface LedgerReferenceData {
+  assets: Asset[];
+  accounts: Account[];
+  categories: Category[];
+  payees: Payee[];
+  setting?: Setting;
+}
+
+const REFERENCE_ENTITY_TYPES = new Set(['*', 'asset', 'account', 'category', 'payee', 'setting']);
+
+export async function loadLedgerReferenceData(store: SqlLedgerStore): Promise<LedgerReferenceData> {
+  const [assets, accounts, categories, payees, settings] = await Promise.all([
+    cachedPagedList(store, 'assets', store.assets),
+    cachedPagedList(store, 'accounts', store.accounts),
+    cachedPagedList(store, 'categories', store.categories, { orderBy: 'sortOrder' }),
+    cachedPagedList(store, 'payees', store.payees, { orderBy: 'name' }),
+    cachedPagedList(store, 'settings', store.settings),
+  ]);
+  return {
+    assets: assets.rows,
+    accounts: accounts.rows,
+    categories: categories.rows,
+    payees: payees.rows,
+    setting: settings.rows[0],
+  };
+}
+
+export function useLedgerReferenceData(): LedgerReferenceData | null {
+  const { store } = useStore();
+  const [loaded, setLoaded] = useState<{ store: SqlLedgerStore; value: LedgerReferenceData } | null>(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => store.subscribe((change) => {
+    if (change.entityTypes.some((type) => REFERENCE_ENTITY_TYPES.has(type))) {
+      setRevision((value) => value + 1);
+    }
+  }), [store]);
+  useEffect(() => {
+    let cancelled = false;
+    void loadLedgerReferenceData(store).then((value) => {
+      if (!cancelled) setLoaded({ store, value });
+    });
+    return () => { cancelled = true; };
+  }, [revision, store]);
+  return loaded?.store === store ? loaded.value : null;
+}
+
+function cachedPagedList<T extends BaseEntity>(
+  store: SqlLedgerStore,
+  field: SnapshotField,
+  collection: Collection<T>,
+  query: Query<T> = {},
+): Promise<{ rows: T[]; count: number }> {
+  if (store.inTransaction || typeof store.subscribe !== 'function') return pagedList(collection, query);
+  const cache = getSnapshotFieldCache(store);
+  const key = field + ':' + JSON.stringify(query);
+  const existing = cache.entries.get(key);
+  if (existing) return existing.promise as Promise<{ rows: T[]; count: number }>;
+  const flight = pagedList(collection, query);
+  cache.entries.set(key, { field, promise: flight });
+  flight.catch(() => {
+    if (cache.entries.get(key)?.promise === flight) cache.entries.delete(key);
+  });
+  return flight;
+}
+
 export async function loadSnapshot(store: SqlLedgerStore, scope: SnapshotScope = 'all'): Promise<Snapshot> {
   const fields = fieldsFor(scope);
   const rowCounts: Partial<Record<SnapshotField, number>> = {};
@@ -237,13 +334,36 @@ export async function loadSnapshot(store: SqlLedgerStore, scope: SnapshotScope =
     query: Query<T> = {},
   ): Promise<T[]> => {
     if (!fields.has(field)) return [];
-    const result = await pagedList(collection, query);
+    const result = await cachedPagedList(store, field, collection, query);
     rowCounts[field] = result.count;
     return result.rows;
   };
-  const chainsRaw = await load('chains', store.conversionChains, { orderBy: 'date', desc: true });
-  const stepsByChain = await store.listStepsByChains(chainsRaw.map((chain) => chain.id));
-  const chains = chainsRaw.map((chain) => ({ chain, steps: stepsByChain.get(chain.id) ?? [] }));
+  const chains = await (async (): Promise<ChainWithSteps[]> => {
+    if (!fields.has('chains')) return [];
+    if (!store.inTransaction && typeof store.subscribe === 'function') {
+      const cache = getSnapshotFieldCache(store);
+      if (cache.chains) {
+        const cached = await cache.chains;
+        rowCounts.chains = cached.length;
+        return cached;
+      }
+      const flight = (async () => {
+        const chainsRaw = await cachedPagedList(store, 'chains', store.conversionChains, { orderBy: 'date', desc: true });
+        const stepsByChain = await store.listStepsByChains(chainsRaw.rows.map((chain) => chain.id));
+        return chainsRaw.rows.map((chain) => ({ chain, steps: stepsByChain.get(chain.id) ?? [] }));
+      })();
+      cache.chains = flight;
+      flight.catch(() => {
+        if (cache.chains === flight) cache.chains = undefined;
+      });
+      const resolved = await flight;
+      rowCounts.chains = resolved.length;
+      return resolved;
+    }
+    const chainsRaw = await load('chains', store.conversionChains, { orderBy: 'date', desc: true });
+    const stepsByChain = await store.listStepsByChains(chainsRaw.map((chain) => chain.id));
+    return chainsRaw.map((chain) => ({ chain, steps: stepsByChain.get(chain.id) ?? [] }));
+  })();
   const [
     assets, accounts, settings, lots, lotConsumptions, priceMarks, dcaPlans, dcaExecutions,
     games, gameAccounts, seasons, gameRecords, gameCashflowLinks, fixedAssets, fixedAssetCategories, fixedEvents, fixedCashflowLinks,

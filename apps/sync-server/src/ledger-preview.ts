@@ -2,38 +2,20 @@ import { randomBytes } from 'node:crypto';
 import {
   attachmentRemoteBlobId,
   decryptAttachmentChunk,
-  decryptJson,
   deriveAttachmentCryptoContext,
   sha256Bytes,
-  unlockLedgerKeyEnvelope,
-  wireSyncCommit,
   type LedgerCryptoSession,
-  type LedgerKeyEnvelope,
-  type SyncCommitV2,
 } from '@zichan/core';
+import type { LedgerBackup } from '@zichan/db';
 import {
-  applyPendingCommits,
-  connectReplica,
-  exportLedger,
-  pullReplica,
-  type CommitTransport,
-  type LedgerBackup,
-  type SyncReplicaIdentity,
-} from '@zichan/db';
-import { openLedger } from '@zichan/db/node';
-import { openCustodySecret } from './key-custody.js';
+  defaultLedgerMaterializer,
+  type LedgerMaterializer,
+  type MaterializedLedger,
+} from './ledger-materializer.js';
 import {
   ServerStoreError,
-  type StoredCommit,
   type SyncServerStore,
 } from './store.js';
-
-/** Structurally identical to the db package's PulledCommitRow, which is not re-exported. */
-interface PulledCommitRow {
-  seq: number;
-  commit: SyncCommitV2;
-  contentHash: string;
-}
 
 /**
  * Read-only view of one user's ledger, assembled in server memory.
@@ -137,198 +119,23 @@ export interface LedgerPreviewOptions {
   /** Session table ceiling; oldest are evicted first. */
   maxSessions?: number;
   now?: () => number;
+  materializer?: LedgerMaterializer;
 }
 
 export const DEFAULT_IDLE_TTL_MS = 10 * 60 * 1000;
 export const DEFAULT_ABSOLUTE_TTL_MS = 30 * 60 * 1000;
 export const DEFAULT_MAX_SESSIONS = 32;
 
-/** Pull page size while draining the commit log. */
-const PULL_PAGE_SIZE = 200;
-
-/**
- * Commits are stored encrypted; replay needs plaintext. This transport decrypts each
- * string on the way through, then hands the commits to the shared replica machinery
- * so preview reuses the exact apply path a real client uses.
- */
-function decryptingTransport(
-  options: LedgerPreviewOptions,
-  session: LedgerCryptoSession,
-  ledgerId: string,
-  rows: StoredCommit[],
-): CommitTransport {
-  const serverId = options.serverId;
-  const replicaId = `${serverId}-preview`;
-  const streamEpoch = `${serverId}-preview-epoch`;
-  const decrypted: PulledCommitRow[] = [];
-
-  return {
-    // The commits are already in hand; the pull below just replays the decrypted page.
-    connect: async (boundLedgerId: string) => {
-      if (boundLedgerId !== ledgerId)
-        throw new Error(`同步服务器绑定的是其他账本：${boundLedgerId}`);
-      return {
-        serverId,
-        replicaId,
-        streamEpoch,
-        ledgerId,
-        headSeq: rows.at(-1)?.seq ?? 0,
-      };
-    },
-    pullCommits: async (
-      _identity: SyncReplicaIdentity,
-      afterSeq: number,
-      limit = PULL_PAGE_SIZE,
-    ) => {
-      const pending = rows.filter((row) => row.seq > afterSeq);
-      const page = pending.slice(0, limit);
-      for (const row of page) {
-        decrypted.push({
-          seq: row.seq,
-          contentHash: row.contentHash,
-          commit: await decryptCommit(session, ledgerId, row),
-        });
-      }
-      const headSeq = rows.at(-1)?.seq ?? 0;
-      const nextSeq = page.at(-1)?.seq ?? afterSeq;
-      return {
-        commits: decrypted.filter((row) => row.seq > afterSeq),
-        nextSeq,
-        headSeq,
-        hasMore: nextSeq < headSeq,
-      };
-    },
-    pushCommits: async () => {
-      // A preview never writes back.
-      throw new Error('预览会话是只读的，不会向服务器回传提交');
-    },
-  };
-}
-
-/**
- * Decrypt one stored commit.
- *
- * The ciphertext is bound to its ledger, id and content hash, so the context has to
- * match the writer's exactly or authentication fails ('Cipher job failed').
- */
-async function decryptCommit(
-  session: LedgerCryptoSession,
-  ledgerId: string,
-  row: StoredCommit,
-): Promise<SyncCommitV2> {
-  const plaintext = await decryptJson<SyncCommitV2>(
-    session,
-    row.encCommit as never,
-    {
-      protocol: 2,
-      ledgerId,
-      commitId: row.commitId,
-      contentHash: row.contentHash,
-    },
-  );
-  return wireSyncCommit(plaintext);
-}
-
 /**
  * Replay the account's commits into a throwaway database and export the backup the
- * web client renders.
- *
- * Broken deliberately in the one place that matters: `openLedger` is called with no
- * `filename`, so the database is `:memory:` and no plaintext is written to disk.
+ * web client renders, delegated through the isolated LedgerMaterializer.
  */
 export async function buildLedgerBackup(
   options: LedgerPreviewOptions,
   username: string,
-): Promise<{
-  backup: LedgerBackup;
-  commitCount: number;
-  ledgerId: string;
-  crypto: LedgerCryptoSession;
-  /** The account's stored spelling, which is what the blob store namespaces objects under. */
-  username: string;
-}> {
-  const { store, serverId } = options;
-  const custodyKey = typeof options.custodyKey === 'function' ? options.custodyKey() : options.custodyKey;
-  const user = await store.getUser(username);
-  if (!user) throw new ServerStoreError('UNKNOWN_USER', 404, '账号不存在');
-
-  const custody = await store.getLedgerProtection(user.username);
-  if (custody?.mode !== 'managed' || !custody.sealedSecret) {
-    throw new ServerStoreError(
-      'NOT_CUSTODIED',
-      409,
-      '该账号不是托管模式，服务器无法解密',
-    );
-  }
-  const replica = await store.getReplica(user.username);
-  if (!replica)
-    throw new ServerStoreError('REPLICA_UNBOUND', 409, '该账号还没有绑定账本');
-  const envelope = await store.getKeyEnvelope(user.username, replica.ledgerId);
-  if (!envelope)
-    throw new ServerStoreError('ENVELOPE_MISSING', 409, '该账号缺少账本密钥包');
-
-  const custodyScope = `${serverId}:${user.accountId}`;
-  const secretValue = openCustodySecret(
-    custodyKey,
-    custodyScope,
-    custody.sealedSecret,
-  );
-  const session = await unlockLedgerKeyEnvelope(
-    secretValue,
-    envelope as unknown as LedgerKeyEnvelope,
-  );
-
-  const rows = await listAllCommits(store, user.username);
-
-  // Replay into a throwaway in-memory database. Passing no filename is what keeps the
-  // plaintext off disk; do not add one.
-  const ledger = await openLedger();
-  try {
-    // The preview database is empty, so it starts on a random id. Point it at the
-    // account's ledger first, or the replica handshake rejects the mismatch.
-    await ledger.adoptLedgerId(replica.ledgerId);
-    const transport = decryptingTransport(
-      options,
-      session,
-      replica.ledgerId,
-      rows,
-    );
-    const connection = await connectReplica(ledger, transport);
-    await pullReplica(ledger, transport, connection);
-    await applyPendingCommits(ledger);
-    const backup = await exportLedger(ledger);
-    return {
-      backup,
-      commitCount: rows.length,
-      ledgerId: replica.ledgerId,
-      crypto: session,
-      username: user.username,
-    };
-  } finally {
-    await ledger.close().catch(() => undefined);
-  }
-}
-
-/**
- * Drain the commit log.
- *
- * The log is paginated by sequence, so a single page silently truncates the ledger and
- * the preview would show wrong totals instead of failing. Loop until the payload stops
- * advancing.
- */
-async function listAllCommits(
-  store: SyncServerStore,
-  username: string,
-): Promise<StoredCommit[]> {
-  const all: StoredCommit[] = [];
-  let cursor = 0;
-  for (;;) {
-    const page = await store.listCommits(username, cursor, PULL_PAGE_SIZE);
-    all.push(...page.commits);
-    if (!page.hasMore || page.commits.length === 0) break;
-    cursor = page.nextSeq;
-  }
-  return all;
+): Promise<MaterializedLedger> {
+  const materializer = options.materializer ?? defaultLedgerMaterializer;
+  return materializer.materialize(options, username);
 }
 
 /**

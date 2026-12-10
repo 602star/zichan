@@ -20,10 +20,10 @@ export interface Encrypted {
   keyId: string;
   iv: string;
   ct: string;
-}
+};
 
 /** Password-wrapped keyring. Safe to persist locally or on an untrusted relay. */
-export interface LedgerKeyEnvelope {
+export type LedgerKeyEnvelope = {
   v: 1;
   kdf: 'argon2id';
   ledgerId: string;
@@ -35,6 +35,22 @@ export interface LedgerKeyEnvelope {
   parallelism: number;
   iv: string;
   ct: string;
+}
+
+/** Structural + bounds guard shared by clients and servers for persisted key envelopes. */
+export function isLedgerKeyEnvelope(value: unknown): value is LedgerKeyEnvelope {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return candidate.v === 1 && candidate.kdf === 'argon2id'
+    && typeof candidate.ledgerId === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(candidate.ledgerId)
+    && typeof candidate.keyringId === 'string' && /^[A-Za-z0-9_-]{16,160}$/.test(candidate.keyringId)
+    && Number.isSafeInteger(candidate.generation) && Number(candidate.generation) >= 1
+    && Number.isSafeInteger(candidate.memoryKiB) && Number(candidate.memoryKiB) >= 16 * 1024 && Number(candidate.memoryKiB) <= 256 * 1024
+    && Number.isSafeInteger(candidate.iterations) && Number(candidate.iterations) >= 1 && Number(candidate.iterations) <= 20
+    && Number.isSafeInteger(candidate.parallelism) && Number(candidate.parallelism) >= 1 && Number(candidate.parallelism) <= 8
+    && typeof candidate.salt === 'string' && candidate.salt.length <= 256
+    && typeof candidate.iv === 'string' && candidate.iv.length <= 256
+    && typeof candidate.ct === 'string' && candidate.ct.length <= 256 * 1024;
 }
 
 export interface LedgerCryptoSession {

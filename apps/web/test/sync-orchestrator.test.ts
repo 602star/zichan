@@ -23,6 +23,7 @@ afterEach(() => {
     else Reflect.deleteProperty(globalThis, name);
   }
   vi.doUnmock('@zichan/db');
+  vi.doUnmock('@zichan/db/sync');
   vi.doUnmock('../src/node-replica-routing.js');
   vi.doUnmock('../src/attachment-sync.js');
   vi.restoreAllMocks();
@@ -49,7 +50,7 @@ describe('configured sync orchestrator', () => {
             streamEpoch: 'epoch-hub', ledgerId: 'ledger-group-routing-0001' } } : {}) }],
       };
     });
-    vi.doMock('@zichan/db', () => ({ requestJson, HttpRequestError, syncReplicas,
+    vi.doMock('@zichan/db/sync', () => ({ requestJson, HttpRequestError, syncReplicas,
       assertSecureSyncUrl: vi.fn(), isLocalNetworkSyncUrl: vi.fn(() => false),
       httpCommitTransport: vi.fn() }));
     vi.doMock('../src/node-replica-routing.js', () => ({
@@ -113,7 +114,7 @@ describe('configured sync orchestrator', () => {
         endpoints: [{ id: targets[0]!.id, endpoint: targets[0]!.endpoint, identity, pulled: 0, pushed: 0, headSeq: 0, cursor: 0, pendingPush: 0 }],
       };
     });
-    vi.doMock('@zichan/db', () => ({
+    vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
       assertSecureSyncUrl: vi.fn(),
       isLocalNetworkSyncUrl: vi.fn(() => false),
@@ -186,7 +187,7 @@ describe('configured sync orchestrator', () => {
         endpoints: [{ id: targets[0]!.id, endpoint: targets[0]!.endpoint, pulled: 0, pushed: 0, headSeq: 0, cursor: 0, pendingPush: 0, error }],
       };
     });
-    vi.doMock('@zichan/db', () => ({
+    vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
       assertSecureSyncUrl: vi.fn(),
       isLocalNetworkSyncUrl: vi.fn(() => false),
@@ -257,7 +258,7 @@ describe('configured sync orchestrator', () => {
         endpoints: [{ id: targets[0]!.id, endpoint: targets[0]!.endpoint, identity, pulled: 0, pushed: 0, headSeq: 0, cursor: 0, pendingPush: 0 }],
       };
     });
-    vi.doMock('@zichan/db', () => ({
+    vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
       assertSecureSyncUrl: vi.fn(),
       isLocalNetworkSyncUrl: vi.fn(() => false),
@@ -312,7 +313,7 @@ describe('configured sync orchestrator', () => {
     }) => void;
     const loginAccount = vi.fn();
     const refreshAccountSession = vi.fn(() => new Promise((resolve) => { finishLogin = resolve; }));
-    vi.doMock('@zichan/db', () => ({
+    vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
       assertSecureSyncUrl: vi.fn(),
       isLocalNetworkSyncUrl: vi.fn(() => false),
@@ -363,7 +364,7 @@ describe('configured sync orchestrator', () => {
       accessExpiresAt: '2099-01-01T00:00:00.000Z',
       session: { id: `session:${baseUrl}`, username: 'owner' },
     }));
-    vi.doMock('@zichan/db', () => ({
+    vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
       assertSecureSyncUrl: vi.fn(),
       isLocalNetworkSyncUrl: vi.fn(() => false),
@@ -414,7 +415,7 @@ describe('configured sync orchestrator', () => {
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     const loginAccount = vi.fn();
     const refreshAccountSession = vi.fn();
-    vi.doMock('@zichan/db', () => ({
+    vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
       assertSecureSyncUrl: vi.fn(),
       isLocalNetworkSyncUrl: vi.fn(() => false),
@@ -462,7 +463,7 @@ describe('configured sync orchestrator', () => {
         error: profiles.find((profile) => profile.id === target.id)!.testError,
       })),
     }));
-    vi.doMock('@zichan/db', () => ({
+    vi.doMock('@zichan/db/sync', () => ({
     requestJson, HttpRequestError,
       assertSecureSyncUrl: vi.fn(),
       isLocalNetworkSyncUrl: vi.fn(() => false),

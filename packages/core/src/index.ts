@@ -26,6 +26,7 @@ export {
   decryptJson,
   createLedgerCryptoSession,
   createLedgerKeyEnvelope,
+  isLedgerKeyEnvelope,
   wrapLedgerCryptoSession,
   unlockLedgerKeyEnvelope,
   changeLedgerPassphrase,

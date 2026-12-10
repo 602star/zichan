@@ -27,7 +27,6 @@ import {
   type OperationType,
   type Query,
   type SyncConflictResolution,
-  syncPayload,
   wireSyncCommit,
   type SyncCommitV2,
   type SyncRevisionV2,
@@ -75,21 +74,106 @@ import {
 
 const nowIso = (): string => new Date().toISOString();
 
-export class ConcurrencyError extends Error {
-  readonly code = 'CONCURRENCY_CONFLICT';
+import {
+  ConcurrencyError,
+  isScheduledExecutionClaim,
+  isScheduledExecutionClaimMarker,
+  scheduledExecutionClaimMarker,
+  type AccountBalanceAggregateRow,
+  type AccountConversionCandidate,
+  type AccountLedgerPage,
+  type AccountLedgerReadRow,
+  type ConversionReadModel,
+  type DashboardTransactionBalanceAggregateRow,
+  type DashboardTransactionReadModel,
+  DEVICE_RECOVERY_DELETE_ORDER,
+  DEVICE_RECOVERY_TABLES,
+  type DeviceRecoveryState,
+  type RefundRowSummary,
+  type ScheduledExecutionClaimInput,
+  type ScheduledExecutionClaimResult,
+  type StoreChange,
+  type StoreChangeListener,
+  type StoreOptions,
+  type TestTransactionCleanupPage,
+  type TombstonePurgeCandidate,
+  type TombstonePurgePreview,
+  type TombstonePurgeResult,
+  type BlockedTombstone,
+  type TransactionBrowseCondition,
+  type TransactionBrowseField,
+  type TransactionBrowseInput,
+  type TransactionBrowseOperator,
+  type TransactionBrowsePage,
+  type TransactionDimensionAggregateRow,
+  type TransactionReportAggregateRow,
+  type TransactionReportDimension,
+  type TransactionReportPage,
+  type TransactionSubsidyAggregateRow,
+} from './repository/types.js';
+import {
+  aggregateSnapshot,
+  asRecord,
+  assertSyncAggregateIdentity,
+  captureLocalSyncRevision,
+  conversionOperationSnapshot,
+  ensureLedgerId,
+  EVENT_SPECS,
+  projectEntity,
+  stableJson,
+  STEP_COLS,
+  jsonArray,
+  rowToStep,
+  rowToStoredSyncCommit,
+  rowToSyncRevision,
+  stepToParams,
+} from './repository/sync-helpers.js';
+import {
+  normalizedRecoveryRows,
+  tombstonePurgePreview,
+} from './repository/tombstones.js';
+import {
+  DASHBOARD_TRANSACTION_POSTINGS_CTE,
+  OPENING_POSTINGS_SQL,
+  TRANSACTION_POSTINGS_CTE,
+  TRANSACTION_BROWSE_SORT_KEY_SQL,
+  TRANSACTION_RECONCILIATION_STATUS_SQL,
+  TRANSACTION_REPORT_DATE_SQL,
+  TRANSACTION_TIME_SORT_KEY_SQL,
+  transactionBrowseFilter,
+  transactionBrowseSortKey,
+} from './repository/query-filters.js';
 
-  constructor(
-    readonly entityType: string,
-    readonly entityId: string,
-    readonly expectedVersion: number,
-    readonly actualVersion?: number,
-  ) {
-    super(actualVersion == null
-      ? `${entityType} ${entityId} 已被删除或替换，请刷新后重试`
-      : `${entityType} ${entityId} 已在其他窗口修改（当前版本 ${actualVersion}，编辑版本 ${expectedVersion}）`);
-    this.name = 'ConcurrencyError';
-  }
-}
+export {
+  ConcurrencyError,
+  isScheduledExecutionClaim,
+  type AccountBalanceAggregateRow,
+  type AccountLedgerPage,
+  type AccountLedgerReadRow,
+  type BlockedTombstone,
+  type DashboardTransactionBalanceAggregateRow,
+  type DashboardTransactionReadModel,
+  type DeviceRecoveryState,
+  type RefundRowSummary,
+  type ScheduledExecutionClaimInput,
+  type ScheduledExecutionClaimResult,
+  type StoreChange,
+  type StoreOptions,
+  type TestTransactionCleanupPage,
+  type TombstonePurgeCandidate,
+  type TombstonePurgePreview,
+  type TombstonePurgeResult,
+  type TransactionBrowseCondition,
+  type TransactionBrowseField,
+  type TransactionBrowseInput,
+  type TransactionBrowseOperator,
+  type TransactionBrowsePage,
+  type TransactionDimensionAggregateRow,
+  type TransactionReportAggregateRow,
+  type TransactionReportDimension,
+  type TransactionReportPage,
+  type TransactionSubsidyAggregateRow,
+};
 
 interface AuditContext {
   batchId?: string;
@@ -172,29 +256,6 @@ async function deferOrValidateReconciliations(
   }
 }
 
-export interface StoreChange {
-  entityTypes: string[];
-}
-
-type StoreChangeListener = (change: StoreChange) => void;
-
-interface AccountConversionCandidate {
-  accountId: string;
-  conversion: { chain: ConversionChain; step: ConversionStep };
-  entryId: string;
-  key: string;
-  date: string;
-  assetId: string;
-  postingAmount: string;
-  reconciliationStatus: 'cleared';
-}
-
-interface ConversionReadModel {
-  postings: Posting[];
-  byAccount: Map<string, AccountConversionCandidate[]>;
-  byAccountAsset: Map<string, Map<string, AccountConversionCandidate[]>>;
-}
-
 class StoreChangeBus {
   private readonly listeners = new Set<StoreChangeListener>();
   private readonly queued = new Set<string>();
@@ -227,10 +288,6 @@ function recordChange(ctx: StoreCtx, entityType: string): void {
 }
 
 const AUDIT_IGNORED_KEYS = new Set(['id', 'createdAt', 'updatedAt', 'version']);
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(value ?? null);
-}
 
 function parseObjectJson(value: string | undefined): Record<string, unknown> | null {
   if (!value) return null;
@@ -607,728 +664,6 @@ class SqlCollection<T extends BaseEntity> implements Collection<T> {
   }
 }
 
-// ─────────────────────── conversion step mapping ───────────────────────
-
-const STEP_COLS = [
-  'id', 'chain_id', 'step_order', 'from_asset_id', 'from_amount', 'to_asset_id', 'to_amount',
-  'source_amount_mode', 'target_amount_mode', 'fees_json', 'reference_rate', 'platform',
-  'account_from_id', 'account_to_id', 'note',
-] as const;
-
-function stepToParams(s: ConversionStep): SqlParam[] {
-  return [
-    s.id, s.chainId, s.order, s.fromAssetId, s.fromAmount, s.toAssetId, s.toAmount,
-    s.sourceAmountMode ?? 'trade_principal', s.targetAmountMode ?? 'trade_gross',
-    JSON.stringify(s.fees ?? []), s.referenceRate ?? null,
-    s.platform ?? null, s.accountFromId ?? null, s.accountToId ?? null, s.note ?? null,
-  ];
-}
-
-function rowToStep(r: Record<string, unknown>): ConversionStep {
-  const str = (v: unknown): string | undefined => (v == null ? undefined : String(v));
-  const step: ConversionStep = {
-    id: String(r['id']),
-    chainId: String(r['chain_id']),
-    order: Number(r['step_order']),
-    fromAssetId: String(r['from_asset_id']),
-    fromAmount: String(r['from_amount']),
-    toAssetId: String(r['to_asset_id']),
-    toAmount: String(r['to_amount']),
-  };
-  const sourceMode = str(r['source_amount_mode']);
-  if (sourceMode === 'account_debit' || sourceMode === 'trade_principal') step.sourceAmountMode = sourceMode;
-  const targetMode = str(r['target_amount_mode']);
-  if (targetMode === 'account_credit' || targetMode === 'trade_gross') step.targetAmountMode = targetMode;
-  const feesJson = str(r['fees_json']);
-  if (feesJson) {
-    try {
-      const fees = JSON.parse(feesJson) as unknown;
-      if (Array.isArray(fees)) step.fees = fees as ConversionStep['fees'];
-    } catch {
-      step.fees = [];
-    }
-  }
-  const rate = str(r['reference_rate']); if (rate !== undefined) step.referenceRate = rate;
-  const plat = str(r['platform']); if (plat !== undefined) step.platform = plat;
-  const af = str(r['account_from_id']); if (af !== undefined) step.accountFromId = af;
-  const at = str(r['account_to_id']); if (at !== undefined) step.accountToId = at;
-  const note = str(r['note']); if (note !== undefined) step.note = note;
-  return step;
-}
-
-/** aggregate type -> table spec, used when applying a synced aggregate revision. */
-const EVENT_SPECS: Record<string, TableSpec> = {
-  conversion_operation: TABLES.conversionOperations,
-  cost_basis_opening: TABLES.costBasisOpenings,
-  asset: TABLES.assets, account: TABLES.accounts, setting: TABLES.settings,
-  conversion_chain: TABLES.conversionChains, lot: TABLES.lots, lot_consumption: TABLES.lotConsumptions,
-  price_mark: TABLES.priceMarks, dca_plan: TABLES.dcaPlans, dca_execution: TABLES.dcaExecutions,
-  game: TABLES.games, game_account: TABLES.gameAccounts, game_season: TABLES.gameSeasons,
-  game_record: TABLES.gameRecords, game_cashflow_link: TABLES.gameCashflowLinks,
-  fixed_asset: TABLES.fixedAssets, fixed_asset_event: TABLES.fixedAssetEvents,
-  fixed_asset_cashflow_link: TABLES.fixedAssetCashflowLinks,
-  fixed_asset_category: TABLES.fixedAssetCategories,
-  fixed_asset_usage_metric: TABLES.fixedAssetUsageMetrics,
-  fixed_asset_usage_log: TABLES.fixedAssetUsageLogs,
-  fixed_asset_consumable: TABLES.fixedAssetConsumables,
-  fixed_asset_goal: TABLES.fixedAssetGoals,
-  attachment: TABLES.attachments, category: TABLES.categories, payee: TABLES.payees,
-  transaction_tag: TABLES.transactionTags, transaction_location: TABLES.transactionLocations,
-  transaction_template: TABLES.transactionTemplates, transaction_saved_view: TABLES.transactionSavedViews,
-  transaction: TABLES.transactions, transaction_split: TABLES.transactionSplits,
-  refund_allocation: TABLES.refundAllocations,
-  budget_category: TABLES.budgetCategories, scheduled_transaction: TABLES.scheduledTransactions,
-  scheduled_execution: TABLES.scheduledExecutions,
-  calendar_entry: TABLES.calendarEntries, calendar_occurrence_state: TABLES.calendarOccurrenceStates,
-};
-
-const SYNC_DERIVED_TYPES = new Set(['lot', 'lot_consumption']);
-const ENTITY_TYPE_BY_TABLE = new Map<string, string>(
-  Object.entries(EVENT_SPECS).map(([entityType, spec]) => [spec.name, entityType]),
-);
-ENTITY_TYPE_BY_TABLE.set(TABLES.reconciliationSessions.name, 'reconciliation_session');
-ENTITY_TYPE_BY_TABLE.set(TABLES.reconciliationItems.name, 'reconciliation_item');
-const CONVERSION_CACHE_FIELDS = new Set([
-  'finalAssetId', 'finalAmount', 'totalBaseCost', 'totalBaseProceeds',
-  'totalFeesInBase', 'realizedGainLoss',
-]);
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
-
-function assertSyncAggregateIdentity(
-  type: string,
-  id: string,
-  payload: Record<string, unknown> | null,
-): void {
-  if (!payload) return;
-  if (type === 'conversion_operation') {
-    const operation = asRecord(payload['operation']);
-    const conversions = payload['conversions'];
-    if (!operation || operation['id'] !== id || !Array.isArray(operation['chainIds']) || !Array.isArray(conversions)
-      || operation['chainIds'].length !== conversions.length || new Set(operation['chainIds']).size !== conversions.length) throw new Error('连续转换同步聚合不完整');
-    conversions.forEach((value, index) => {
-      const child = asRecord(value);
-      const chain = asRecord(child?.['chain']);
-      if (!child || !chain || chain['id'] !== (operation['chainIds'] as unknown[])[index] || chain['operationId'] !== id || chain['operationOrder'] !== index) throw new Error('连续转换步骤归属或顺序不一致');
-      if ((chain['recordState'] ?? 'active') !== (operation['recordState'] ?? 'active')) throw new Error('连续转换子记录作废状态不一致');
-      assertSyncAggregateIdentity('conversion', String(chain['id']), child);
-    });
-    return;
-  }
-  const assertOwner = (value: unknown, idField: string, label: string) => {
-    const row = asRecord(value);
-    if (!row || row[idField] !== id) throw new Error(`${label}与同步聚合 ${type}:${id} 不一致`);
-  };
-  const assertChildren = (value: unknown, ownerField: string, label: string) => {
-    if (!Array.isArray(value)) throw new Error(`${label} 同步快照必须是数组`);
-    for (const child of value) assertOwner(child, ownerField, label);
-  };
-  if (type === 'conversion') {
-    if (payload['chain'] === undefined) return;
-    assertOwner(payload['chain'], 'id', '资产转换');
-    assertChildren(payload['steps'], 'chainId', '资产转换步骤');
-    return;
-  }
-  if (type === 'transaction') {
-    if (payload['transaction'] === undefined) return;
-    assertOwner(payload['transaction'], 'id', '日常流水');
-    assertChildren(payload['splits'], 'transactionId', '流水拆分');
-    assertChildren(payload['refundAllocations'], 'refundTransactionId', '退款分配');
-    return;
-  }
-  if (type === 'reconciliation') {
-    if (payload['session'] === undefined) return;
-    assertOwner(payload['session'], 'id', '对账批次');
-    assertChildren(payload['items'], 'reconciliationId', '对账项目');
-    return;
-  }
-  assertOwner(payload, 'id', '实体');
-}
-
-const SHARED_SAFETY_FIELDS = [
-  'lastCheckAt', 'lastCheckCount', 'lastRehearsalAt', 'lastRehearsalOk', 'lastRehearsalLabel',
-] as const;
-
-function sharedSafetyStateJson(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
-    const state = parsed as Record<string, unknown>;
-    const shared: Record<string, unknown> = {};
-    for (const field of SHARED_SAFETY_FIELDS) {
-      if (state[field] !== undefined) shared[field] = state[field];
-    }
-    return JSON.stringify(shared);
-  } catch {
-    return undefined;
-  }
-}
-
-function canonicalSyncServersJson(raw: unknown): string | undefined {
-  if (typeof raw !== 'string' || !raw.trim()) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as { version?: unknown; servers?: unknown };
-    if (parsed?.version !== 1 || !Array.isArray(parsed.servers)) return raw;
-    const servers = parsed.servers
-      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item))
-      .map((item) => {
-        const serverId = typeof item['serverId'] === 'string' ? item['serverId'].trim() : '';
-        const id = serverId || (typeof item['id'] === 'string' ? item['id'].trim() : '');
-        const sharedUrls = Array.isArray(item['sharedUrls'])
-          ? [...new Set(item['sharedUrls'].filter((u): u is string => typeof u === 'string' && Boolean(u.trim())))].sort()
-          : [];
-        const nodePublicKey = typeof item['nodePublicKey'] === 'string' ? item['nodePublicKey'].trim() : '';
-        return {
-          id,
-          alias: typeof item['alias'] === 'string' ? item['alias'].trim() : '',
-          serverId,
-          serverPublicKey: typeof item['serverPublicKey'] === 'string' ? item['serverPublicKey'].trim() : '',
-          ...(nodePublicKey ? { nodePublicKey } : {}),
-          sharedUrls,
-        };
-      })
-      .sort((left, right) => left.id.localeCompare(right.id));
-    return JSON.stringify({ version: 1, servers });
-  } catch {
-    return raw;
-  }
-}
-
-function projectEntity(value: Record<string, unknown>): Record<string, unknown> {
-  const projected = syncPayload(value);
-  if ('dataSafetyStateJson' in projected) {
-    const shared = sharedSafetyStateJson(projected['dataSafetyStateJson']);
-    if (shared === undefined) delete projected['dataSafetyStateJson'];
-    else projected['dataSafetyStateJson'] = shared;
-  }
-  if ('syncServersJson' in projected) {
-    const canonical = canonicalSyncServersJson(projected['syncServersJson']);
-    if (canonical === undefined) delete projected['syncServersJson'];
-    else projected['syncServersJson'] = canonical;
-  }
-  return projected;
-}
-
-function projectConversionChain(value: Record<string, unknown>): Record<string, unknown> {
-  const projected = projectEntity(value);
-  for (const field of CONVERSION_CACHE_FIELDS) delete projected[field];
-  return projected;
-}
-
-async function conversionOperationSnapshot(driver: SqlDriver, id: string): Promise<Record<string, unknown> | null> {
-  const stored = await driver.get<Record<string, unknown>>('SELECT * FROM conversion_operations WHERE id = ?', [id]);
-  if (!stored) return null;
-  const operation = rowToEntity<import('@zichan/core').ConversionOperation>(TABLES.conversionOperations, stored);
-  const conversions: Record<string, unknown>[] = [];
-  for (const chainId of operation.chainIds) {
-    const chainRow = await driver.get<Record<string, unknown>>('SELECT * FROM conversion_chains WHERE id = ?', [chainId]);
-    if (!chainRow) return null;
-    const chain = rowToEntity<ConversionChain>(TABLES.conversionChains, chainRow);
-    const steps = await driver.all<Record<string, unknown>>('SELECT * FROM conversion_steps WHERE chain_id = ? ORDER BY step_order', [chainId]);
-    conversions.push({ chain: projectConversionChain(chain as unknown as Record<string, unknown>), steps: steps.map((row) => syncPayload(rowToStep(row) as unknown as Record<string, unknown>)) });
-  }
-  return { operation: projectEntity(operation as unknown as Record<string, unknown>), conversions };
-}
-
-async function aggregateSnapshot(
-  driver: SqlDriver,
-  entityType: string,
-  payload: unknown,
-): Promise<{ aggregateType: string; aggregateId: string; op: 'put' | 'delete'; payload: Record<string, unknown> | null } | null> {
-  if (SYNC_DERIVED_TYPES.has(entityType)) return null;
-  const row = asRecord(payload);
-  if (entityType === 'conversion_operation') {
-    const id = String(row?.['id'] ?? '');
-    const payload = await conversionOperationSnapshot(driver, id);
-    return payload ? { aggregateType: 'conversion_operation', aggregateId: id, op: row?.['isDeleted'] === true ? 'delete' : 'put', payload } : null;
-  }
-
-  if (entityType === 'conversion_chain' || entityType === 'conversion_chain_steps') {
-    const chainId = entityType === 'conversion_chain' ? String(row?.['id'] ?? '') : String(row?.['chainId'] ?? row?.['id'] ?? '');
-    if (!chainId) return null;
-    const chainRow = await driver.get<Record<string, unknown>>('SELECT * FROM conversion_chains WHERE id = ?', [chainId]);
-    if (!chainRow) return null;
-    const chain = rowToEntity<ConversionChain>(TABLES.conversionChains, chainRow) as unknown as Record<string, unknown>;
-    if (chain['operationId']) {
-      const operationId = String(chain['operationId']);
-      const payload = await conversionOperationSnapshot(driver, operationId);
-      return payload ? { aggregateType: 'conversion_operation', aggregateId: operationId, op: 'put', payload } : null;
-    }
-    const stepRows = await driver.all<Record<string, unknown>>('SELECT * FROM conversion_steps WHERE chain_id = ? ORDER BY step_order', [chainId]);
-    const aggregate = {
-      chain: projectConversionChain(chain),
-      steps: stepRows.map((step) => syncPayload(rowToStep(step) as unknown as Record<string, unknown>)),
-    };
-    return { aggregateType: 'conversion', aggregateId: chainId, op: chain['isDeleted'] === true ? 'delete' : 'put', payload: aggregate };
-  }
-
-  if (entityType === 'transaction' || entityType === 'transaction_split' || entityType === 'refund_allocation') {
-    const transactionId = entityType === 'transaction'
-      ? String(row?.['id'] ?? '')
-      : entityType === 'refund_allocation'
-        ? String(row?.['refundTransactionId'] ?? '')
-        : String(row?.['transactionId'] ?? '');
-    if (!transactionId) return null;
-    const transactionRow = await driver.get<Record<string, unknown>>('SELECT * FROM transactions WHERE id = ?', [transactionId]);
-    if (!transactionRow) return null;
-    const transaction = rowToEntity(TABLES.transactions, transactionRow) as unknown as Record<string, unknown>;
-    const splitRows = await driver.all<Record<string, unknown>>(
-      'SELECT * FROM transaction_splits WHERE transaction_id = ? AND is_deleted = 0 ORDER BY rowid',
-      [transactionId],
-    );
-    const allocationRows = await driver.all<Record<string, unknown>>(
-      'SELECT * FROM refund_allocations WHERE refund_transaction_id = ? AND is_deleted = 0 ORDER BY rowid',
-      [transactionId],
-    );
-    const aggregate = {
-      transaction: projectEntity(transaction),
-      splits: splitRows.map((split) => projectEntity(rowToEntity(TABLES.transactionSplits, split) as unknown as Record<string, unknown>)),
-      refundAllocations: allocationRows.map((allocation) => projectEntity(rowToEntity(TABLES.refundAllocations, allocation) as unknown as Record<string, unknown>)),
-    };
-    return { aggregateType: 'transaction', aggregateId: transactionId, op: transaction['isDeleted'] === true ? 'delete' : 'put', payload: aggregate };
-  }
-
-  if (entityType === 'reconciliation_session' || entityType === 'reconciliation_item') {
-    const reconciliationId = entityType === 'reconciliation_session'
-      ? String(row?.['id'] ?? '')
-      : String(row?.['reconciliationId'] ?? '');
-    if (!reconciliationId) return null;
-    const sessionRow = await driver.get<Record<string, unknown>>('SELECT * FROM reconciliation_sessions WHERE id = ?', [reconciliationId]);
-    if (!sessionRow) return null;
-    const session = rowToEntity(TABLES.reconciliationSessions, sessionRow) as unknown as Record<string, unknown>;
-    const itemRows = await driver.all<Record<string, unknown>>(
-      'SELECT * FROM reconciliation_items WHERE reconciliation_id = ? AND is_deleted = 0 ORDER BY selected_at, id',
-      [reconciliationId],
-    );
-    const aggregate = {
-      session: projectEntity(session),
-      items: itemRows.map((item) => projectEntity(rowToEntity(TABLES.reconciliationItems, item) as unknown as Record<string, unknown>)),
-    };
-    return {
-      aggregateType: 'reconciliation',
-      aggregateId: reconciliationId,
-      op: session['isDeleted'] === true ? 'delete' : 'put',
-      payload: aggregate,
-    };
-  }
-
-  const spec = EVENT_SPECS[entityType];
-  if (!spec || !row || typeof row['id'] !== 'string') return null;
-  const projected = projectEntity(row);
-  return {
-    aggregateType: entityType,
-    aggregateId: String(row['id']),
-    op: row['isDeleted'] === true ? 'delete' : 'put',
-    payload: projected,
-  };
-}
-
-async function ensureLedgerId(driver: SqlDriver): Promise<string> {
-  const existing = await driver.get<{ ledger_id: string }>('SELECT ledger_id FROM ledger_meta WHERE id = ?', ['current']);
-  if (existing?.ledger_id) return existing.ledger_id;
-  const ledgerId = newId();
-  await driver.run(
-    'INSERT OR IGNORE INTO ledger_meta (id, ledger_id, protocol_version, created_at) VALUES (?, ?, 2, ?)',
-    ['current', ledgerId, nowIso()],
-  );
-  const saved = await driver.get<{ ledger_id: string }>('SELECT ledger_id FROM ledger_meta WHERE id = ?', ['current']);
-  return saved?.ledger_id ?? ledgerId;
-}
-
-async function captureLocalSyncRevision(
-  ctx: StoreCtx,
-  auditId: string,
-  _op: OperationType,
-  entityType: string,
-  payload: unknown,
-): Promise<void> {
-  const aggregate = await aggregateSnapshot(ctx.driver, entityType, payload);
-  if (!aggregate) return;
-
-  const commitId = ctx.audit?.batchId ?? auditId;
-  const existingRevision = await ctx.driver.get<{ revision_id: string; sealed: number }>(
-    `SELECT r.revision_id, c.sealed
-     FROM sync_revisions r JOIN sync_commits c ON c.commit_id = r.commit_id
-     WHERE r.commit_id = ? AND r.aggregate_type = ? AND r.aggregate_id = ?`,
-    [commitId, aggregate.aggregateType, aggregate.aggregateId],
-  );
-  if (existingRevision) {
-    if (existingRevision.sealed === 1) throw new Error(`同步批次 ${commitId} 已封口，不能继续追加修改`);
-    await ctx.driver.run(
-      'UPDATE sync_revisions SET op = ?, payload = ? WHERE revision_id = ?',
-      [aggregate.op, JSON.stringify(aggregate.payload), existingRevision.revision_id],
-    );
-    return;
-  }
-
-  const headRows = await ctx.driver.all<{ revision_id: string }>(
-    'SELECT revision_id FROM sync_entity_heads WHERE aggregate_type = ? AND aggregate_id = ? ORDER BY revision_id',
-    [aggregate.aggregateType, aggregate.aggregateId],
-  );
-  if (headRows.length === 1) {
-    const current = await ctx.driver.get<{ op: string; payload: string | null }>(
-      'SELECT op, payload FROM sync_revisions WHERE revision_id = ?',
-      [headRows[0]!.revision_id],
-    );
-    const currentPayload = current?.payload ? JSON.parse(current.payload) : null;
-    if (current?.op === aggregate.op && stableJson(currentPayload) === stableJson(aggregate.payload)) return;
-  }
-
-  const ledgerId = await ensureLedgerId(ctx.driver);
-  const existingCommit = await ctx.driver.get<{ commit_id: string; sealed: number }>('SELECT commit_id, sealed FROM sync_commits WHERE commit_id = ?', [commitId]);
-  if (existingCommit?.sealed === 1) throw new Error(`同步批次 ${commitId} 已封口，不能继续追加修改`);
-  if (!existingCommit) {
-    const parentRows = await ctx.driver.all<{ commit_id: string }>('SELECT commit_id FROM sync_ledger_heads ORDER BY commit_id');
-    await ctx.driver.run(
-      `INSERT INTO sync_commits
-       (commit_id, ledger_id, origin_device_id, origin_device_name, created_at, parent_commit_ids, resolves_conflict_commit_ids,
-        source, source_replica_key, sealed, state, content_hash, received_at, error)
-       VALUES (?, ?, ?, ?, ?, ?, '[]', 'local', NULL, ?, 'applied', NULL, NULL, NULL)`,
-      [commitId, ledgerId, ctx.deviceId ?? 'unknown-device', null, nowIso(), JSON.stringify(parentRows.map((head) => head.commit_id)), ctx.audit?.batchId ? 0 : 1],
-    );
-    await ctx.driver.run('DELETE FROM sync_ledger_heads');
-    await ctx.driver.run('INSERT INTO sync_ledger_heads (commit_id) VALUES (?)', [commitId]);
-  }
-
-  const revisionId = newId();
-  const parentRevisionIds = headRows.map((head) => head.revision_id);
-  await ctx.driver.run(
-    `INSERT INTO sync_revisions
-     (revision_id, commit_id, aggregate_type, aggregate_id, parent_revision_ids, op, payload)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [revisionId, commitId, aggregate.aggregateType, aggregate.aggregateId, JSON.stringify(parentRevisionIds), aggregate.op, JSON.stringify(aggregate.payload)],
-  );
-  await ctx.driver.run('DELETE FROM sync_entity_heads WHERE aggregate_type = ? AND aggregate_id = ?', [aggregate.aggregateType, aggregate.aggregateId]);
-  await ctx.driver.run(
-    'INSERT INTO sync_entity_heads (aggregate_type, aggregate_id, revision_id) VALUES (?, ?, ?)',
-    [aggregate.aggregateType, aggregate.aggregateId, revisionId],
-  );
-}
-
-function jsonArray(value: unknown): string[] {
-  if (typeof value !== 'string' || !value) return [];
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function rowToSyncRevision(row: Record<string, unknown>): SyncRevisionV2 {
-  return {
-    revisionId: String(row['revision_id']),
-    aggregateType: String(row['aggregate_type']),
-    aggregateId: String(row['aggregate_id']),
-    parentRevisionIds: jsonArray(row['parent_revision_ids']),
-    op: row['op'] === 'delete' ? 'delete' : 'put',
-    payload: row['payload'] == null ? null : JSON.parse(String(row['payload'])) as Record<string, unknown>,
-  };
-}
-
-function rowToStoredSyncCommit(row: Record<string, unknown>, revisions: SyncRevisionV2[]): StoredSyncCommit {
-  const commit: StoredSyncCommit = {
-    protocol: 2,
-    ledgerId: String(row['ledger_id']),
-    commitId: String(row['commit_id']),
-    originDeviceId: String(row['origin_device_id']),
-    createdAt: String(row['created_at']),
-    parentCommitIds: jsonArray(row['parent_commit_ids']),
-    revisions,
-    source: row['source'] === 'remote' ? 'remote' : 'local',
-    sealed: Number(row['sealed']) === 1,
-    state: String(row['state']) as StoredSyncCommit['state'],
-  };
-  const resolvesConflictCommitIds = jsonArray(row['resolves_conflict_commit_ids']);
-  if (resolvesConflictCommitIds.length) commit.resolvesConflictCommitIds = resolvesConflictCommitIds;
-  if (row['origin_device_name'] != null) commit.originDeviceName = String(row['origin_device_name']);
-  if (row['source_replica_key'] != null) commit.sourceReplicaKey = String(row['source_replica_key']);
-  if (row['content_hash'] != null) commit.contentHash = String(row['content_hash']);
-  if (row['received_at'] != null) commit.receivedAt = String(row['received_at']);
-  if (row['error'] != null) commit.error = String(row['error']);
-  return commit;
-}
-
-// ─────────────────────────── the store ───────────────────────────
-
-export interface StoreOptions {
-  logger?: Logger;
-  deviceId?: string;
-}
-
-export interface DeviceRecoveryState {
-  version: 1;
-  tables: Record<string, Record<string, unknown>[]>;
-}
-
-const DEVICE_RECOVERY_TABLES = [
-  'ledger_meta',
-  'sync_commits', 'sync_revisions', 'sync_entity_heads', 'sync_ledger_heads',
-  'sync_replica_state', 'sync_replica_acks',
-  'sync_conflict_groups', 'sync_conflict_branches', 'sync_conflict_resolutions',
-  'audit_batches', 'operation_log', 'business_compensations',
-  'attachment_blobs', 'attachment_file_ops', 'attachment_replica_blobs',
-] as const;
-
-const DEVICE_RECOVERY_DELETE_ORDER = [
-  'business_compensations', 'operation_log', 'audit_batches',
-  'sync_conflict_resolutions', 'sync_conflict_branches', 'sync_conflict_groups',
-  'sync_replica_acks', 'sync_replica_state', 'sync_entity_heads', 'sync_ledger_heads',
-  'sync_revisions', 'sync_commits', 'ledger_meta',
-  'attachment_replica_blobs', 'attachment_file_ops', 'attachment_blobs',
-] as const;
-
-function normalizedRecoveryRows(
-  table: (typeof DEVICE_RECOVERY_TABLES)[number],
-  rows: Record<string, unknown>[],
-): Record<string, unknown>[] {
-  if (table === 'attachment_file_ops') return [];
-  if (table === 'attachment_blobs') {
-    return rows.map((row) => ({
-      ...row,
-      state: 'missing',
-      verified_at: null,
-      trash_after: null,
-      error: '完整设备恢复后等待正文校验',
-    }));
-  }
-  if (table === 'attachment_replica_blobs') {
-    return rows.map((row) => {
-      const state = String(row['state'] ?? '');
-      if (!['uploading', 'downloading', 'deleting'].includes(state)) return row;
-      return {
-        ...row,
-        state: 'queued',
-        upload_id: null,
-        uploaded_chunks_json: '[]',
-        retry_at: null,
-        error: '完整设备恢复后重新排队',
-      };
-    });
-  }
-  return rows;
-}
-
-export interface TombstonePurgeCandidate {
-  tableName: string;
-  entityType: string;
-  entityId: string;
-  updatedAt: string;
-}
-
-export interface BlockedTombstone extends TombstonePurgeCandidate {
-  reason: 'sync_commit_missing' | 'sync_commit_not_ready' | 'awaiting_replicas';
-  commitId?: string;
-  waitingReplicaKeys: string[];
-}
-
-export interface TombstonePurgePreview {
-  cutoffIso: string;
-  activeReplicaCount: number;
-  candidates: number;
-  eligible: TombstonePurgeCandidate[];
-  blocked: BlockedTombstone[];
-}
-
-export interface TombstonePurgeResult {
-  purged: number;
-  blocked: number;
-  activeReplicaCount: number;
-}
-
-export interface TransactionReportPage {
-  transactions: import('@zichan/core').Transaction[];
-  transactionSplits: import('@zichan/core').TransactionSplit[];
-  refundAllocations: import('@zichan/core').RefundAllocation[];
-  hasMore: boolean;
-  nextCursor?: import('@zichan/core').QueryCursor;
-}
-
-/** Bounded read model used by the Settings maintenance command. */
-export interface TestTransactionCleanupPage {
-  transactions: import('@zichan/core').Transaction[];
-  attachments: import('@zichan/core').Attachment[];
-  hasMore: boolean;
-  nextCursor?: import('@zichan/core').QueryCursor;
-}
-
-export interface TransactionReportAggregateRow {
-  reportDate: string;
-  reportAssetId: string;
-  direction: 'income' | 'expense';
-  category: string;
-  amounts: string[];
-  count: number;
-}
-
-export type TransactionReportDimension = 'tag' | 'payee' | 'location' | 'account';
-
-export interface TransactionDimensionAggregateRow {
-  dimensionKey: string;
-  keyKind: 'id' | 'text' | 'empty';
-  label: string;
-  groupName?: string;
-  reportAssetId: string;
-  direction: 'income' | 'expense';
-  amounts: string[];
-  count: number;
-}
-
-export interface TransactionSubsidyAggregateRow {
-  assetId: string;
-  subsidyAmounts: string[];
-  grossAmounts: string[];
-  count: number;
-}
-
-export type TransactionBrowseField =
-  | 'date' | 'time' | 'type' | 'category' | 'parentCategory' | 'amount'
-  | 'assetId' | 'accountId' | 'payeeId' | 'merchant' | 'description' | 'note'
-  | 'tagId' | 'locationId' | 'status' | 'hasAttachment';
-
-export type TransactionBrowseOperator =
-  | 'eq' | 'neq' | 'contains' | 'not_contains'
-  | 'gte' | 'lte' | 'between' | 'in' | 'empty' | 'not_empty';
-
-export interface TransactionBrowseCondition {
-  field: TransactionBrowseField;
-  op: TransactionBrowseOperator;
-  value?: string;
-  value2?: string;
-}
-
-export interface TransactionBrowseInput {
-  from?: string;
-  to?: string;
-  type?: import('@zichan/core').TransactionType;
-  excludeTypes?: import('@zichan/core').TransactionType[];
-  category?: string;
-  /**
-   * 一级分类 id。流水只挂在二级上，所以筛一级必须靠父链上溯——与高级查询里的
-   * 「一级分类」同一个值集（`transactionValueSetSql('parentCategory')`）。
-   */
-  parentCategory?: string;
-  accountId?: string;
-  payeeId?: string;
-  tagId?: string;
-  status?: import('@zichan/core').TransactionStatus | 'partially_reconciled' | 'reconciled';
-  amountMin?: string;
-  amountMax?: string;
-  search?: string;
-  advanced?: { groups: { conditions: TransactionBrowseCondition[] }[] };
-  recordState?: 'active' | 'voided' | 'all';
-  cursor?: import('@zichan/core').QueryCursor;
-  limit?: number;
-}
-
-export interface TransactionBrowsePage extends TransactionReportPage {
-  attachments: import('@zichan/core').Attachment[];
-  reconciliationItems: import('@zichan/core').ReconciliationItem[];
-  reconciliationSessions: import('@zichan/core').ReconciliationSession[];
-  refundAppliedAmounts: Record<string, string[]>;
-  /**
-   * The refund rows behind `refundAppliedAmounts`, keyed by the original expense
-   * id. Refund rows are filtered out of a 支出-scoped page, so an expense whose
-   * full amount came back would otherwise have no handle at all. Newest first.
-   */
-  refundsByOriginal: Record<string, RefundRowSummary[]>;
-  totalCount: number;
-}
-
-export interface RefundRowSummary {
-  id: string;
-  date: string;
-  /** Cash that actually arrived (the refund's own amount and asset). */
-  amount: string;
-  assetId: string;
-  /** Portion offsetting the original expense, in the original's asset. */
-  appliedAmount: string;
-}
-
-export interface AccountBalanceAggregateRow {
-  accountId: string;
-  assetId: string;
-  amounts: string[];
-}
-
-export interface DashboardTransactionBalanceAggregateRow {
-  assetId: string;
-  amounts: string[];
-}
-
-/** Transaction-only slice of the dashboard read model.
- *
- * Amounts remain decimal strings so the caller can sum and convert them with
- * @zichan/core instead of losing precision in SQLite or JavaScript numbers.
- */
-export interface DashboardTransactionReadModel {
-  balanceAggregates: DashboardTransactionBalanceAggregateRow[];
-  reportAggregates: TransactionReportAggregateRow[];
-  recentTransactions: import('@zichan/core').Transaction[];
-}
-
-export interface AccountLedgerReadRow {
-  transaction?: import('@zichan/core').Transaction;
-  conversion?: {
-    chain: import('@zichan/core').ConversionChain;
-    step: import('@zichan/core').ConversionStep;
-  };
-  entryId: string;
-  date: string;
-  assetId: string;
-  postingAmount: string;
-  balance: string;
-  reconciliationStatus: import('@zichan/core').TransactionStatus | 'partially_reconciled' | 'reconciled';
-}
-
-export interface AccountLedgerPage {
-  rows: AccountLedgerReadRow[];
-  totalCount: number;
-  hasMore: boolean;
-  nextCursor?: import('@zichan/core').QueryCursor;
-  nextStartingBalances: Record<string, string>;
-}
-
-export interface ScheduledExecutionClaimInput {
-  id: string;
-  scheduleId: string;
-  occurrenceIndex: number;
-  occurrenceDate: string;
-  transactionId: string;
-  createdAt: string;
-  attemptedAt: string;
-  leaseUntil: string;
-  forceRetry?: boolean;
-}
-
-export type ScheduledExecutionClaimResult =
-  | { state: 'claimed'; execution: import('@zichan/core').ScheduledExecution; token: string }
-  | { state: 'created' | 'skipped' | 'busy' | 'retry_wait'; execution: import('@zichan/core').ScheduledExecution };
-
-const SCHEDULED_EXECUTION_CLAIM_PREFIX = '__zichan_scheduled_execution_claim__:';
-
-function scheduledExecutionClaimMarker(token: string): string {
-  return `${SCHEDULED_EXECUTION_CLAIM_PREFIX}${token}`;
-}
-
-function isScheduledExecutionClaimMarker(value: string | undefined): boolean {
-  return value?.startsWith(SCHEDULED_EXECUTION_CLAIM_PREFIX) ?? false;
-}
-
-export function isScheduledExecutionClaim(
-  execution: import('@zichan/core').ScheduledExecution | null | undefined,
-): boolean {
-  return !!execution
-    && !execution.isDeleted
-    && execution.status === 'failed'
-    && isScheduledExecutionClaimMarker(execution.lastError);
-}
-
 function sqliteBusy(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /\b(?:SQLITE_)?BUSY\b|database is locked/i.test(message);
@@ -1336,537 +671,6 @@ function sqliteBusy(error: unknown): boolean {
 
 async function retryAfterContention(attempt: number): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, Math.min(100, 5 * (2 ** attempt))));
-}
-
-interface SqlFilter {
-  clauses: string[];
-  params: SqlParam[];
-}
-
-interface DecimalComparisonKey {
-  sign: -1 | 0 | 1;
-  /** Digits to the left of the decimal point after leading zeroes are removed. */
-  adjustedExponent: string;
-  /** Significant digits with both insignificant leading and trailing zeroes removed. */
-  significantDigits: string;
-}
-
-const SQLITE_INTEGER_MIN = -9_223_372_036_854_775_808n;
-const SQLITE_INTEGER_MAX = 9_223_372_036_854_775_807n;
-
-/**
- * Build a comparison key without ever coercing a financial value through a JS
- * number. The exponent is kept as a decimal string until SQLite parses it as a
- * signed 64-bit INTEGER; values outside that explicit range are rejected rather
- * than silently saturating. decimal.js's finite exponent range is narrower, but
- * the additional guard documents and protects the storage-engine boundary.
- */
-function decimalComparisonKey(value: string): DecimalComparisonKey {
-  let decimal;
-  try {
-    decimal = D(value);
-  } catch {
-    throw new Error(`金额筛选值不是有效数字：${value}`);
-  }
-  if (!decimal.isFinite()) throw new Error(`金额筛选值不是有限数字：${value}`);
-  if (decimal.isZero()) return { sign: 0, adjustedExponent: '0', significantDigits: '0' };
-
-  const scientific = decimal.abs().toExponential();
-  const match = /^(\d)(?:\.(\d+))?e([+-]?\d+)$/.exec(scientific);
-  if (!match) throw new Error(`金额筛选值无法标准化：${value}`);
-  const significantDigits = `${match[1]}${match[2] ?? ''}`.replace(/0+$/, '') || '0';
-  const adjustedExponent = BigInt(match[3]!) + 1n;
-  if (adjustedExponent < SQLITE_INTEGER_MIN || adjustedExponent > SQLITE_INTEGER_MAX) {
-    throw new Error(`金额筛选值指数超出 SQLite 精确比较范围：${value}`);
-  }
-  return {
-    sign: decimal.isNegative() ? -1 : 1,
-    adjustedExponent: adjustedExponent.toString(),
-    significantDigits,
-  };
-}
-
-/**
- * SQLite has no built-in arbitrary-precision decimal type. Amounts are valid,
- * positive decimal strings, so compare their exact scientific representation as
- * `(adjusted exponent, significant digits)`. This works for fixed and exponent
- * notation and uses only SQLite text/integer functions shared by node:sqlite,
- * sql.js and Tauri SQLite.
- */
-function positiveDecimalSqlParts(expression: string): {
-  adjustedExponent: string;
-  significantDigits: string;
-} {
-  const raw = `LOWER(TRIM(COALESCE(${expression}, '0')))`;
-  const unsigned = `CASE WHEN SUBSTR(${raw}, 1, 1) = '+' THEN SUBSTR(${raw}, 2) ELSE ${raw} END`;
-  const exponentPosition = `INSTR(${unsigned}, 'e')`;
-  const mantissa = `CASE WHEN ${exponentPosition} > 0 THEN SUBSTR(${unsigned}, 1, ${exponentPosition} - 1) ELSE ${unsigned} END`;
-  const exponent = `CASE WHEN ${exponentPosition} > 0 THEN CAST(SUBSTR(${unsigned}, ${exponentPosition} + 1) AS INTEGER) ELSE 0 END`;
-  const decimalPosition = `INSTR(${mantissa}, '.')`;
-  const integerDigits = `CASE WHEN ${decimalPosition} > 0 THEN ${decimalPosition} - 1 ELSE LENGTH(${mantissa}) END`;
-  const digits = `REPLACE(${mantissa}, '.', '')`;
-  const withoutLeadingZeroes = `LTRIM(${digits}, '0')`;
-  const leadingZeroes = `(LENGTH(${digits}) - LENGTH(${withoutLeadingZeroes}))`;
-  const canonicalDigits = `RTRIM(${withoutLeadingZeroes}, '0')`;
-  return {
-    adjustedExponent: `(${integerDigits} + ${exponent} - ${leadingZeroes})`,
-    significantDigits: `CASE WHEN ${canonicalDigits} = '' THEN '0' ELSE ${canonicalDigits} END`,
-  };
-}
-
-function exactPositiveDecimalPredicate(
-  expression: string,
-  operator: '=' | '>=' | '<=',
-  value: string,
-  params: SqlParam[],
-): string {
-  const key = decimalComparisonKey(value);
-  // Persisted transaction amounts are strictly positive. Handling non-positive
-  // filter bounds here keeps zero separate from the scientific magnitude tuple.
-  if (key.sign <= 0) {
-    if (operator === '>=') return '1 = 1';
-    return '0 = 1';
-  }
-  const stored = positiveDecimalSqlParts(expression);
-  params.push(key.adjustedExponent, key.significantDigits);
-  return `((${stored.adjustedExponent}, ${stored.significantDigits}) ${operator} (CAST(? AS INTEGER), ?))`;
-}
-
-const TRANSACTION_REPORT_DATE_SQL =
-  "CASE WHEN t.type = 'refund' THEN COALESCE(t.refund_effect_date, t.date) ELSE t.date END";
-
-const TRANSACTION_PAYMENT_TIME_KEY_SQL = `CASE
-  WHEN t.occurred_at_utc IS NOT NULL AND t.occurred_at_utc <> '' THEN t.occurred_at_utc
-  WHEN t.time IS NOT NULL AND t.time <> '' THEN
-    t.date || 'T' || CASE WHEN LENGTH(t.time) = 5 THEN t.time || ':00' ELSE t.time END || '.000Z'
-  ELSE ''
-END`;
-
-const TRANSACTION_TIME_SORT_KEY_SQL = `(CASE
-  WHEN (t.occurred_at_utc IS NOT NULL AND t.occurred_at_utc <> '') OR (t.time IS NOT NULL AND t.time <> '') THEN '1'
-  ELSE '0'
-END || '|' || ${TRANSACTION_PAYMENT_TIME_KEY_SQL} || '|' || COALESCE(t.created_at, ''))`;
-
-const TRANSACTION_BROWSE_SORT_KEY_SQL = `(${TRANSACTION_REPORT_DATE_SQL} || '|' || ${TRANSACTION_TIME_SORT_KEY_SQL})`;
-
-function transactionBrowseSortKey(transaction: import('@zichan/core').Transaction): string {
-  const reportDate = transaction.type === 'refund'
-    ? transaction.refundEffectDate ?? transaction.date
-    : transaction.date;
-  const occurredAtUtc = transaction.occurredAtUtc ?? '';
-  const time = transaction.time ?? '';
-  const paymentTimeKey = occurredAtUtc
-    ? occurredAtUtc
-    : time
-      ? `${transaction.date}T${time.length === 5 ? `${time}:00` : time}.000Z`
-      : '';
-  const hasTime = paymentTimeKey ? '1' : '0';
-  return `${reportDate}|${hasTime}|${paymentTimeKey}|${transaction.createdAt ?? ''}`;
-}
-
-function accountPostingIncludedSql(column: string): string {
-  const assetColumn = column === 't.transfer_account_id' ? 'COALESCE(t.transfer_asset_id, t.asset_id)' : 't.asset_id';
-  return `NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = ${column} AND a.is_deleted = 0 AND (
-    (a.kind = 'other' AND a.purpose IS NULL)
-    OR (a.balance_start_at IS NOT NULL AND a.opening_asset_id = ${assetColumn} AND NOT (
-      CASE WHEN t.balance_timing_account_id = a.id AND t.balance_timing IS NOT NULL THEN t.balance_timing = 'after'
-      WHEN t.occurred_at_utc IS NOT NULL THEN t.occurred_at_utc >= a.balance_start_at
-      ELSE t.date > a.balance_start_date END
-    ))))`;
-}
-const OPENING_POSTINGS_SQL = `SELECT id AS account_id, opening_asset_id AS asset_id, opening_balance AS posting_amount
-  FROM accounts WHERE is_deleted = 0 AND opening_balance IS NOT NULL AND NOT (kind = 'other' AND purpose IS NULL)`;
-
-const TRANSACTION_POSTINGS_CTE = `postings AS (
-  SELECT t.id AS transaction_id, '0' AS posting_side, t.date AS posting_date, t.asset_id AS asset_id,
-         t.account_id AS account_id,
-         CASE
-           WHEN t.type IN ('income', 'refund') THEN t.amount
-           WHEN t.type = 'adjustment' AND t.adjustment_direction <> 'decrease' THEN t.amount
-           ELSE CASE WHEN substr(t.amount, 1, 1) = '-' THEN t.amount ELSE '-' || t.amount END
-         END AS posting_amount
-  FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
-    AND t.account_id IS NOT NULL AND ${accountPostingIncludedSql('t.account_id')}
-  UNION ALL
-  SELECT t.id AS transaction_id, '1' AS posting_side, t.date AS posting_date,
-         COALESCE(t.transfer_asset_id, t.asset_id) AS asset_id,
-         t.transfer_account_id AS account_id,
-         COALESCE(t.transfer_amount, t.amount) AS posting_amount
-  FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
-    AND t.type = 'transfer' AND t.transfer_account_id IS NOT NULL AND ${accountPostingIncludedSql('t.transfer_account_id')}
-)`;
-
-/** Dashboard balances include account-less postings but exclude the special
- * equity/opening accounts, matching apps/web's financialPostings contract. */
-const DASHBOARD_TRANSACTION_POSTINGS_CTE = `dashboard_postings AS (
-  SELECT t.asset_id AS asset_id,
-         CASE
-           WHEN t.type IN ('income', 'refund') THEN t.amount
-           WHEN t.type = 'adjustment' AND t.adjustment_direction <> 'decrease' THEN t.amount
-           ELSE CASE WHEN substr(t.amount, 1, 1) = '-' THEN t.amount ELSE '-' || t.amount END
-         END AS posting_amount
-  FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
-    AND ${accountPostingIncludedSql('t.account_id')}
-  UNION ALL
-  SELECT COALESCE(t.transfer_asset_id, t.asset_id) AS asset_id,
-         COALESCE(t.transfer_amount, t.amount) AS posting_amount
-  FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
-    AND t.type = 'transfer'
-    AND ${accountPostingIncludedSql('t.transfer_account_id')}
-)`;
-
-const TRANSACTION_RECONCILIATION_STATUS_SQL = `CASE
-  WHEN EXISTS (
-    SELECT 1
-    FROM reconciliation_items ri
-    JOIN reconciliation_sessions rs ON rs.id = ri.reconciliation_id
-    WHERE ri.transaction_id = t.id AND ri.is_deleted = 0
-      AND rs.is_deleted = 0 AND rs.status = 'closed'
-  ) THEN CASE
-    WHEN t.type = 'transfer'
-      AND t.transfer_account_id IS NOT NULL
-      AND (
-        COALESCE(t.account_id, '') <> COALESCE(t.transfer_account_id, '')
-        OR COALESCE(t.asset_id, '') <> COALESCE(t.transfer_asset_id, t.asset_id, '')
-      )
-      AND NOT (
-        EXISTS (
-          SELECT 1 FROM reconciliation_items ri
-          JOIN reconciliation_sessions rs ON rs.id = ri.reconciliation_id
-          WHERE ri.transaction_id = t.id AND ri.is_deleted = 0
-            AND rs.is_deleted = 0 AND rs.status = 'closed'
-            AND ri.account_id = t.account_id AND ri.asset_id = t.asset_id
-        )
-        AND EXISTS (
-          SELECT 1 FROM reconciliation_items ri
-          JOIN reconciliation_sessions rs ON rs.id = ri.reconciliation_id
-          WHERE ri.transaction_id = t.id AND ri.is_deleted = 0
-            AND rs.is_deleted = 0 AND rs.status = 'closed'
-            AND ri.account_id = t.transfer_account_id
-            AND ri.asset_id = COALESCE(t.transfer_asset_id, t.asset_id)
-        )
-      )
-      THEN 'partially_reconciled'
-    ELSE 'reconciled'
-  END
-  ELSE COALESCE(t.status, 'cleared')
-END`;
-
-function transactionValueSetSql(field: TransactionBrowseField): string {
-  if (field === 'date') return 'SELECT t.date AS value';
-  if (field === 'time') return 'SELECT t.time AS value';
-  if (field === 'type') {
-    return `SELECT t.type AS value UNION ALL SELECT CASE t.type
-      WHEN 'income' THEN '收入' WHEN 'expense' THEN '支出' WHEN 'transfer' THEN '转账'
-      WHEN 'refund' THEN '退款' WHEN 'adjustment' THEN '余额调整' END`;
-  }
-  if (field === 'category') {
-    return `SELECT t.category AS value
-      UNION ALL SELECT s.category FROM transaction_splits s
-        WHERE s.transaction_id = t.id AND s.is_deleted = 0
-      UNION ALL SELECT a.category_id FROM refund_allocations a
-        WHERE a.refund_transaction_id = t.id AND a.is_deleted = 0
-      UNION ALL SELECT c.name FROM categories c
-        WHERE c.is_deleted = 0 AND (
-          c.id = t.category
-          OR c.id IN (SELECT s.category FROM transaction_splits s WHERE s.transaction_id = t.id AND s.is_deleted = 0)
-          OR c.id IN (SELECT a.category_id FROM refund_allocations a WHERE a.refund_transaction_id = t.id AND a.is_deleted = 0)
-        )`;
-  }
-  if (field === 'parentCategory') {
-    return `SELECT c.parent_id AS value FROM categories c
-      WHERE c.is_deleted = 0 AND c.parent_id IS NOT NULL AND (
-        c.id = t.category
-        OR c.id IN (SELECT s.category FROM transaction_splits s WHERE s.transaction_id = t.id AND s.is_deleted = 0)
-        OR c.id IN (SELECT a.category_id FROM refund_allocations a WHERE a.refund_transaction_id = t.id AND a.is_deleted = 0)
-      )`;
-  }
-  if (field === 'amount') return 'SELECT t.amount AS value';
-  if (field === 'assetId') {
-    return `SELECT t.asset_id AS value
-      UNION ALL SELECT a.code FROM assets a WHERE a.id = t.asset_id AND a.is_deleted = 0`;
-  }
-  if (field === 'accountId') {
-    return `SELECT t.account_id AS value
-      UNION ALL SELECT t.transfer_account_id
-      UNION ALL SELECT a.name FROM accounts a
-        WHERE a.is_deleted = 0 AND a.id IN (t.account_id, t.transfer_account_id)`;
-  }
-  if (field === 'payeeId') {
-    return `SELECT t.payee_id AS value
-      UNION ALL SELECT COALESCE(p.name, t.merchant) FROM (SELECT 1) seed
-        LEFT JOIN payees p ON p.id = t.payee_id AND p.is_deleted = 0`;
-  }
-  if (field === 'merchant') {
-    return `SELECT t.merchant AS value
-      UNION ALL SELECT COALESCE(p.name, t.merchant) FROM (SELECT 1) seed
-        LEFT JOIN payees p ON p.id = t.payee_id AND p.is_deleted = 0`;
-  }
-  if (field === 'description') return 'SELECT t.description AS value';
-  if (field === 'note') return 'SELECT t.note AS value';
-  if (field === 'tagId') {
-    return `SELECT j.value AS value FROM json_each(COALESCE(t.tag_ids, '[]')) j
-      UNION ALL SELECT TRIM(COALESCE(tag.group_name || ' ', '') || tag.name)
-        FROM json_each(COALESCE(t.tag_ids, '[]')) j
-        JOIN transaction_tags tag ON tag.id = j.value AND tag.is_deleted = 0`;
-  }
-  if (field === 'locationId') {
-    return `SELECT t.location_id AS value
-      UNION ALL SELECT t.location_name
-      UNION ALL SELECT l.name FROM transaction_locations l WHERE l.id = t.location_id AND l.is_deleted = 0
-      UNION ALL SELECT l.address FROM transaction_locations l WHERE l.id = t.location_id AND l.is_deleted = 0`;
-  }
-  if (field === 'status') {
-    return `SELECT ${TRANSACTION_RECONCILIATION_STATUS_SQL} AS value
-      UNION ALL SELECT CASE ${TRANSACTION_RECONCILIATION_STATUS_SQL}
-        WHEN 'pending' THEN '待确认' WHEN 'cleared' THEN '已清算'
-        WHEN 'partially_reconciled' THEN '部分对账' WHEN 'reconciled' THEN '已对账' END`;
-  }
-  return `SELECT CASE WHEN EXISTS (
-    SELECT 1 FROM attachments a
-    WHERE a.entity_type = 'transaction' AND a.entity_id = t.id AND a.is_deleted = 0
-  ) THEN 'true' ELSE 'false' END AS value`;
-}
-
-function transactionConditionSql(
-  condition: TransactionBrowseCondition,
-  params: SqlParam[],
-): string {
-  const value = condition.value?.trim() ?? '';
-  const value2 = condition.value2?.trim() ?? '';
-  const set = transactionValueSetSql(condition.field);
-  const nonEmpty = `TRIM(COALESCE(CAST(v.value AS TEXT), '')) <> ''`;
-  if (condition.op === 'empty') return `NOT EXISTS (SELECT 1 FROM (${set}) v WHERE ${nonEmpty})`;
-  if (condition.op === 'not_empty') return `EXISTS (SELECT 1 FROM (${set}) v WHERE ${nonEmpty})`;
-  if (!value && condition.op !== 'between') return '1 = 1';
-  if (condition.op === 'in') {
-    const values = value.split(/[\n,，]+/).map((item) => item.trim().toLowerCase()).filter(Boolean);
-    if (!values.length) return '1 = 1';
-    if (condition.field === 'amount') {
-      const predicates = values.map((item) => exactPositiveDecimalPredicate('v.value', '=', item, params));
-      return `EXISTS (SELECT 1 FROM (${set}) v WHERE ${predicates.map((item) => `(${item})`).join(' OR ')})`;
-    }
-    params.push(...values);
-    return `EXISTS (SELECT 1 FROM (${set}) v
-      WHERE LOWER(TRIM(COALESCE(CAST(v.value AS TEXT), ''))) IN (${values.map(() => '?').join(', ')}))`;
-  }
-  if (condition.op === 'eq' || condition.op === 'neq') {
-    const predicate = condition.field === 'amount'
-      ? exactPositiveDecimalPredicate('v.value', '=', value, params)
-      : (() => {
-        params.push(value.toLowerCase());
-        return "LOWER(TRIM(COALESCE(CAST(v.value AS TEXT), ''))) = ?";
-      })();
-    const exists = `EXISTS (SELECT 1 FROM (${set}) v WHERE ${predicate})`;
-    return condition.op === 'neq' ? `NOT ${exists}` : exists;
-  }
-  if (condition.op === 'contains' || condition.op === 'not_contains') {
-    params.push(value.toLowerCase());
-    const exists = `EXISTS (SELECT 1 FROM (${set}) v
-      WHERE INSTR(LOWER(COALESCE(CAST(v.value AS TEXT), '')), ?) > 0)`;
-    return condition.op === 'not_contains' ? `NOT ${exists}` : exists;
-  }
-  if (condition.op === 'between' && (!value || !value2)) return '1 = 1';
-  const numeric = condition.field === 'amount';
-  const comparable = "TRIM(COALESCE(CAST(v.value AS TEXT), ''))";
-  if (condition.op === 'gte' || condition.op === 'lte') {
-    if (numeric) {
-      const predicate = exactPositiveDecimalPredicate(
-        'v.value',
-        condition.op === 'gte' ? '>=' : '<=',
-        value,
-        params,
-      );
-      return `EXISTS (SELECT 1 FROM (${set}) v WHERE ${predicate})`;
-    }
-    params.push(value);
-    return `EXISTS (SELECT 1 FROM (${set}) v WHERE ${comparable} ${condition.op === 'gte' ? '>=' : '<='} ?)`;
-  }
-  if (numeric) {
-    const lower = exactPositiveDecimalPredicate('v.value', '>=', value, params);
-    const upper = exactPositiveDecimalPredicate('v.value', '<=', value2, params);
-    return `EXISTS (SELECT 1 FROM (${set}) v WHERE ${lower} AND ${upper})`;
-  }
-  params.push(value, value2);
-  return `EXISTS (SELECT 1 FROM (${set}) v WHERE ${comparable} >= ? AND ${comparable} <= ?)`;
-}
-
-function transactionBrowseFilter(input: TransactionBrowseInput, includeCursor: boolean): SqlFilter {
-  const clauses = ['t.is_deleted = 0'];
-  const params: SqlParam[] = [];
-  if (input.recordState !== 'all') {
-    clauses.push("COALESCE(t.record_state, 'active') = ?");
-    params.push(input.recordState ?? 'active');
-  }
-  if (input.from) {
-    clauses.push(`${TRANSACTION_REPORT_DATE_SQL} >= ?`);
-    params.push(input.from);
-  }
-  if (input.to) {
-    clauses.push(`${TRANSACTION_REPORT_DATE_SQL} <= ?`);
-    params.push(input.to);
-  }
-  if (input.type) {
-    clauses.push('t.type = ?');
-    params.push(input.type);
-  }
-  if (input.excludeTypes?.length) {
-    clauses.push(`t.type NOT IN (${input.excludeTypes.map(() => '?').join(', ')})`);
-    params.push(...input.excludeTypes);
-  }
-  if (input.category) {
-    clauses.push(`EXISTS (SELECT 1 FROM (${transactionValueSetSql('category')}) cv
-      WHERE cv.value = ?)`);
-    params.push(input.category);
-  }
-  if (input.parentCategory) {
-    clauses.push(`EXISTS (SELECT 1 FROM (${transactionValueSetSql('parentCategory')}) cv
-      WHERE cv.value = ?)`);
-    params.push(input.parentCategory);
-  }
-  if (input.accountId) {
-    clauses.push('(t.account_id = ? OR t.transfer_account_id = ?)');
-    params.push(input.accountId, input.accountId);
-  }
-  if (input.payeeId) {
-    clauses.push('t.payee_id = ?');
-    params.push(input.payeeId);
-  }
-  if (input.tagId) {
-    clauses.push(`EXISTS (SELECT 1 FROM json_each(COALESCE(t.tag_ids, '[]')) tag WHERE tag.value = ?)`);
-    params.push(input.tagId);
-  }
-  if (input.status) {
-    clauses.push(`${TRANSACTION_RECONCILIATION_STATUS_SQL} = ?`);
-    params.push(input.status);
-  }
-  if (input.amountMin?.trim()) {
-    clauses.push(exactPositiveDecimalPredicate('t.amount', '>=', input.amountMin.trim(), params));
-  }
-  if (input.amountMax?.trim()) {
-    clauses.push(exactPositiveDecimalPredicate('t.amount', '<=', input.amountMax.trim(), params));
-  }
-  const search = input.search?.trim().toLowerCase();
-  if (search) {
-    const like = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
-    clauses.push(`(
-      LOWER(COALESCE(t.description, '')) LIKE ? ESCAPE '\\'
-      OR LOWER(COALESCE(t.merchant, '')) LIKE ? ESCAPE '\\'
-      OR LOWER(COALESCE(t.note, '')) LIKE ? ESCAPE '\\'
-      OR EXISTS (SELECT 1 FROM payees p WHERE p.id = t.payee_id AND p.is_deleted = 0 AND LOWER(p.name) LIKE ? ESCAPE '\\')
-      OR EXISTS (SELECT 1 FROM transaction_locations l WHERE l.id = t.location_id AND l.is_deleted = 0
-        AND (LOWER(l.name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(l.address, '')) LIKE ? ESCAPE '\\'))
-      OR EXISTS (
-        SELECT 1 FROM json_each(COALESCE(t.tag_ids, '[]')) j
-        JOIN transaction_tags tag ON tag.id = j.value AND tag.is_deleted = 0
-        WHERE LOWER(COALESCE(tag.group_name || ' ', '') || tag.name) LIKE ? ESCAPE '\\'
-      )
-    )`);
-    params.push(like, like, like, like, like, like, like);
-  }
-  const groups = input.advanced?.groups
-    .map((group) => group.conditions.filter((condition) => condition.field && condition.op))
-    .filter((conditions) => conditions.length);
-  if (groups?.length) {
-    const groupSql = groups.map((conditions) =>
-      `(${conditions.map((condition) => transactionConditionSql(condition, params)).join(' AND ')})`);
-    clauses.push(`(${groupSql.join(' OR ')})`);
-  }
-  if (includeCursor && input.cursor) {
-    clauses.push(`(${TRANSACTION_BROWSE_SORT_KEY_SQL} < ? OR (${TRANSACTION_BROWSE_SORT_KEY_SQL} = ? AND t.id < ?))`);
-    params.push(input.cursor.value as SqlParam, input.cursor.value as SqlParam, input.cursor.id);
-  }
-  return { clauses, params };
-}
-
-async function tombstonePurgePreview(
-  driver: SqlDriver,
-  cutoffIso: string,
-): Promise<TombstonePurgePreview> {
-  const activeReplicas = await driver.all<{ replica_key: string }>(
-    'SELECT replica_key FROM sync_replica_state WHERE retired_at IS NULL ORDER BY replica_key',
-  );
-  const eligible: TombstonePurgeCandidate[] = [];
-  const blocked: BlockedTombstone[] = [];
-  let candidates = 0;
-  for (const spec of Object.values(TABLES) as TableSpec[]) {
-    const entityType = ENTITY_TYPE_BY_TABLE.get(spec.name);
-    if (!entityType) throw new Error(`墓碑回收缺少 ${spec.name} 的实体类型映射`);
-    const rows = await driver.all<{ id: string; updated_at: string }>(
-      `SELECT id, updated_at FROM ${spec.name}
-       WHERE is_deleted = 1 AND updated_at < ? ORDER BY updated_at, id`,
-      [cutoffIso],
-    );
-    for (const row of rows) {
-      candidates += 1;
-      const candidate: TombstonePurgeCandidate = {
-        tableName: spec.name,
-        entityType,
-        entityId: row.id,
-        updatedAt: row.updated_at,
-      };
-      if (activeReplicas.length === 0 || SYNC_DERIVED_TYPES.has(entityType)) {
-        eligible.push(candidate);
-        continue;
-      }
-      const auditRow = await driver.get<{ commit_id: string }>(
-        `SELECT COALESCE(batch_id, id) AS commit_id
-         FROM operation_log
-         WHERE entity_type = ? AND entity_id = ?
-         ORDER BY rowid DESC LIMIT 1`,
-        [entityType, row.id],
-      );
-      if (!auditRow?.commit_id) {
-        blocked.push({
-          ...candidate,
-          reason: 'sync_commit_missing',
-          waitingReplicaKeys: activeReplicas.map((replica) => replica.replica_key),
-        });
-        continue;
-      }
-      const commit = await driver.get<{ sealed: number; state: string }>(
-        'SELECT sealed, state FROM sync_commits WHERE commit_id = ?',
-        [auditRow.commit_id],
-      );
-      if (!commit || Number(commit.sealed) !== 1 || commit.state === 'invalid' || commit.state === 'pending') {
-        blocked.push({
-          ...candidate,
-          reason: commit ? 'sync_commit_not_ready' : 'sync_commit_missing',
-          commitId: auditRow.commit_id,
-          waitingReplicaKeys: activeReplicas.map((replica) => replica.replica_key),
-        });
-        continue;
-      }
-      const acknowledged = new Set((await driver.all<{ replica_key: string }>(
-        'SELECT replica_key FROM sync_replica_acks WHERE commit_id = ?',
-        [auditRow.commit_id],
-      )).map((ack) => ack.replica_key));
-      const waitingReplicaKeys = activeReplicas
-        .map((replica) => replica.replica_key)
-        .filter((key) => !acknowledged.has(key));
-      if (waitingReplicaKeys.length) {
-        blocked.push({
-          ...candidate,
-          reason: 'awaiting_replicas',
-          commitId: auditRow.commit_id,
-          waitingReplicaKeys,
-        });
-      } else {
-        eligible.push(candidate);
-      }
-    }
-  }
-  return {
-    cutoffIso,
-    activeReplicaCount: activeReplicas.length,
-    candidates,
-    eligible,
-    blocked,
-  };
 }
 
 export class SqlLedgerStore implements LedgerStore {
@@ -2191,6 +995,10 @@ export class SqlLedgerStore implements LedgerStore {
       [range.from, range.to],
     );
     return rows.map((row) => ({ date: row.date, time: row.time ?? undefined, timePrecision: row.time_precision ?? undefined, category: row.category, count: Number(row.uses) }));
+  }
+
+  get inTransaction(): boolean {
+    return Boolean(this.ctx.pendingChanges);
   }
 
   subscribe(listener: StoreChangeListener): () => void {
@@ -4416,3 +3224,4 @@ export async function createLedgerStore(
   await store.migrate();
   return store;
 }
+
