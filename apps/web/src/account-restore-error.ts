@@ -1,4 +1,6 @@
-import { HttpRequestError } from '@zichan/db';
+import {
+  HttpRequestError,
+} from '@zichan/db/sync';
 
 /** An authentication/identity/format failure is never a reason to bypass online validation. */
 export function canOfferOfflineCache(error: unknown): boolean {

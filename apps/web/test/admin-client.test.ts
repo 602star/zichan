@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminClient, AdminError, adminBaseUrls, resolveAdminBaseUrl } from '../src/admin/client.js';
 import { adminBasePath, adminHref, parseAdminPath } from '../src/admin/router.js';
-import { completeMfaLogin, fetchAuthMe, loginAccount, MfaRequiredError, refreshAccountSession, registerAccount } from '@zichan/db';
+import { completeMfaLogin, fetchAuthMe, loginAccount, MfaRequiredError, refreshAccountSession, registerAccount } from '@zichan/db/sync';
 
-vi.mock('@zichan/db', () => ({
+vi.mock('@zichan/db/sync', () => ({
   fetchAuthMe: vi.fn(),
   loginAccount: vi.fn(),
   refreshAccountSession: vi.fn(),

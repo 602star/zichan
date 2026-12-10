@@ -1,6 +1,15 @@
 import { decryptBackupBytes, sha256Bytes, type LedgerCryptoSession } from '@zichan/core';
-import { assertCurrentSchema, CURRENT_SCHEMA_VERSION, HttpRequestError, ledgerOpenContext, MAX_LEDGER_OPEN_BYTES, requestJson,
-  type LedgerOpenSnapshot } from '@zichan/db';
+import {
+  assertCurrentSchema,
+  CURRENT_SCHEMA_VERSION,
+  ledgerOpenContext,
+  MAX_LEDGER_OPEN_BYTES,
+  type LedgerOpenSnapshot,
+} from '@zichan/db';
+import {
+  HttpRequestError,
+  requestJson,
+} from '@zichan/db/sync';
 import { SqlJsDriver } from './db/sqljs-driver.js';
 import { authenticateSyncProfile } from './sync-auth.js';
 import { buildSyncBaseUrl, type SyncConnection } from './sync-config.js';

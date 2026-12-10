@@ -6,8 +6,21 @@ import { gzip, gunzip } from 'node:zlib';
 import { setImmediate as yieldToRequests } from 'node:timers/promises';
 import { decryptBackupBytes, decryptJson, encryptBackupBytes, unlockLedgerKeyEnvelope, wireSyncCommit,
   type LedgerKeyEnvelope } from '@zichan/core';
-import { applyPendingCommits, checkConsistency, connectReplica, createLedgerStore, CURRENT_SCHEMA_VERSION,
-  ledgerOpenContext, MAX_LEDGER_OPEN_BYTES, pullReplica, type CommitTransport, type LedgerOpenSnapshot, type SqlDriver } from '@zichan/db';
+import {
+  checkConsistency,
+  createLedgerStore,
+  CURRENT_SCHEMA_VERSION,
+  ledgerOpenContext,
+  MAX_LEDGER_OPEN_BYTES,
+  type LedgerOpenSnapshot,
+  type SqlDriver,
+} from '@zichan/db';
+import {
+  applyPendingCommits,
+  connectReplica,
+  pullReplica,
+  type CommitTransport,
+} from '@zichan/db/sync';
 import { NodeSqliteDriver } from '@zichan/db/node';
 import { openCustodySecret } from './key-custody.js';
 import { ServerStoreError, type SyncServerStore } from './store.js';

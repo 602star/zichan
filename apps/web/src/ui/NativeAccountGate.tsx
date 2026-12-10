@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { requestJson, HttpRequestError, type SyncAuthSession } from '@zichan/db';
+import {
+  requestJson,
+  HttpRequestError,
+  type SyncAuthSession,
+} from '@zichan/db/sync';
 import { AccountLedgerGate } from './AccountLedgerGate.js';
 import { FirstServerConnectionGate } from './FirstServerConnectionGate.js';
 import { buildSyncBaseUrl, loadSyncConnections, saveSyncConnections, type SyncConnection } from '../sync-config.js';

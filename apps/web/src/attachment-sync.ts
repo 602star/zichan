@@ -11,8 +11,10 @@ import {
 import {
   type AttachmentReplicaBlobRow,
   type SqlLedgerStore,
-  type SyncReplicaIdentity,
 } from '@zichan/db';
+import {
+  type SyncReplicaIdentity,
+} from '@zichan/db/sync';
 import {
   attachmentStorageStatus,
   hashAttachmentBlob,

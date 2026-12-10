@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { formatDateTime } from '../format.js';
-import { requestJson, type SqlLedgerStore, type SyncReplicaIdentity } from '@zichan/db';
+import {
+  type SqlLedgerStore,
+} from '@zichan/db';
+import {
+  requestJson,
+  type SyncReplicaIdentity,
+} from '@zichan/db/sync';
 import { saveLedgerBackup } from '../db/backups.js';
 import { authenticateSyncProfile } from '../sync-auth.js';
 import { buildSyncBaseUrl, loadSyncConnections, saveSyncConnections, type SyncConnection } from '../sync-config.js';

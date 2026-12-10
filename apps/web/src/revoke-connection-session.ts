@@ -1,4 +1,6 @@
-import { requestJson } from '@zichan/db';
+import {
+  requestJson,
+} from '@zichan/db/sync';
 import { buildSyncBaseUrl, type ServerCredential, type SyncConnection } from './sync-config.js';
 
 /** Never send credentials to an edited endpoint until its pinned identity is verified. */

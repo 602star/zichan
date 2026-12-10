@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { formatDateTime } from '../format.js';
-import { fetchAuthMe, loginAccount, registerAccount, requestJson } from '@zichan/db';
+import {
+  fetchAuthMe,
+  loginAccount,
+  registerAccount,
+  requestJson,
+} from '@zichan/db/sync';
 import { accountProtection } from '../account-protection.js';
 import { authenticateSyncProfile } from '../sync-auth.js';
 import { buildSyncBaseUrl, loadSyncConnections } from '../sync-config.js';

@@ -92,4 +92,25 @@ export default [
       }],
     },
   },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/sync-server/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [
+          {
+            name: '@zichan/db',
+            importNames: [
+              'requestJson', 'HttpRequestError', 'httpCommitTransport', 'assertSecureSyncUrl',
+              'isLocalNetworkSyncUrl', 'registerAccount', 'loginAccount', 'completeMfaLogin',
+              'MfaRequiredError', 'refreshAccountSession', 'fetchAuthMe', 'fetchLedgerKeyEnvelope',
+              'putLedgerKeyEnvelope', 'applyPendingCommits', 'retryInvalidCommits', 'connectReplica',
+              'pullReplica', 'pushReplica', 'syncReplica', 'syncReplicas', 'resolveConflictGroup',
+              'memoryCommitTransport', 'replicaKey', 'aggregateKey',
+            ],
+            message: 'Import sync transport and protocol helpers from @zichan/db/sync instead of @zichan/db.',
+          },
+        ],
+      }],
+    },
+  },
 ];

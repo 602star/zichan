@@ -1,20 +1,22 @@
 import { unlockLedgerKeyEnvelope, type LedgerCryptoSession, type LedgerKeyEnvelope } from '@zichan/core';
 import {
-  assertSecureSyncUrl,
   checkConsistency,
   createLedgerStore,
   exportLedger,
-  fetchLedgerKeyEnvelope,
-  httpCommitTransport,
   importLedger,
   preflightImport,
-  syncReplicas,
-  type CommitTransport,
   type DeviceRecoveryState,
   type LedgerBackup,
-  type SyncReplicaIdentity,
   type SqlLedgerStore,
 } from '@zichan/db';
+import {
+  assertSecureSyncUrl,
+  fetchLedgerKeyEnvelope,
+  httpCommitTransport,
+  syncReplicas,
+  type CommitTransport,
+  type SyncReplicaIdentity,
+} from '@zichan/db/sync';
 import { SqlJsDriver } from './db/sqljs-driver.js';
 import { clientIdentity } from './client-identity.js';
 import { measureStartupStage, recordStartupCount, recordStartupTiming } from './startup-timing.js';

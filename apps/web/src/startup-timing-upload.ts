@@ -1,4 +1,6 @@
-import { requestJson } from '@zichan/db';
+import {
+  requestJson,
+} from '@zichan/db/sync';
 import { newId } from '@zichan/core';
 import { authenticateSyncProfile, hasAccountSession } from './sync-auth.js';
 import { runtimeCredential } from './credential-vault.js';

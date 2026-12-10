@@ -1,5 +1,7 @@
 import { sha256Bytes, sha256Json } from '@zichan/core';
-import { assertSecureSyncUrl } from '@zichan/db';
+import {
+  assertSecureSyncUrl,
+} from '@zichan/db/sync';
 import {
   readBackupArchiveHeader,
   type BackupArchiveHeader,

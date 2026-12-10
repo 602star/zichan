@@ -1,5 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { fetchAuthMe, refreshAccountSession, requestJson, HttpRequestError, type SyncAuthSession } from '@zichan/db';
+import {
+  fetchAuthMe,
+  refreshAccountSession,
+  requestJson,
+  HttpRequestError,
+  type SyncAuthSession,
+} from '@zichan/db/sync';
 import { canOfferOfflineCache } from './account-restore-error.js';
 import { activateWebAccount, accountLocalStorage, accountStorageKey, webLedgerNamespace,
   WEB_ACCOUNT_BINDING_KEY } from './account-storage.js';

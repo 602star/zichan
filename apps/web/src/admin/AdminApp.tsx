@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Activity, Bell, Database, ExternalLink, Eye, EyeOff, Globe, HardDrive, LayoutDashboard, ListTodo, LogOut, Menu, Monitor, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, Users, X, type LucideIcon } from 'lucide-react';
-import { MfaRequiredError, type SyncAuthMe } from '@zichan/db';
+import {
+  MfaRequiredError,
+  type SyncAuthMe,
+} from '@zichan/db/sync';
 import {
   appearanceTokens,
   APPEARANCE_CHANGED_EVENT,

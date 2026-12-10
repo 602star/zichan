@@ -1,4 +1,6 @@
-import { requestJson } from '@zichan/db';
+import {
+  requestJson,
+} from '@zichan/db/sync';
 import { unlockLedgerKeyEnvelope, type LedgerKeyEnvelope, type LedgerCryptoSession } from '@zichan/core';
 import { authenticateSyncProfile } from './sync-auth.js';
 import { buildSyncBaseUrl, patchSavedSyncConnection, type SyncConnection } from './sync-config.js';

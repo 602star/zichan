@@ -2,6 +2,17 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-10 — 工程减耦深化：单测补齐、`@zichan/db/sync` 全量迁移与 `repository`/`admin` 拆分
+
+- 补齐 3 套确定性单元测试：
+  - `packages/db/test/asset-cost-cache.test.ts`：覆盖 `readAssetCostState` 重复读缓存命中、无关表（`payees`）写入不失效、成本相关表写入失效及事务内绕过缓存。
+  - `apps/web/test/snapshot-cache.test.ts`：覆盖 `loadSnapshot` 按表粒度缓存失效及 `loadLedgerReferenceData` 低频主数据缓存。
+  - `apps/sync-server/test/ledger-materializer.test.ts`：覆盖 `LedgerMaterializer` 并发单飞去重、`headSeq` LRU 命中、新 Commit 推进失效与 `clear()`。
+- 完成 `apps/web/src` 与 `apps/sync-server/src` 全部 29 个文件的 `@zichan/db/sync` 迁移，并在 `tools/eslint/eslint.config.mjs` 新增防回流规则，禁止应用代码再从 `@zichan/db` 根入口导入同步传输与协议符号。
+- 将 `packages/db/src/repository.ts` 中的重型只读 SQL 报表与流水浏览聚合查询抽入 `packages/db/src/repository/read-models.ts`（`SqlReadModelQueries`），主仓储文件累计从 4,418 行精简至 ~2,350 行。
+- 将 `apps/sync-server/src/admin.ts`（1,955 行）拆分为薄装配层与 `apps/sync-server/src/routes/admin/` 下 5 个子域模块（`helpers`、`ops-updates`、`monitoring`、`settings-audit`、`users-invites`）；从 `apps/web/src/screens/Settings.tsx` 拆出独立 `settings/AppearanceSection.tsx`。
+- 校验：`npm run release:check`、`npm run test:scripts`、`npm run test:release`、`npm run build:server`、`npm run typecheck`、`npm run lint`、`npm test -w @zichan/core`（26 文件 211 项）、`npm test -w @zichan/db`（30 文件 249 项）、`npm test -w @zichan/web`（146 文件 1,096 项）及 `sync-server` 管理/重放定向测试（4 文件 45 项）全部通过。
+
 ## 2026-12-10 — 分三阶段工程架构优化与减耦重构（1A–3C）
 
 - **阶段一（包内垂直拆分、跨端契约统一与架构护栏）**：

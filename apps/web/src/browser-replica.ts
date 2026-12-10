@@ -1,5 +1,11 @@
 import { encryptJson, sha256Json, wireSyncCommit } from '@zichan/core';
-import { loginAccount, type SqlLedgerStore, type SyncReplicaIdentity } from '@zichan/db';
+import {
+  type SqlLedgerStore,
+} from '@zichan/db';
+import {
+  loginAccount,
+  type SyncReplicaIdentity,
+} from '@zichan/db/sync';
 import { accountProtection, protectionRequest } from './account-protection.js';
 import { requireLedgerCryptoSession, storedLedgerKeyEnvelope } from './ledger-key-vault.js';
 import { authenticateSyncProfile } from './sync-auth.js';

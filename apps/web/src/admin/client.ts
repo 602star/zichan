@@ -1,4 +1,14 @@
-import { completeMfaLogin, fetchAuthMe, loginAccount, MfaRequiredError, refreshAccountSession, registerAccount, type MfaChallenge, type SyncAuthMe, type SyncAuthSession } from '@zichan/db';
+import {
+  completeMfaLogin,
+  fetchAuthMe,
+  loginAccount,
+  MfaRequiredError,
+  refreshAccountSession,
+  registerAccount,
+  type MfaChallenge,
+  type SyncAuthMe,
+  type SyncAuthSession,
+} from '@zichan/db/sync';
 
 export interface AdminHealth {
   serverId: string;

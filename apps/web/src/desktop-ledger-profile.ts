@@ -1,5 +1,9 @@
 import { tauriInvoke } from './tauri.js';
-import { fetchAuthMe, type SyncAuthMe, type SyncAuthSession } from '@zichan/db';
+import {
+  fetchAuthMe,
+  type SyncAuthMe,
+  type SyncAuthSession,
+} from '@zichan/db/sync';
 import { buildSyncBaseUrl, newSyncConnection, type SyncConnection } from './sync-config.js';
 
 export interface DesktopLedgerProfileBinding {

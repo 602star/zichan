@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { fetchAuthMe } from '@zichan/db';
+import {
+  fetchAuthMe,
+} from '@zichan/db/sync';
 import { authenticateSyncProfile } from '../sync-auth.js';
 import { buildSyncBaseUrl, type SyncConnection } from '../sync-config.js';
 import { AccountProtectionGate } from './AccountProtectionGate.js';

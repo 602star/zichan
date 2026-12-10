@@ -1,4 +1,7 @@
-import type { SyncConflictBranchRow, SyncConflictGroupRow } from '@zichan/db';
+import type {
+  SyncConflictBranchRow,
+  SyncConflictGroupRow,
+} from '@zichan/db/sync';
 import type { Snapshot } from '../../db/snapshot.js';
 import { formatDateTime } from '../../format.js';
 import { DateRangeBar, type DateRangeValue } from '../../ui/DateRangeBar.js';

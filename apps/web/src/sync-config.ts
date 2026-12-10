@@ -1,6 +1,9 @@
 import { accountLocalStorage, accountSessionStorage } from './account-storage.js';
 import { prefixedId } from '@zichan/core';
-import { assertSecureSyncUrl, isLocalNetworkSyncUrl } from '@zichan/db';
+import {
+  assertSecureSyncUrl,
+  isLocalNetworkSyncUrl,
+} from '@zichan/db/sync';
 
 export type SyncProtocol = 'http' | 'https';
 export type SyncConnectionStatus = 'unchecked' | 'online' | 'offline' | 'identity_changed'

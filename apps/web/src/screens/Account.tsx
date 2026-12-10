@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchAuthMe, requestJson } from '@zichan/db';
+import {
+  fetchAuthMe,
+  requestJson,
+} from '@zichan/db/sync';
 import { accountProtection } from '../account-protection.js';
 import { useStore } from '../db/store.js';
 import { authenticateSyncProfile } from '../sync-auth.js';

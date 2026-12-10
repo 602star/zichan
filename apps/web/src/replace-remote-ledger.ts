@@ -1,5 +1,11 @@
 import { createLedgerKeyEnvelope, encryptJson, sha256Json, wireSyncCommit, type Setting } from '@zichan/core';
-import { requestJson, type SqlLedgerStore, type SyncReplicaIdentity } from '@zichan/db';
+import {
+  type SqlLedgerStore,
+} from '@zichan/db';
+import {
+  requestJson,
+  type SyncReplicaIdentity,
+} from '@zichan/db/sync';
 import { initializeEmptyLedger, QUICK_START_LEDGER_OPTIONS } from './db/ledger-initialization.js';
 import { adoptUnlockedLedgerKeyEnvelope } from './ledger-key-vault.js';
 import { authenticateSyncProfile } from './sync-auth.js';

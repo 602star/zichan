@@ -1,4 +1,9 @@
-import { aggregateKey, requestJson, type SyncConflictBranchRow, type SyncConflictGroupRow } from '@zichan/db';
+import {
+  aggregateKey,
+  requestJson,
+  type SyncConflictBranchRow,
+  type SyncConflictGroupRow,
+} from '@zichan/db/sync';
 import type { Snapshot } from '../../db/snapshot.js';
 import { ENTITY_LABELS, ENTITY_STATUS_LABELS as STATUS_LABELS, FIELD_LABELS } from '../../entity-labels.js';
 import type { ServerCredential, SyncConnectionStatus } from '../../sync-config.js';

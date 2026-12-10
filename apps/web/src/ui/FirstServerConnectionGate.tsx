@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { fetchAuthMe, loginAccount, registerAccount, type SyncAuthSession } from '@zichan/db';
+import {
+  fetchAuthMe,
+  loginAccount,
+  registerAccount,
+  type SyncAuthSession,
+} from '@zichan/db/sync';
 import { getDeviceId } from '../db/cloud.js';
 import { rememberLoginPassword } from '../login-password.js';
 import { BrandMark } from './BrandMark.js';

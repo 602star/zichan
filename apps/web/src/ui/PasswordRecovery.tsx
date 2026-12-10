@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { registerAccount } from '@zichan/db';
+import {
+  registerAccount,
+} from '@zichan/db/sync';
 
 export function PasswordRecovery({ baseUrl, onComplete, expanded = false }: { baseUrl: string; onComplete: (username: string) => void; expanded?: boolean }) {
   const [username, setUsername] = useState('');
