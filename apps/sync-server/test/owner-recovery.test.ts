@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { issueOwnerRecovery } from '../src/owner-recovery.js';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 

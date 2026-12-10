@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { registerAccount } from '@zichan/db';
+import {
+  registerAccount,
+} from '@zichan/db/sync';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 
 const runFile = promisify(execFile);

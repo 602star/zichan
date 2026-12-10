@@ -4,7 +4,6 @@
  * separately: `@zichan/db/node` for node:sqlite, or supply your own SqlDriver
  * (wa-sqlite on web, a dedicated Rust SQL bridge on native).
  */
-export { requestJson, HttpRequestError, type HttpRequestOptions } from './http-request.js';
 export * from './ledger-open-snapshot.js';
 export * from './asset-cost-service.js';
 export * from './conversion-operation.js';
@@ -212,55 +211,6 @@ export {
   type IssueKind,
   type RecomputeResult,
 } from './doctor.js';
-export {
-  httpCommitTransport,
-  assertSecureSyncUrl,
-  isLocalNetworkSyncUrl,
-  registerAccount,
-  loginAccount,
-  completeMfaLogin,
-  MfaRequiredError,
-  refreshAccountSession,
-  fetchAuthMe,
-  fetchLedgerKeyEnvelope,
-  putLedgerKeyEnvelope,
-  type HttpTransportOptions,
-  type RegisterAccountOptions,
-  type RegisterAccountResult,
-  type LoginAccountOptions,
-  type MfaChallenge,
-  type SyncAuthSession,
-  type SyncAuthMe,
-} from './http-transport.js';
-export {
-  applyPendingCommits,
-  retryInvalidCommits,
-  connectReplica,
-  pullReplica,
-  pushReplica,
-  syncReplica,
-  syncReplicas,
-  resolveConflictGroup,
-  memoryCommitTransport,
-  type CommitTransport,
-  type CommitSyncResult,
-  type SyncReplicaTarget,
-  type ReplicaSyncEndpointResult,
-  type MultiReplicaSyncResult,
-  type ApplyCommitsResult,
-  type PulledCommitRow,
-  type ReplicaConnection,
-  type SyncConflictGroupRow,
-  type SyncConflictBranchRow,
-  type ResolveConflictInput,
-} from './event-sync.js';
-export {
-  replicaKey,
-  aggregateKey,
-  type SyncReplicaIdentity,
-  type SyncReplicaState,
-  type StoredSyncCommit,
-} from './sync-types.js';
 export { ensureDefaultAccounts, createFundAccount, previewAccountAssignment, assignTransactionAccounts, previewEarlierBalance, applyEarlierBalance, type EarlierBalanceInput, type AccountAssignment } from './account-onboarding.js';
 
 export { normalizeIdentity, masterIdentity, duplicateMasterData, DuplicateMasterDataError } from './master-data-identity.js';

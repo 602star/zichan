@@ -3,7 +3,10 @@ import { newId, type Transaction } from '@zichan/core';
 import { createLogger, nullSink } from '@zichan/logger';
 import { openLedger } from '../src/node.js';
 import { saveTransaction, exportLedger, importLedger } from '../src/services.js';
-import { memoryCommitTransport, syncReplica } from '../src/index.js';
+import {
+  memoryCommitTransport,
+  syncReplica,
+} from '../src/sync.js';
 import { NodeSqliteDriver } from '../src/drivers/node-sqlite.js';
 import { runMigrations, assertCurrentSchema } from '../src/migrations.js';
 

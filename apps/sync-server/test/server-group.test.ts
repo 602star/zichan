@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { createLedgerKeyEnvelope, encryptJson, newId, sha256Json, unlockLedgerKeyEnvelope } from '@zichan/core';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 import { SyncServerStore } from '../src/store.js';

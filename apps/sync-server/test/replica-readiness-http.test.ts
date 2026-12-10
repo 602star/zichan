@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { NodeSqliteDriver } from '@zichan/db/node';
 import { SyncServerStore } from '../src/store.js';
 import { loadNodeIdentity } from '../src/node-identity.js';

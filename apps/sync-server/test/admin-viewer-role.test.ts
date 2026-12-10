@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 import { createJobRunner } from '../src/jobs.js';
 

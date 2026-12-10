@@ -9,7 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildSync } from 'esbuild';
 import { encryptJson, sha256Json, unlockLedgerKeyEnvelope, type LedgerKeyEnvelope } from '@zichan/core';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 
 interface RunningNode {
   child: ChildProcessWithoutNullStreams;

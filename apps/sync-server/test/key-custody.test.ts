@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createLedgerKeyEnvelope, newId, unlockLedgerKeyEnvelope } from '@zichan/core';
-import { registerAccount, loginAccount } from '@zichan/db';
+import {
+  registerAccount,
+  loginAccount,
+} from '@zichan/db/sync';
 import { NodeSqliteDriver } from '@zichan/db/node';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 import { createServerBackup, restoreServerBackup, verifyServerBackup } from '../src/backup.js';

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SyncAuthMe, SyncAuthSession } from '@zichan/db';
+import type {
+  SyncAuthMe,
+  SyncAuthSession,
+} from '@zichan/db/sync';
 import { newSyncConnection } from '../src/sync-config.js';
 import { activeDesktopLedgerProfile, loadDesktopLedgerProfile,
   nativeBootstrapConnection, verifyNativeProfileSession,

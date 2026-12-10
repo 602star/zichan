@@ -11,6 +11,12 @@
       "development": "./src/index.ts",
       "node": "./dist/index.js",
       "default": "./src/index.ts"
+    },
+    "./reports": {
+      "types": "./src/reports.ts",
+      "development": "./src/reports.ts",
+      "node": "./dist/reports.js",
+      "default": "./src/reports.ts"
     }
   },
   "files": [

@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import {
+  type LedgerBackup,
+} from '@zichan/db';
+import {
   httpCommitTransport,
   loginAccount,
   registerAccount,
   syncReplica,
-  type LedgerBackup,
-} from '@zichan/db';
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import {
   newId,

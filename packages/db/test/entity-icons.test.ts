@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { newId, type Payee, type Category } from '@zichan/core';
 import { openLedger } from '../src/node.js';
-import { exportLedger, importLedger, memoryCommitTransport, syncReplica } from '../src/index.js';
+import {
+  exportLedger,
+  importLedger,
+} from '../src/index.js';
+import {
+  memoryCommitTransport,
+  syncReplica,
+} from '../src/sync.js';
 
 const base = () => ({ id: newId(), version: 1, createdAt: '', updatedAt: '', isDeleted: false });
 const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';

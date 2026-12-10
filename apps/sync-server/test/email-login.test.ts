@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import * as opaque from '@serenity-kit/opaque';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { NodeSqliteDriver } from '@zichan/db/node';
 import { SyncServerStore } from '../src/store.js';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';

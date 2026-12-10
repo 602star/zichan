@@ -2,6 +2,14 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-10 — 深度工程优化：彻底剥离根入口同步/报表依赖、Web 拆包瘦身与重放 Worker 化
+
+- **彻底切断 `@zichan/db` 根入口的同步与 OPAQUE 依赖**：将剩余 61 个测试与脚本文件迁至 `@zichan/db/sync`，并从 `packages/db/src/index.ts` 正式移除 `http-request`、`http-transport`、`event-sync` 与 `sync-types` re-export。
+- **`@zichan/core/reports` 子入口剥离与 Web 拆包瘦身**：新增 `packages/core/src/reports.ts` 并在 `packages/core/package.json` 导出 `./reports`（承载服务端周期报表与提醒评估 `report-digest.ts`），迁移 `apps/sync-server/src/user-reports.ts` 及对应测试；在 `apps/web/vite.config.ts` 独立拆分 `opaque`（422 kB）、`lunar`（310 kB）与 `ledger-sync` chunk，使 `ledger-core` 产物由 497 kB（gzip 164 kB）降至 187 kB（gzip 60 kB，-62%），且 0 体积告警。
+- **前端大页面子卡片解耦**：从 `Transactions.tsx` 与 `Sync.tsx` 拆出独立子组件 `transactions/VoidedTransactionsCard.tsx` 与 `sync/InvalidCommitsCard.tsx`。
+- **服务端托管重放 `worker_threads` 隔离**：新增 `apps/sync-server/src/materializer-worker.ts` 并在 `apps/sync-server/scripts/build-server.mjs` 输出独立 `dist/materializer-worker.mjs`；`LedgerMaterializer` 在提交数达到阈值（默认 50）且存在构建产物时自动在独立 Worker 线程执行 Argon2id 解密与内存 SQLite 重放，避免阻塞主事件循环，并补充真实 Worker 卸载回归测试。
+- 校验：`npm run release:check`、`npm run test:scripts`、`npm run test:release`、`npm run build:server`、`npm run lint`、`npm run typecheck` 及全工作区 `npm test`（`core`、`db`、`web`、`sync-server`）全部通过。
+
 ## 2026-12-10 — 工程减耦深化：单测补齐、`@zichan/db/sync` 全量迁移与 `repository`/`admin` 拆分
 
 - 补齐 3 套确定性单元测试：

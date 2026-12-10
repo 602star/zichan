@@ -8,7 +8,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { NodeSqliteDriver } from '@zichan/db/node';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 import { EncryptedBlobStore } from '../src/blob-store.js';
 import { createMetricsService, type AlertNotification, type BackupRecordSummary } from '../src/metrics.js';

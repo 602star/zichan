@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { calendarOccurrences } from '@zichan/core';
 import { openLedger } from '../src/node.js';
-import { exportLedger, importLedger, memoryCommitTransport, newCalendarEntry, preflightImport, saveCalendarEntry, setCalendarOccurrenceStatus, syncReplica } from '../src/index.js';
+import {
+  exportLedger,
+  importLedger,
+  newCalendarEntry,
+  preflightImport,
+  saveCalendarEntry,
+  setCalendarOccurrenceStatus,
+} from '../src/index.js';
+import {
+  memoryCommitTransport,
+  syncReplica,
+} from '../src/sync.js';
 import { NodeSqliteDriver } from '../src/drivers/node-sqlite.js';
 import { assertCurrentSchema, runMigrations } from '../src/migrations.js';
 import { createLogger, nullSink } from '@zichan/logger';

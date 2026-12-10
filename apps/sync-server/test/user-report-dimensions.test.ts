@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildLedgerReportDigest, type Account, type Asset, type Category, type Payee, type Transaction, type TransactionLocation, type TransactionTag } from '@zichan/core';
+import type { Account, Asset, Category, Payee, Transaction, TransactionLocation, TransactionTag } from '@zichan/core';
+import { buildLedgerReportDigest } from '@zichan/core/reports';
 import {
   parseUserNotificationPreferences,
   renderReportHtml,

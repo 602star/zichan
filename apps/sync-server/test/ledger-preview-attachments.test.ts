@@ -16,7 +16,12 @@ import {
   type Attachment,
   type LedgerCryptoSession,
 } from '@zichan/core';
-import { httpCommitTransport, loginAccount, registerAccount, syncReplica } from '@zichan/db';
+import {
+  httpCommitTransport,
+  loginAccount,
+  registerAccount,
+  syncReplica,
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import { LedgerPreviewRegistry } from '../src/ledger-preview.js';
 import { EncryptedBlobStore } from '../src/blob-store.js';

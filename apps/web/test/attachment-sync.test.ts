@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachmentRemoteBlobId, deriveAttachmentCryptoContext, newId,
   rotateLedgerProtection, type LedgerCryptoSession, type LedgerKeyEnvelope } from '@zichan/core';
-import { httpCommitTransport, loginAccount, registerAccount } from '@zichan/db';
+import {
+  httpCommitTransport,
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import type { SyncServer } from '../../sync-server/src/server.js';
 import { createTestSyncServer as createSyncServer, OWNER_SETUP_TOKEN } from '../../sync-server/test/support/server-fixture.js';

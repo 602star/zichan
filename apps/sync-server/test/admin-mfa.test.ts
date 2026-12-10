@@ -15,7 +15,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import * as opaque from '@serenity-kit/opaque';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 import { createMfaService } from '../src/mfa.js';
 import { SyncServerStore } from '../src/store.js';

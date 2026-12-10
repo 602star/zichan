@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
-import { loginAccount, newCalendarEntry, registerAccount, type LedgerBackup } from '@zichan/db';
+import {
+  newCalendarEntry,
+  type LedgerBackup,
+} from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import type { SyncServer } from '../../sync-server/src/server.js';
 import { createTestSyncServer as createSyncServer, OWNER_SETUP_TOKEN } from '../../sync-server/test/support/server-fixture.js';

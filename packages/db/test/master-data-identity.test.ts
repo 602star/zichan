@@ -3,10 +3,12 @@ import {
   checkConsistency,
   exportLedger,
   importLedger,
-  memoryCommitTransport,
   mergeMasterData,
-  syncReplica,
 } from '../src/index.js';
+import {
+  memoryCommitTransport,
+  syncReplica,
+} from '../src/sync.js';
 import { openLedger } from '../src/node.js';
 import { DuplicateMasterDataError, duplicateMasterData } from '../src/master-data-identity.js';
 const base = (id: string) => ({ id, createdAt: '', updatedAt: '', version: 1, isDeleted: false });

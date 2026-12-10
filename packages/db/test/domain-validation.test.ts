@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyPendingCommits,
   archiveMasterData,
   exportLedger,
   importLedger,
@@ -9,6 +8,9 @@ import {
   restoreLedger,
   saveTransactionAggregate,
 } from '../src/index.js';
+import {
+  applyPendingCommits,
+} from '../src/sync.js';
 import { openLedger } from '../src/node.js';
 import {
   newId,

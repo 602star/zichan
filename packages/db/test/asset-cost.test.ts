@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalJson, freezeConversionQuote, newId, type ChainWithSteps } from '@zichan/core';
 import { openLedger } from '../src/node.js';
-import { confirmCostBasisOpening, exportLedger, importLedger, memoryCommitTransport, previewCostBasisOpening,
-  readAssetCostState, recordConversion, syncReplica, updateConversionMetadata } from '../src/index.js';
+import {
+  confirmCostBasisOpening,
+  exportLedger,
+  importLedger,
+  previewCostBasisOpening,
+  readAssetCostState,
+  recordConversion,
+  updateConversionMetadata,
+} from '../src/index.js';
+import {
+  memoryCommitTransport,
+  syncReplica,
+} from '../src/sync.js';
 
 const base = () => ({ id: newId(), createdAt: '', updatedAt: '', version: 1, isDeleted: false });
 async function fixture() {

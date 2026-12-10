@@ -3,15 +3,17 @@ import { openLedger } from '../src/node.js';
 import {
   checkConsistency,
   exportLedger,
-  memoryCommitTransport,
   recordConversion,
   recordSell,
   restoreLedger,
   saveFixedAssetAcquisition,
   saveFixedAssetEvent,
   saveTransaction,
-  syncReplica,
 } from '../src/index.js';
+import {
+  memoryCommitTransport,
+  syncReplica,
+} from '../src/sync.js';
 import {
   D,
   newId,

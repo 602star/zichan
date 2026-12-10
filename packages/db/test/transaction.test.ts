@@ -10,7 +10,6 @@ import {
 } from '@zichan/core';
 import {
   exportLedger,
-  memoryCommitTransport,
   closeReconciliation,
   checkConsistency,
   importLedger,
@@ -27,11 +26,14 @@ import {
   runDueScheduledTransactions,
   saveTransaction,
   saveTransactionAggregate,
-  syncReplica,
   undoLatestReconciliation,
   voidConversion,
   voidTransaction,
 } from '../src/index.js';
+import {
+  memoryCommitTransport,
+  syncReplica,
+} from '../src/sync.js';
 import { openLedger } from '../src/node.js';
 
 function base() {

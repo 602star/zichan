@@ -52,7 +52,7 @@ import {
   transactionForm, transactionSplitForm, transactionTemplateForm, type AttachmentDraft, type TransactionFormValue,
 } from '../forms.js';
 import { amount as fmtAmount, money, num } from '../format.js';
-import { amountColor, tag as tagStyle } from '../ui/styles.js';
+import { amountColor } from '../ui/styles.js';
 import { allCategories, CATEGORY_PACKS, categoryPackState, categoryLabel, categoryName, categoryOptions, categoryType as metaCategoryType, rootCategoryId, transactionSummaryTitle, TYPE_LABEL } from '../transactionMeta.js';
 import {
   buildBudgetMonth,
@@ -116,6 +116,7 @@ import {
   type Tab,
 } from './transactions/helpers.js';
 import { FirstEntryGuideBanner } from './transactions/FirstEntryGuideBanner.js';
+import { VoidedTransactionsCard } from './transactions/VoidedTransactionsCard.js';
 
 
 export function Transactions({ entryOnly = false, accountsOnly = false, initialAccountId, onEntryClose }: { entryOnly?: boolean; accountsOnly?: boolean; initialAccountId?: string; onEntryClose?: () => void } = {}) {
@@ -1567,21 +1568,14 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
               </div>
             )}
             {showVoided && (
-              <div className="zc-tx-voided">
-                <div className="zc-tx-voided-head">已作废流水</div>
-                {(voidedPage?.transactions ?? [])
-                  .sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? ''))
-                  .map((row) => (
-                    <div key={row.id} className="zc-voided-row zc-tx-voided-row">
-                      <span className="zc-tx-voided-time">{row.date}{row.time ? ` ${row.time}` : ''}</span>
-                      <span className="zc-tx-voided-tag" style={tagStyle}>{TYPE_LABEL[row.type]}</span>
-                      <span className="zc-tx-voided-title">{transactionSummaryTitle(row, readySnap.payees, categoryLabel(row.category, readySnap.categories))}</span>
-                      <b className="zc-tx-voided-amount">{row.amount} {readySnap.assets.find((asset) => asset.id === row.assetId)?.code ?? row.assetId}</b>
-                      <button onClick={() => void restoreTx(row)} className={`${buttonCls} zc-tx-voided-restore`}>恢复</button>
-                    </div>
-                  ))}
-                {(voidedPage?.transactions.length ?? 0) === 0 && <div className="zc-tx-voided-empty">当前时间范围没有已作废流水。</div>}
-              </div>
+              <VoidedTransactionsCard
+                transactions={voidedPage?.transactions ?? []}
+                assets={readySnap.assets}
+                categories={readySnap.categories}
+                payees={readySnap.payees}
+                buttonCls={buttonCls}
+                onRestore={(row) => void restoreTx(row)}
+              />
             )}
             {(selectedIds.length > 0 || (compactView && mobileSelectMode)) && (
               <div className="zc-responsive-action-row zc-tx-selection-bar">

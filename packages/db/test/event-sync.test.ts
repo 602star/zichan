@@ -15,27 +15,29 @@ import {
   type Transaction,
 } from '@zichan/core';
 import {
-  aggregateKey,
-  applyPendingCommits,
-  retryInvalidCommits,
   archiveMasterData,
   closeReconciliation,
   exportLedger,
   importLedger,
-  memoryCommitTransport,
   mergeMasterData,
-  resolveConflictGroup,
   restoreLedger,
   restoreTransaction,
   runDueScheduledTransactions,
   saveTransactionAggregate,
-  syncReplica,
-  syncReplicas,
   undoLatestReconciliation,
   voidTransaction,
+} from '../src/index.js';
+import {
+  aggregateKey,
+  applyPendingCommits,
+  retryInvalidCommits,
+  memoryCommitTransport,
+  resolveConflictGroup,
+  syncReplica,
+  syncReplicas,
   replicaKey,
   type CommitTransport,
-} from '../src/index.js';
+} from '../src/sync.js';
 import { openLedger } from '../src/node.js';
 import { openDiagnosticLedger } from './diagnostic-ledger.js';
 

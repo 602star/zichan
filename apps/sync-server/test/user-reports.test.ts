@@ -8,7 +8,7 @@ import {
   loginAccount,
   registerAccount,
   syncReplica,
-} from '@zichan/db';
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import {
   newId,

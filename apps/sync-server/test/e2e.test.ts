@@ -13,7 +13,7 @@ import {
   registerAccount,
   syncReplica,
   syncReplicas,
-} from '@zichan/db';
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import { createTestSyncServer as createSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 

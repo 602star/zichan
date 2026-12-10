@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HttpRequestError } from '@zichan/db';
+import {
+  HttpRequestError,
+} from '@zichan/db/sync';
 import {
   buildSyncBaseUrl,
   buildSyncUrlFromParts,

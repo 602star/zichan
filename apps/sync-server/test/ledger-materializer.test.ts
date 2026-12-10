@@ -128,6 +128,12 @@ describe('LedgerMaterializer', () => {
       // clear() empties cached entries.
       materializer.clear();
       expect(materializer.stats().cached).toBe(0);
+
+      // Offloading to built dist/materializer-worker.mjs when rows.length >= workerThreshold.
+      const workerMaterializer = new LedgerMaterializer({ maxConcurrent: 1, maxEntries: 2, ttlMs: 60_000, workerThreshold: 1 });
+      const fromWorker = await workerMaterializer.materialize(opts, 'alice');
+      expect(fromWorker.backup.assets).toHaveLength(2);
+      expect(workerMaterializer.stats().workerReplays).toBe(1);
     } finally {
       await readerStore.close().catch(() => undefined);
       await author.close().catch(() => undefined);

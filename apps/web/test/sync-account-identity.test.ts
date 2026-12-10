@@ -1,5 +1,8 @@
 import type { AddressInfo } from 'node:net';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { describe, expect, it } from 'vitest';
 import { createTestSyncServer as createSyncServer, OWNER_SETUP_TOKEN } from '../../sync-server/test/support/server-fixture.js';
 import { assertSyncServerIdentity } from '../src/sync-auth.js';

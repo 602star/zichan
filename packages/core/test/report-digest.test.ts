@@ -14,6 +14,8 @@ import {
   paydayAnchorForMonth,
   smartPaydayReportPeriods,
   weeklyReportPeriods,
+} from '../src/reports.js';
+import {
   type Account,
   type Asset,
   type BudgetCategory,

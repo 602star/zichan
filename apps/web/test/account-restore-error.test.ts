@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HttpRequestError } from '@zichan/db';
+import {
+  HttpRequestError,
+} from '@zichan/db/sync';
 import { canOfferOfflineCache } from '../src/account-restore-error.js';
 
 describe('offline cache availability after account restore failure', () => {

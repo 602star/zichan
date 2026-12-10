@@ -1,6 +1,10 @@
 import { createLedgerKeyEnvelope, newId, sha256Json,
   type SyncCommitV2 } from '@zichan/core';
-import { memoryCommitTransport, syncReplicas, type CommitTransport } from '@zichan/db';
+import {
+  memoryCommitTransport,
+  syncReplicas,
+  type CommitTransport,
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initializeEmptyLedger } from '../src/db/ledger-initialization.js';

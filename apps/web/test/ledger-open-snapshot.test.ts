@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { newId, unlockLedgerKeyEnvelope } from '@zichan/core';
-import { createLedgerStore, httpCommitTransport, loginAccount, registerAccount, syncReplica, type LedgerOpenSnapshot } from '@zichan/db';
+import {
+  createLedgerStore,
+  type LedgerOpenSnapshot,
+} from '@zichan/db';
+import {
+  httpCommitTransport,
+  loginAccount,
+  registerAccount,
+  syncReplica,
+} from '@zichan/db/sync';
 import { openLedger } from '@zichan/db/node';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from '../../sync-server/test/support/server-fixture.js';
 import { decodeLedgerOpenSnapshot } from '../src/ledger-open-snapshot.js';

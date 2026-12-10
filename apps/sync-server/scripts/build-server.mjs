@@ -23,3 +23,8 @@ await build({
   entryPoints: [fileURLToPath(new URL('../src/maintenance.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/maintenance.mjs', import.meta.url)),
 });
+await build({
+  ...common,
+  entryPoints: [fileURLToPath(new URL('../src/materializer-worker.ts', import.meta.url))],
+  outfile: fileURLToPath(new URL('../dist/materializer-worker.mjs', import.meta.url)),
+});

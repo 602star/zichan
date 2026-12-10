@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os';
 import * as opaque from '@serenity-kit/opaque';
 import { SyncServerStore } from '../src/store.js';
 import { createServerBackup, restoreServerBackup, verifyServerBackup } from '../src/backup.js';
-import { registerAccount, loginAccount } from '@zichan/db';
+import {
+  registerAccount,
+  loginAccount,
+} from '@zichan/db/sync';
 import { NodeSqliteDriver } from '@zichan/db/node';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 

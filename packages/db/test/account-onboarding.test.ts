@@ -222,7 +222,8 @@ it('uses normal account rules for default accounts, including transfers, both di
 });
 
 it('syncs account initialization, historical attribution and an earlier balance checkpoint', async () => {
-  const { memoryCommitTransport, syncReplica, previewEarlierBalance, applyEarlierBalance } = await import('../src/index.js');
+  const { memoryCommitTransport, syncReplica } = await import('../src/sync.js');
+  const { previewEarlierBalance, applyEarlierBalance } = await import('../src/index.js');
   const { store } = await setup();
   const remote = await openLedger({ deviceId: 'remote-account-test' });
   const transport = memoryCommitTransport();
@@ -278,7 +279,7 @@ it('edits account metadata and defaults atomically without rewriting the balance
 });
 
 it('replays legacy default account kind and purpose migrations across sync without marking commits invalid', async () => {
-  const { memoryCommitTransport, syncReplica } = await import('../src/index.js');
+  const { memoryCommitTransport, syncReplica } = await import('../src/sync.js');
   const source = await openLedger();
   const remote = await openLedger({ deviceId: 'remote-legacy-default-test' });
   try {

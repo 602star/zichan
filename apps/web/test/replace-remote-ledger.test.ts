@@ -3,7 +3,13 @@ import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { createLedgerKeyEnvelope } from '@zichan/core';
-import { fetchAuthMe, httpCommitTransport, loginAccount, registerAccount, syncReplica } from '@zichan/db';
+import {
+  fetchAuthMe,
+  httpCommitTransport,
+  loginAccount,
+  registerAccount,
+  syncReplica,
+} from '@zichan/db/sync';
 import { NodeSqliteDriver, openLedger } from '@zichan/db/node';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from '../../sync-server/test/support/server-fixture.js';
 import { SyncServerStore } from '../../sync-server/src/store.js';

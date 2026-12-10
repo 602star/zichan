@@ -1,7 +1,10 @@
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { attachmentPromiseDigest } from '@zichan/core';
-import { loginAccount, registerAccount } from '@zichan/db';
+import {
+  loginAccount,
+  registerAccount,
+} from '@zichan/db/sync';
 import { describe, expect, it } from 'vitest';
 import { SyncServerStore } from '../src/store.js';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
