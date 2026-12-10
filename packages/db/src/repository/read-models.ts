@@ -10,6 +10,8 @@ import {
 import type { SqlDriver, SqlParam } from '../driver.js';
 import { TABLES, rowToEntity, type TableSpec } from '../tables.js';
 import {
+  ACTIVE_RECORD_STATE_SQL,
+  ACTIVE_T_RECORD_STATE_SQL,
   DASHBOARD_TRANSACTION_POSTINGS_CTE,
   OPENING_POSTINGS_SQL,
   TRANSACTION_BROWSE_SORT_KEY_SQL,
@@ -17,6 +19,7 @@ import {
   TRANSACTION_RECONCILIATION_STATUS_SQL,
   TRANSACTION_REPORT_DATE_SQL,
   TRANSACTION_TIME_SORT_KEY_SQL,
+  accountPostingIncludedSql,
   transactionBrowseFilter,
   transactionBrowseSortKey,
 } from './query-filters.js';
@@ -63,7 +66,7 @@ export class SqlReadModelQueries {
     const reportDate = "CASE WHEN type = 'refund' THEN COALESCE(refund_effect_date, date) ELSE date END";
     const clauses = [
       'is_deleted = 0',
-      "COALESCE(record_state, 'active') = 'active'",
+      ACTIVE_RECORD_STATE_SQL,
       "type NOT IN ('transfer', 'adjustment')",
     ];
     const params: SqlParam[] = [];
@@ -361,56 +364,36 @@ export class SqlReadModelQueries {
       : undefined;
     const clauses = scope ? [...filter.clauses, `t.type ${scope}`] : filter.clauses;
     const rows = await this.host.driver.all<Record<string, unknown>>(
-      `WITH base AS (
-         SELECT t.*, ${TRANSACTION_REPORT_DATE_SQL} AS report_date,
+      `SELECT report_date, report_asset_id, direction, category,
+              json_group_array(amount) AS amounts_json, COUNT(*) AS count
+       FROM (
+         SELECT ${TRANSACTION_REPORT_DATE_SQL} AS report_date,
                 CASE WHEN t.type = 'refund'
                   THEN COALESCE(t.refund_applied_asset_id, t.asset_id)
-                  ELSE t.asset_id END AS report_asset_id
+                  ELSE t.asset_id END AS report_asset_id,
+                CASE WHEN t.type = 'refund' THEN 'expense' ELSE t.type END AS direction,
+                CASE
+                  WHEN t.type = 'refund' THEN CASE WHEN a.id IS NOT NULL THEN a.category_id ELSE t.category END
+                  ELSE CASE WHEN s.id IS NOT NULL THEN s.category ELSE t.category END
+                END AS category,
+                CASE
+                  WHEN t.type = 'refund' THEN
+                    CASE
+                      WHEN substr(CASE WHEN a.id IS NOT NULL THEN a.amount ELSE COALESCE(t.refund_applied_amount, t.amount) END, 1, 1) = '-'
+                        THEN CASE WHEN a.id IS NOT NULL THEN a.amount ELSE COALESCE(t.refund_applied_amount, t.amount) END
+                      ELSE '-' || CASE WHEN a.id IS NOT NULL THEN a.amount ELSE COALESCE(t.refund_applied_amount, t.amount) END
+                    END
+                  ELSE CASE WHEN s.id IS NOT NULL THEN s.amount ELSE t.amount END
+                END AS amount
          FROM transactions t
+         LEFT JOIN transaction_splits s
+           ON s.transaction_id = t.id AND s.is_deleted = 0 AND t.type IN ('income', 'expense')
+         LEFT JOIN refund_allocations a
+           ON a.refund_transaction_id = t.id AND a.is_deleted = 0 AND t.type = 'refund'
          WHERE ${clauses.join(' AND ')}
            AND t.type IN ('income', 'expense', 'refund')
            AND COALESCE(t.reporting_treatment, 'ordinary') <> 'balance_only'
-       ),
-       parts AS (
-         SELECT b.report_date, b.report_asset_id, b.type AS direction,
-                s.category AS category, s.amount AS amount
-         FROM base b
-         JOIN transaction_splits s ON s.transaction_id = b.id AND s.is_deleted = 0
-         WHERE b.type IN ('income', 'expense')
-         UNION ALL
-         SELECT b.report_date, b.report_asset_id, b.type AS direction,
-                b.category AS category, b.amount AS amount
-         FROM base b
-         WHERE b.type IN ('income', 'expense')
-           AND NOT EXISTS (
-             SELECT 1 FROM transaction_splits s
-             WHERE s.transaction_id = b.id AND s.is_deleted = 0
-           )
-         UNION ALL
-         SELECT b.report_date, b.report_asset_id, 'expense' AS direction,
-                a.category_id AS category,
-                CASE WHEN substr(a.amount, 1, 1) = '-' THEN a.amount ELSE '-' || a.amount END AS amount
-         FROM base b
-         JOIN refund_allocations a ON a.refund_transaction_id = b.id AND a.is_deleted = 0
-         WHERE b.type = 'refund'
-         UNION ALL
-         SELECT b.report_date, b.report_asset_id, 'expense' AS direction,
-                b.category AS category,
-                CASE
-                  WHEN substr(COALESCE(b.refund_applied_amount, b.amount), 1, 1) = '-'
-                    THEN COALESCE(b.refund_applied_amount, b.amount)
-                  ELSE '-' || COALESCE(b.refund_applied_amount, b.amount)
-                END AS amount
-         FROM base b
-         WHERE b.type = 'refund'
-           AND NOT EXISTS (
-             SELECT 1 FROM refund_allocations a
-             WHERE a.refund_transaction_id = b.id AND a.is_deleted = 0
-           )
-       )
-       SELECT report_date, report_asset_id, direction, category,
-              json_group_array(amount) AS amounts_json, COUNT(*) AS count
-       FROM parts
+       ) parts
        GROUP BY report_date, report_asset_id, direction, category
        ORDER BY report_date, direction, category, report_asset_id`,
       filter.params,
@@ -428,9 +411,28 @@ export class SqlReadModelQueries {
 
   async accountBalanceAggregates(): Promise<AccountBalanceAggregateRow[]> {
     const rows = await this.host.driver.all<Record<string, unknown>>(
-      `WITH ${TRANSACTION_POSTINGS_CTE}
-       SELECT account_id, asset_id, json_group_array(posting_amount) AS amounts_json
-       FROM (SELECT account_id, asset_id, posting_amount FROM postings UNION ALL ${OPENING_POSTINGS_SQL})
+      `SELECT account_id, asset_id, json_group_array(posting_amount) AS amounts_json
+       FROM (
+         SELECT
+           CASE side.s WHEN 0 THEN t.account_id ELSE t.transfer_account_id END AS account_id,
+           CASE side.s WHEN 0 THEN t.asset_id ELSE COALESCE(t.transfer_asset_id, t.asset_id) END AS asset_id,
+           CASE side.s
+             WHEN 0 THEN
+               CASE
+                 WHEN t.type IN ('income', 'refund') THEN t.amount
+                 WHEN t.type = 'adjustment' AND t.adjustment_direction <> 'decrease' THEN t.amount
+                 ELSE CASE WHEN substr(t.amount, 1, 1) = '-' THEN t.amount ELSE '-' || t.amount END
+               END
+             ELSE COALESCE(t.transfer_amount, t.amount)
+           END AS posting_amount
+         FROM transactions t
+         JOIN (SELECT 0 AS s UNION ALL SELECT 1 AS s) side
+           ON (side.s = 0 AND t.account_id IS NOT NULL AND ${accountPostingIncludedSql('t.account_id')})
+           OR (side.s = 1 AND t.type = 'transfer' AND t.transfer_account_id IS NOT NULL AND ${accountPostingIncludedSql('t.transfer_account_id')})
+         WHERE t.is_deleted = 0 AND ${ACTIVE_T_RECORD_STATE_SQL}
+         UNION ALL
+         ${OPENING_POSTINGS_SQL}
+       )
        GROUP BY account_id, asset_id
        ORDER BY account_id, asset_id`,
     );
@@ -652,16 +654,16 @@ export class SqlReadModelQueries {
     from?: string;
     to?: string;
   } = {}): Promise<TransactionReportAggregateRow[]> {
-    const dateExpression = "CASE WHEN type = 'refund' THEN COALESCE(refund_effect_date, date) ELSE date END";
-    const assetExpression = "CASE WHEN type = 'refund' THEN COALESCE(refund_applied_asset_id, asset_id) ELSE asset_id END";
+    const dateExpression = "CASE WHEN t.type = 'refund' THEN COALESCE(t.refund_effect_date, t.date) ELSE t.date END";
+    const assetExpression = "CASE WHEN t.type = 'refund' THEN COALESCE(t.refund_applied_asset_id, t.asset_id) ELSE t.asset_id END";
     const clauses = [
-      'is_deleted = 0',
-      "COALESCE(record_state, 'active') = 'active'",
-      "type IN ('income', 'expense', 'refund')",
-      "COALESCE(reporting_treatment, 'ordinary') <> 'balance_only'",
+      't.is_deleted = 0',
+      ACTIVE_T_RECORD_STATE_SQL,
+      "t.type IN ('income', 'expense', 'refund')",
+      "COALESCE(t.reporting_treatment, 'ordinary') <> 'balance_only'",
     ];
     const params: SqlParam[] = [];
-    if (input.accountId) { clauses.push('account_id = ?'); params.push(input.accountId); }
+    if (input.accountId) { clauses.push('t.account_id = ?'); params.push(input.accountId); }
     if (input.from) {
       clauses.push(`${dateExpression} >= ?`);
       params.push(input.from);
@@ -671,51 +673,32 @@ export class SqlReadModelQueries {
       params.push(input.to);
     }
     const rows = await this.host.driver.all<Record<string, unknown>>(
-      `WITH base AS (
-         SELECT *, ${dateExpression} AS report_date, ${assetExpression} AS report_asset_id
-         FROM transactions
-         WHERE ${clauses.join(' AND ')}
-       ),
-       parts AS (
-         SELECT b.report_date, b.report_asset_id, b.type AS direction,
-                s.category AS category, s.amount AS amount
-         FROM base b
-         JOIN transaction_splits s ON s.transaction_id = b.id AND s.is_deleted = 0
-         WHERE b.type IN ('income', 'expense')
-         UNION ALL
-         SELECT b.report_date, b.report_asset_id, b.type AS direction,
-                b.category AS category, b.amount AS amount
-         FROM base b
-         WHERE b.type IN ('income', 'expense')
-           AND NOT EXISTS (
-             SELECT 1 FROM transaction_splits s
-             WHERE s.transaction_id = b.id AND s.is_deleted = 0
-           )
-         UNION ALL
-         SELECT b.report_date, b.report_asset_id, 'expense' AS direction,
-                a.category_id AS category,
-                CASE WHEN substr(a.amount, 1, 1) = '-' THEN a.amount ELSE '-' || a.amount END AS amount
-         FROM base b
-         JOIN refund_allocations a ON a.refund_transaction_id = b.id AND a.is_deleted = 0
-         WHERE b.type = 'refund'
-         UNION ALL
-         SELECT b.report_date, b.report_asset_id, 'expense' AS direction,
-                b.category AS category,
-                CASE
-                  WHEN substr(COALESCE(b.refund_applied_amount, b.amount), 1, 1) = '-'
-                    THEN COALESCE(b.refund_applied_amount, b.amount)
-                  ELSE '-' || COALESCE(b.refund_applied_amount, b.amount)
-                END AS amount
-         FROM base b
-         WHERE b.type = 'refund'
-           AND NOT EXISTS (
-             SELECT 1 FROM refund_allocations a
-             WHERE a.refund_transaction_id = b.id AND a.is_deleted = 0
-           )
-       )
-       SELECT report_date, report_asset_id, direction, category,
+      `SELECT report_date, report_asset_id, direction, category,
               json_group_array(amount) AS amounts_json, COUNT(*) AS count
-       FROM parts
+       FROM (
+         SELECT ${dateExpression} AS report_date,
+                ${assetExpression} AS report_asset_id,
+                CASE WHEN t.type = 'refund' THEN 'expense' ELSE t.type END AS direction,
+                CASE
+                  WHEN t.type = 'refund' THEN CASE WHEN a.id IS NOT NULL THEN a.category_id ELSE t.category END
+                  ELSE CASE WHEN s.id IS NOT NULL THEN s.category ELSE t.category END
+                END AS category,
+                CASE
+                  WHEN t.type = 'refund' THEN
+                    CASE
+                      WHEN substr(CASE WHEN a.id IS NOT NULL THEN a.amount ELSE COALESCE(t.refund_applied_amount, t.amount) END, 1, 1) = '-'
+                        THEN CASE WHEN a.id IS NOT NULL THEN a.amount ELSE COALESCE(t.refund_applied_amount, t.amount) END
+                      ELSE '-' || CASE WHEN a.id IS NOT NULL THEN a.amount ELSE COALESCE(t.refund_applied_amount, t.amount) END
+                    END
+                  ELSE CASE WHEN s.id IS NOT NULL THEN s.amount ELSE t.amount END
+                END AS amount
+         FROM transactions t
+         LEFT JOIN transaction_splits s
+           ON s.transaction_id = t.id AND s.is_deleted = 0 AND t.type IN ('income', 'expense')
+         LEFT JOIN refund_allocations a
+           ON a.refund_transaction_id = t.id AND a.is_deleted = 0 AND t.type = 'refund'
+         WHERE ${clauses.join(' AND ')}
+       ) parts
        GROUP BY report_date, report_asset_id, direction, category
        ORDER BY report_date, direction, category, report_asset_id`,
       params,

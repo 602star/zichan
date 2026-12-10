@@ -100,6 +100,17 @@ export function exactPositiveDecimalPredicate(
   return `((${stored.adjustedExponent}, ${stored.significantDigits}) ${operator} (CAST(? AS INTEGER), ?))`;
 }
 
+export function recordStatePredicateSql(alias: string, state: string, params: SqlParam[]): string {
+  if (state === 'active') {
+    return `(${alias}record_state IS NULL OR ${alias}record_state = 'active')`;
+  }
+  params.push(state);
+  return `${alias}record_state = ?`;
+}
+
+export const ACTIVE_RECORD_STATE_SQL = "(record_state IS NULL OR record_state = 'active')";
+export const ACTIVE_T_RECORD_STATE_SQL = "(t.record_state IS NULL OR t.record_state = 'active')";
+
 export const TRANSACTION_REPORT_DATE_SQL =
   "CASE WHEN t.type = 'refund' THEN COALESCE(t.refund_effect_date, t.date) ELSE t.date END";
 
@@ -154,7 +165,7 @@ export const TRANSACTION_POSTINGS_CTE = `postings AS (
            ELSE CASE WHEN substr(t.amount, 1, 1) = '-' THEN t.amount ELSE '-' || t.amount END
          END AS posting_amount
   FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
+  WHERE t.is_deleted = 0 AND ${ACTIVE_T_RECORD_STATE_SQL}
     AND t.account_id IS NOT NULL AND ${accountPostingIncludedSql('t.account_id')}
   UNION ALL
   SELECT t.id AS transaction_id, '1' AS posting_side, t.date AS posting_date,
@@ -162,7 +173,7 @@ export const TRANSACTION_POSTINGS_CTE = `postings AS (
          t.transfer_account_id AS account_id,
          COALESCE(t.transfer_amount, t.amount) AS posting_amount
   FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
+  WHERE t.is_deleted = 0 AND ${ACTIVE_T_RECORD_STATE_SQL}
     AND t.type = 'transfer' AND t.transfer_account_id IS NOT NULL AND ${accountPostingIncludedSql('t.transfer_account_id')}
 )`;
 
@@ -176,13 +187,13 @@ export const DASHBOARD_TRANSACTION_POSTINGS_CTE = `dashboard_postings AS (
            ELSE CASE WHEN substr(t.amount, 1, 1) = '-' THEN t.amount ELSE '-' || t.amount END
          END AS posting_amount
   FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
+  WHERE t.is_deleted = 0 AND ${ACTIVE_T_RECORD_STATE_SQL}
     AND ${accountPostingIncludedSql('t.account_id')}
   UNION ALL
   SELECT COALESCE(t.transfer_asset_id, t.asset_id) AS asset_id,
          COALESCE(t.transfer_amount, t.amount) AS posting_amount
   FROM transactions t
-  WHERE t.is_deleted = 0 AND COALESCE(t.record_state, 'active') = 'active'
+  WHERE t.is_deleted = 0 AND ${ACTIVE_T_RECORD_STATE_SQL}
     AND t.type = 'transfer'
     AND ${accountPostingIncludedSql('t.transfer_account_id')}
 )`;
@@ -367,8 +378,7 @@ export function transactionBrowseFilter(input: TransactionBrowseInput, includeCu
   const clauses = ['t.is_deleted = 0'];
   const params: SqlParam[] = [];
   if (input.recordState !== 'all') {
-    clauses.push("COALESCE(t.record_state, 'active') = ?");
-    params.push(input.recordState ?? 'active');
+    clauses.push(recordStatePredicateSql('t.', input.recordState ?? 'active', params));
   }
   if (input.from) {
     clauses.push(`${TRANSACTION_REPORT_DATE_SQL} >= ?`);
