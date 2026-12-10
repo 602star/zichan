@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loginAccount, registerAccount } from '../../../packages/db/dist/index.js';
+import { loginAccount, registerAccount } from '../../../packages/db/dist/sync.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 

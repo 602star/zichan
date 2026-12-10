@@ -3,7 +3,7 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 import { openLedger } from './helpers.mjs';
 import { openLedgerSection } from '../ledger-navigation.mjs';

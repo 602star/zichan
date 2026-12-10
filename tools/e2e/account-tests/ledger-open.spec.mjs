@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 
 test('cold snapshot and warm cache allow immediate writes while background services are unavailable', async ({ browser }, testInfo) => {

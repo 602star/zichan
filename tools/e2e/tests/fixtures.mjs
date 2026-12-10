@@ -3,7 +3,7 @@ import { test as base, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 
 // Each workflow gets an isolated real server. Rate limits and accounts never leak between tests.
 export const test = base.extend({

@@ -1,5 +1,5 @@
 import { test, expect } from '../tests/fixtures.mjs';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 import { enableEveryNavigationModule, openSpendingLedger } from './mobile-onboarding.mjs';
 
 /*

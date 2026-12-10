@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 import { expireQuickAuthorization } from './offline-access-fixture.mjs';
 

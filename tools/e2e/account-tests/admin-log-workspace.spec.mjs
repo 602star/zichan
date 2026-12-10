@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
 import { SyncServerStore } from '../../../apps/sync-server/dist/store.js';
 import { logRequestContext } from '../../../apps/sync-server/dist/log-context.js';
-import { registerAccount, loginAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount, loginAccount } from '../../../packages/db/dist/sync.js';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));

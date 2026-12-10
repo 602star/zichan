@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 
 test('two browser tabs can write the same ledger and see each other’s records', async ({ page, context }) => {
   const setup = 'multi-tab-owner-setup-0000000000000000';

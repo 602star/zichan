@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
 import { SyncServerStore } from '../../../apps/sync-server/dist/store.js';
-import { loginAccount, registerAccount } from '../../../packages/db/dist/index.js';
+import { loginAccount, registerAccount } from '../../../packages/db/dist/sync.js';
 
 test.setTimeout(480_000);
 

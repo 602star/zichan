@@ -7,7 +7,7 @@ import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
 import { SyncServerStore } from '../../../apps/sync-server/dist/store.js';
 import { buildLedgerBackup } from '../../../apps/sync-server/dist/ledger-preview.js';
 import { loadCustodyKey } from '../../../apps/sync-server/dist/key-custody.js';
-import { registerAccount, loginAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount, loginAccount } from '../../../packages/db/dist/sync.js';
 import { attachmentRemoteBlobId, deriveAttachmentCryptoContext, decryptAttachmentChunk } from '../../../packages/core/dist/index.js';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 import { entry, receipt, addAndExtract, ORDER, TRACKING, PHONE } from './local-order-helpers.mjs';

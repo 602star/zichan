@@ -1,5 +1,5 @@
 import { createSyncServer } from '../../apps/sync-server/dist/server.js';
-import { loginAccount, registerAccount } from '../../packages/db/dist/index.js';
+import { loginAccount, registerAccount } from '../../packages/db/dist/sync.js';
 import { resolve } from 'node:path';
 import { closeTestSyncServer } from './safe-listen.mjs';
 const setup = 'native-acceptance-only-owner-00000000000';

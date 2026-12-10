@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
 import { SyncServerStore } from '../../../apps/sync-server/dist/store.js';
-import { loginAccount, registerAccount } from '../../../packages/db/dist/index.js';
+import { loginAccount, registerAccount } from '../../../packages/db/dist/sync.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const password = ['backup', 'paging', 'e2e', '0001'].join('-');

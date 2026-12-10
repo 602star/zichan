@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 import { clickAdminLink } from '../admin-navigation.mjs';
 

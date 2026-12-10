@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { loginAccount, registerAccount } from '../../../packages/db/dist/index.js';
+import { loginAccount, registerAccount } from '../../../packages/db/dist/sync.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const password = 'correct horse battery staple';

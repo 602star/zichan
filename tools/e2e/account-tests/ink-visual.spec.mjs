@@ -1,5 +1,5 @@
 import { test, expect } from '../tests/fixtures.mjs';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 
 test('ink and vermilion ledger renders at desktop and phone widths', async ({ page, baseURL }) => {
   test.setTimeout(120_000);

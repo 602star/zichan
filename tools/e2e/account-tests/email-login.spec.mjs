@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listenOnSafePort, closeTestSyncServer } from '../safe-listen.mjs';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { loginAccount, registerAccount } from '../../../packages/db/dist/index.js';
+import { loginAccount, registerAccount } from '../../../packages/db/dist/sync.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const password = 'email-browser-password';

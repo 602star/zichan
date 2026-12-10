@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { httpCommitTransport, loginAccount, registerAccount, syncReplica } from '../../../packages/db/dist/index.js';
+import { httpCommitTransport, loginAccount, registerAccount, syncReplica } from '../../../packages/db/dist/sync.js';
 import { openLedger } from '../../../packages/db/dist/node.js';
 import {
   attachmentRemoteBlobId,

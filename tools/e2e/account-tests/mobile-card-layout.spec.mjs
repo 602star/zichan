@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSyncServer } from '../../../apps/sync-server/dist/server.js';
-import { registerAccount } from '../../../packages/db/dist/index.js';
+import { registerAccount } from '../../../packages/db/dist/sync.js';
 import { enableEveryNavigationModule, openSpendingLedger } from './mobile-onboarding.mjs';
 
 test.use({ hasTouch: true, isMobile: true });

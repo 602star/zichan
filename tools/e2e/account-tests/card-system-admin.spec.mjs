@@ -1,5 +1,5 @@
 import { test, expect } from '../tests/fixtures.mjs';
-import { loginAccount, registerAccount } from '../../../packages/db/dist/index.js';
+import { loginAccount, registerAccount } from '../../../packages/db/dist/sync.js';
 
 test('admin user sheets retain status and controls with single ink borders', async ({ page, baseURL }) => {
   page.setDefaultTimeout(15_000);
