@@ -27,7 +27,7 @@ if (release?.format !== 'zichan-release-v1' || release.version !== version
 if (release.files.length > MAX_RELEASE_FILES) {
   throw new Error(`候选包文件数量超过上限（共 ${release.files.length} 个，上限 ${MAX_RELEASE_FILES} 个）`);
 }
-const allowedFile = /^(?:dist\/(?:server|maintenance)\.mjs|web-dist\/[A-Za-z0-9._/-]+)$/;
+const allowedFile = /^(?:dist\/(?:server|maintenance|materializer-worker)\.mjs|web-dist\/[A-Za-z0-9._/-]+)$/;
 const names = new Set();
 let decodedBytes = 0;
 // Avoid repeated groups: large bundled resources can overflow the regexp stack.

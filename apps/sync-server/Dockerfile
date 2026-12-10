@@ -21,9 +21,11 @@ WORKDIR /app
 # Keep TypeScript's intermediate JS, declarations and source maps out of the runtime image.
 COPY --from=build /repo/apps/sync-server/dist/server.mjs ./dist/server.mjs
 COPY --from=build /repo/apps/sync-server/dist/maintenance.mjs ./dist/maintenance.mjs
+COPY --from=build /repo/apps/sync-server/dist/materializer-worker.mjs ./dist/materializer-worker.mjs
 COPY --from=build /repo/apps/web/dist ./web-dist
 COPY --from=build /repo/apps/sync-server/dist/server.mjs ./bootstrap/release/dist/server.mjs
 COPY --from=build /repo/apps/sync-server/dist/maintenance.mjs ./bootstrap/release/dist/maintenance.mjs
+COPY --from=build /repo/apps/sync-server/dist/materializer-worker.mjs ./bootstrap/release/dist/materializer-worker.mjs
 COPY --from=build /repo/apps/web/dist ./bootstrap/release/web-dist
 COPY --from=build /repo/apps/sync-server/package.json ./bootstrap/release/package.json
 COPY apps/sync-server/scripts/update-launcher.mjs ./bootstrap/update-launcher.mjs

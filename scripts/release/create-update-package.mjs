@@ -12,7 +12,8 @@ if (!outputDirectory || !unsigned && !privateKeyPath) {
 const root = resolve(import.meta.dirname, '../..');
 const version = JSON.parse(await readFile(join(root, 'apps/sync-server/package.json'), 'utf8')).version;
 if (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version)) throw new Error('更新包仅支持稳定版本号');
-const storeSource = await readFile(join(root, 'apps/sync-server/src/store.ts'), 'utf8');
+const storeSource = await readFile(join(root, 'apps/sync-server/src/store/types.ts'), 'utf8')
+  .catch(() => readFile(join(root, 'apps/sync-server/src/store.ts'), 'utf8'));
 const schemaVersion = /export const CURRENT_SERVER_SCHEMA = (\d+);/.exec(storeSource)?.[1];
 const schemaName = /export const CURRENT_SERVER_SCHEMA_NAME = '([^']+)';/.exec(storeSource)?.[1];
 if (!schemaVersion || !schemaName) throw new Error('无法读取服务器 schema 标识');
@@ -23,7 +24,7 @@ async function collect(directory) {
     if (entry.isDirectory()) await collect(path);
     else if (entry.isFile()) {
       const name = relative(root, path).split(sep).join('/');
-      if (name.startsWith('apps/sync-server/dist/') && !/^apps\/sync-server\/dist\/(?:server|maintenance)\.mjs$/.test(name)) continue;
+      if (name.startsWith('apps/sync-server/dist/') && !/^apps\/sync-server\/dist\/(?:server|maintenance|materializer-worker)\.mjs$/.test(name)) continue;
       const bundlePath = name.startsWith('apps/sync-server/dist/')
         ? name.replace('apps/sync-server/', '')
         : name.replace('apps/web/', 'web-');

@@ -10,7 +10,7 @@ const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024;
 const MAX_RELEASE_FILES = 20_000;
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const ASSET = /^zichan-(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.json$/;
-const FILE = /^(?:dist\/(?:server|maintenance)\.mjs|web-dist\/[A-Za-z0-9._/-]+)$/;
+const FILE = /^(?:dist\/(?:server|maintenance|materializer-worker)\.mjs|web-dist\/[A-Za-z0-9._/-]+)$/;
 
 interface Feed { format: 'zichan-update-feed-v1'; version: string; artifact: string; sha256: string; signature: string }
 interface Release { format: 'zichan-release-v1'; version: string; schema: { version: number; name: string }; files: { path: string; data: string }[] }
