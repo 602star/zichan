@@ -2,6 +2,24 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-10 — 按需性能优化：`lunar-typescript` 真懒加载、万级流水 SQL 热点优化与 CSS Modules 渐进迁移
+
+- **`lunar-typescript`（312 kB / gzip 105 kB）真懒加载**：
+  - 移除 `packages/core/src/calendar.ts` 顶层静态 `import { Lunar, LunarYear, Solar } from 'lunar-typescript'`，新增 `loadLunarCalendar()`、`isLunarCalendarLoaded()` 与 `subscribeLunarCalendar()` 按需动态加载；未加载时 `calendarDayInfo()` 安全回退仅返回法定节假日与周末且不污染缓存，加载完成后自动清空缓存并通知订阅者。
+  - 在 Web 端新增 `apps/web/src/ui/useLunarCalendar.ts` 接入 `CalendarDatePicker`、`DateTimeInput`、`HomeCalendar`、`CalendarEntryEditor`、`CalendarSettings`，并在 `calendar-reminders.tsx`、`packages/db/src/calendar.ts` 与 `apps/sync-server/src/user-reports.ts` 遇到农历事项时自动预加载。
+  - 验证构建产物 `apps/web/dist/index.html` 中已彻底移除 `lunar-*.js` 预加载，冷启动首屏静态加载直降 **312 kB（gzip 105 kB）**。
+- **基于 `EXPLAIN QUERY PLAN` 实测的大账本 SQL 热点优化（不改 Schema 版本）**：
+  - 将 `packages/db/src/repository/query-filters.ts` 与 `read-models.ts` 中的 `COALESCE(record_state, 'active') = 'active'` 改写为可命中 `idx_transactions_record_report_date` 组合索引的 `(record_state IS NULL OR record_state = 'active')`（及非 `active` 直接 `record_state = ?`）。
+  - 将 `transactionReportAggregate` 与 `transactionBrowseAggregate` 的 4 路 `UNION ALL` + `NOT EXISTS` 改写为单次索引范围扫描 + `LEFT JOIN transaction_splits / refund_allocations`；将 `accountBalanceAggregates` 的双次全表扫描合并为单次扫描。
+  - `npm run bench:transactions` 实测对比：
+    - `10k filtered first page`：p50 `6.69ms → 5.18ms`、p95 `7.43ms → 5.99ms`（-22.6%）
+    - `100k filtered first page`：p50 `69.20ms → 56.98ms`、p95 `70.13ms → 57.42ms`（-18.1%）
+    - `100k six-month aggregate`：p50 `205.98ms → 85.39ms`、p95 `210.70ms → 89.14ms`（**-57.7% / 2.4x**）
+    - `100k account balances`：p50 `145.99ms → 126.05ms`、p95 `172.53ms → 127.01ms`（-26.4% p95）
+- **全局 CSS 渐进式迁移至 CSS Modules**：
+  - 将 `AppearanceSection`（视觉方案与明暗切换）与 `FirstEntryGuideBanner`（新手引导）的样式迁至独立 `AppearanceSection.module.css` 与 `FirstEntryGuideBanner.module.css`，从 `styles/components.css`（-117 行）、`styles/screens.css`（-57 行）及 `screens/settings.css`（-7 行）净删 181 行全局样式（含重复 `.zc-appearance-option` 与死代码 `.zc-theme-paper-swatch`），保留 E2E 语义钩子 `.zc-first-entry-guide`。
+- 校验：`npm run release:check`、`npm run build:web`、`npm run build:server`、`npm run lint`（0 errors, 0 warnings）、`npm run typecheck`、`npm run bench:transactions`、`npm test -w @zichan/core`（26 文件 211 项）、`npm test -w @zichan/db`（30 文件 249 项）、`npm test -w @zichan/web`（146 文件 1,096 项）全部通过。
+
 ## 2026-12-10 — 深度工程优化：彻底剥离根入口同步/报表依赖、Web 拆包瘦身与重放 Worker 化
 
 - **彻底切断 `@zichan/db` 根入口的同步与 OPAQUE 依赖**：将剩余 61 个测试与脚本文件迁至 `@zichan/db/sync`，并从 `packages/db/src/index.ts` 正式移除 `http-request`、`http-transport`、`event-sync` 与 `sync-types` re-export。

@@ -1,0 +1,126 @@
+.guide {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.guide h2 {
+  margin: 0;
+  font-size: var(--fs-heading);
+}
+
+.guide p {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.guideMobile {
+  gap: 12px;
+  padding: 16px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.header,
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.header {
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+}
+
+.header button,
+.nav button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.progress {
+  display: flex;
+  gap: 5px;
+}
+
+.progress span {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--r-sm);
+  background: var(--border-strong);
+}
+
+.progressActive {
+  background: var(--accent) !important;
+}
+
+.content {
+  display: grid;
+  gap: 10px;
+}
+
+.content > p,
+.content > ol {
+  max-width: 72ch;
+}
+
+.content ol {
+  margin: 0;
+  padding-left: 24px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.content li + li {
+  margin-top: 4px;
+}
+
+.content summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+}
+
+.content details .actions {
+  margin-top: 12px;
+}
+
+.content p {
+  margin: 0;
+  font-size: var(--fs-caption);
+}
+
+.content .actions button {
+  min-height: 44px;
+}
+
+.nav {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.nav button:first-child:last-child {
+  margin-left: auto;
+}
+
+.nav button:global(.zc-btn--primary) {
+  background: var(--accent);
+  color: var(--on-accent);
+  padding-inline: 16px;
+}

@@ -2,33 +2,6 @@
   font-size: var(--fs-hero);
 }
 
-/* Phone: one content column, bottom navigation, safe areas, and keyboard-safe sheets. */
-.zc-first-entry-guide {
-  display: grid;
-  gap: 14px;
-  padding: 18px;
-  border: 1px solid var(--accent);
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-}
-
-.zc-first-entry-guide h2 {
-  margin: 0;
-  font-size: var(--fs-heading);
-}
-
-.zc-first-entry-guide p {
-  margin: 8px 0 0;
-  color: var(--text-secondary);
-  line-height: 1.55;
-}
-
-.zc-first-entry-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .zc-onboarding-reopen {
   align-self: flex-start;
   padding: 0;
@@ -37,35 +10,6 @@
   color: var(--accent);
   cursor: pointer;
 }
-
-.zc-first-entry-guide-mobile { gap: 12px; padding: 16px; }
-.zc-guide-header,
-.zc-guide-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.zc-guide-header { color: var(--text-secondary); font-size: var(--fs-caption); font-weight: var(--fw-medium); }
-.zc-guide-header button,
-.zc-guide-nav button {
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  cursor: pointer;
-}
-.zc-guide-progress { display: flex; gap: 5px; }
-.zc-guide-progress span { flex: 1; height: 4px; border-radius: var(--r-sm); background: var(--border-strong); }
-.zc-guide-progress span.is-active { background: var(--accent); }
-.zc-guide-content { display: grid; gap: 10px; }
-.zc-guide-content > p, .zc-guide-content > ol { max-width: 72ch; }
-.zc-guide-content ol { margin: 0; padding-left: 24px; color: var(--text-secondary); line-height: 1.6; }
-.zc-guide-content li + li { margin-top: 4px; }
-.zc-guide-content summary { cursor: pointer; min-height: 44px; align-content: center; }
-.zc-guide-content details .zc-first-entry-actions { margin-top: 12px; }
-.zc-guide-nav button.zc-btn--primary { background: var(--accent); color: var(--on-accent); padding-inline: 16px; }
-.zc-guide-content p { margin: 0; font-size: var(--fs-caption); }
-.zc-guide-content .zc-first-entry-actions button { min-height: 44px; }
-.zc-guide-nav { padding-top: 4px; border-top: 1px solid var(--border); }
-.zc-guide-nav button:first-child:last-child { margin-left: auto; }
 
 @media (max-width: 767px) {
   .zc-first-run-title {
@@ -725,7 +669,6 @@
     scrollbar-width: thin;
   }
   .zc-transaction-template-rail > button { flex: 0 0 auto; white-space: nowrap; }
-  .zc-appearance-option { min-height: 44px; }
   .zc-ledger-records {
     --date-view-height: 44px;
     --date-view-min-w: 48px;

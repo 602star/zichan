@@ -115,7 +115,7 @@ import {
   type CategoryDrill,
   type Tab,
 } from './transactions/helpers.js';
-import { FirstEntryGuideBanner } from './transactions/FirstEntryGuideBanner.js';
+import { FirstEntryGuideBanner, firstEntryGuideActionsClass } from './transactions/FirstEntryGuideBanner.js';
 import { VoidedTransactionsCard } from './transactions/VoidedTransactionsCard.js';
 
 
@@ -1362,7 +1362,7 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
           查看新手指南
         </button>
       );
-  const guideDestinations = <div className="zc-first-entry-actions">
+  const guideDestinations = <div className={firstEntryGuideActionsClass}>
     <button type="button" className={buttonCls} onClick={() => compactView ? navigateTo({ screen: 'assets', tab: 'accounts' }) : setTab('accounts')}>查看账户</button>
     <button type="button" className={buttonCls} onClick={() => setTab('bills')}>查看账单与还款</button>
     <button type="button" className={buttonCls} onClick={() => compactView ? navigateTo({ screen: 'assets', tab: 'items' }) : navigateTo({ screen: 'fixed' })}>查看物品资产</button>

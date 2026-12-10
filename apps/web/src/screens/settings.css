@@ -48,10 +48,3 @@
 .zc-settings-restore-select { width: 100%; margin-top: 6px; }
 .zc-settings-restore-modes { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
 .zc-settings-passphrase-input { margin-top: var(--sp-3); }
-.zc-settings-mode-title { margin-top: 22px; }
-.zc-settings-mode-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.zc-settings-mode-option { flex: 1 1 148px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: var(--r-sm); cursor: pointer; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-primary); font-weight: var(--fw-medium); }
-.zc-settings-mode-option[aria-checked="true"] { border: 2px solid var(--accent); }
-.zc-settings-mode-dot { width: 18px; height: 18px; border-radius: var(--r-round); border: 1px solid var(--border-strong); background: linear-gradient(120deg, var(--surface) 0 50%, var(--fg) 50% 100%); }
-.zc-settings-mode-dot.is-light { background: var(--surface); }
-.zc-settings-mode-dot.is-dark { background: var(--fg); }

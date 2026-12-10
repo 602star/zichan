@@ -2,6 +2,9 @@ import type { ReactNode } from 'react';
 import type { TransactionTemplate } from '@zichan/core';
 import { type OnboardingState, updateOnboarding } from '../../onboarding.js';
 import type { AccountTask, Tab } from './helpers.js';
+import styles from './FirstEntryGuideBanner.module.css';
+
+export const firstEntryGuideActionsClass = styles.actions;
 
 export interface FirstEntryGuideBannerProps {
   compactView: boolean;
@@ -53,15 +56,15 @@ export function FirstEntryGuideBanner(props: FirstEntryGuideBannerProps) {
   } = props;
 
   return (
-    <section className={`zc-first-entry-guide${compactView ? ' zc-first-entry-guide-mobile' : ''}`} aria-label="首次记账引导">
-      <div className="zc-guide-header">
+    <section className={`zc-first-entry-guide ${styles.guide}${compactView ? ` ${styles.guideMobile}` : ''}`} aria-label="首次记账引导">
+      <div className={styles.header}>
         <span>新手指南 · {guideStep + 1}/{guideSteps.length}</span>
         <button type="button" onClick={onDismiss}>暂时收起</button>
       </div>
-      <div className="zc-guide-progress" aria-hidden="true">
-        {guideSteps.map((step, index) => <span key={step} className={index <= guideStep ? 'is-active' : ''} />)}
+      <div className={styles.progress} aria-hidden="true">
+        {guideSteps.map((step, index) => <span key={step} className={index <= guideStep ? styles.progressActive : ''} />)}
       </div>
-      <div className="zc-guide-content" aria-live="polite">
+      <div className={styles.content} aria-live="polite">
         {guideKind === 'accounts' && <>
           <h2>设置常用账户</h2>
           <p>想核对银行卡或钱包余额，可以先添加账户；系统预建的默认账户也能直接记账，这一步可以跳过。</p>
@@ -71,7 +74,7 @@ export function FirstEntryGuideBanner(props: FirstEntryGuideBannerProps) {
             <li>保存后在“账户”中设置默认支出、收入账户，再回到“{compactView ? '收支' : '流水'}”继续引导。</li>
           </ol>
           <p>系统预建的两个“其他”账户不提供对账；自行添加的账户可核对余额。</p>
-          <div className="zc-first-entry-actions"><button type="button" className={primaryCls} onClick={() => { onSetTab('accounts'); onOpenAccountTask({ kind: 'edit' }); }}>添加账户</button></div>
+          <div className={styles.actions}><button type="button" className={primaryCls} onClick={() => { onSetTab('accounts'); onOpenAccountTask({ kind: 'edit' }); }}>添加账户</button></div>
         </>}
         {guideKind === 'entry' && <>
           <h2>记第一笔{onboarding.firstTransactionRecorded ? ' · 已完成' : ''}</h2>
@@ -83,7 +86,7 @@ export function FirstEntryGuideBanner(props: FirstEntryGuideBannerProps) {
             <li>选择分类，核对日期和支出账户；备注、商户、附件等可以以后再补。</li>
             <li>点“保存”回到流水{!compactView && '，也可点“保存并继续”接着录入'}。{!compactView && !onboarding.firstTransactionRecorded && '首笔保存后指南会自动收起，可点“查看新手指南”继续。'}</li>
           </ol>
-          <div className="zc-first-entry-actions"><button type="button" className={primaryCls} onClick={onOpenNewTransaction}>{onboarding.firstTransactionRecorded ? '再记一笔' : '记第一笔'}</button></div>
+          <div className={styles.actions}><button type="button" className={primaryCls} onClick={onOpenNewTransaction}>{onboarding.firstTransactionRecorded ? '再记一笔' : '记第一笔'}</button></div>
         </>}
         {guideKind === 'categories' && <>
           <h2>按场景补充分类{hasEnabledCategoryPack ? ' · 已启用' : onboarding.categorySkipped ? ' · 已跳过' : ''}</h2>
@@ -92,7 +95,7 @@ export function FirstEntryGuideBanner(props: FirstEntryGuideBannerProps) {
             <li>点“查看扩展包”，在资料管理中选择需要的场景并启用。</li>
             <li>点“返回新手指南”继续；下次记账时就能选到新分类。</li>
           </ol>
-          <div className="zc-first-entry-actions">
+          <div className={styles.actions}>
             <button type="button" className={primaryCls} onClick={onOpenCategoryPacks}>查看扩展包</button>
             {!onboarding.categorySkipped && !hasEnabledCategoryPack && <button type="button" className={buttonCls} onClick={() => onUpdateOnboarding(updateOnboarding(onboarding, { categorySkipped: true, mobileStep: guideStep + 1 }))}>暂不需要</button>}
           </div>
@@ -105,7 +108,7 @@ export function FirstEntryGuideBanner(props: FirstEntryGuideBannerProps) {
             <li>补上实际金额，核对分类和日期，再点“保存”。</li>
             <li>记过一笔后，可点“创建自己的模板”保存常用信息，下次从流水下方的模板入口使用。</li>
           </ol>
-          <div className="zc-first-entry-actions">
+          <div className={styles.actions}>
             {firstTemplate && <button type="button" className={primaryCls} onClick={() => { onSetTab('records'); onCreateFromTemplate(firstTemplate); }}>试用{firstTemplate.name}模板</button>}
             {onboarding.firstTransactionRecorded && <button type="button" className={buttonCls} onClick={onOpenOwnTemplate}>创建自己的模板</button>}
             <button type="button" className={buttonCls} onClick={onOpenTemplateCenter}>查看全部模板</button>
@@ -124,7 +127,7 @@ export function FirstEntryGuideBanner(props: FirstEntryGuideBannerProps) {
           <p>点“完成引导”后，教程及流水页的指南入口都会收起，不再自动显示。需要时可到“设置 → 记账 → 新手指南”重新查看。</p>
         </>}
       </div>
-      <div className="zc-guide-nav">
+      <div className={styles.nav}>
         {guideStep > 0 && <button type="button" onClick={() => onShowGuideStep(guideStep - 1)}>上一步</button>}
         {guideStep < guideSteps.length - 1
           ? <button type="button" onClick={() => onShowGuideStep(guideStep + 1)}>{guideKind === 'entry' && !onboarding.firstTransactionRecorded ? '稍后再记，下一步' : '下一步'}</button>
