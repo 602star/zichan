@@ -1,7 +1,36 @@
-import { Lunar, LunarYear, Solar } from 'lunar-typescript';
 import { addDays, addMonths, daysBetween, isValidDay, parseDay, startOfWeek } from './dates.js';
 import type { BaseEntity } from './types.js';
 import { HOLIDAY_DAYS, HOLIDAY_YEARS } from './calendar-holidays.js';
+
+type LunarModule = typeof import('lunar-typescript');
+let lunarModule: LunarModule | undefined;
+let lunarLoadPromise: Promise<void> | undefined;
+const lunarListeners = new Set<() => void>();
+
+export function isLunarCalendarLoaded(): boolean {
+  return lunarModule !== undefined;
+}
+
+export function subscribeLunarCalendar(listener: () => void): () => void {
+  lunarListeners.add(listener);
+  return () => { lunarListeners.delete(listener); };
+}
+
+/** Lazily loads lunar-typescript on demand so web initial bundles avoid parsing it up front. */
+export async function loadLunarCalendar(): Promise<void> {
+  if (lunarModule) return;
+  if (!lunarLoadPromise) {
+    lunarLoadPromise = import('lunar-typescript').then((mod) => {
+      lunarModule = mod;
+      dayCache.clear();
+      for (const listener of lunarListeners) listener();
+    }, (err) => {
+      lunarLoadPromise = undefined;
+      throw err;
+    });
+  }
+  return lunarLoadPromise;
+}
 
 export type CalendarKind = 'event' | 'todo' | 'birthday' | 'anniversary' | 'note';
 export type CalendarRepeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
@@ -74,7 +103,7 @@ export function calendarDayInfo(date: string): CalendarDayInfo {
   const [year, month, day] = date.split('-').map(Number);
   parseDay(date);
   const supported = year! >= 1901 && year! <= 2099;
-  const solar = supported ? Solar.fromYmd(year!, month!, day!) : undefined;
+  const solar = supported && lunarModule ? lunarModule.Solar.fromYmd(year!, month!, day!) : undefined;
   const lunar = solar?.getLunar();
   const info: CalendarDayInfo = {
     date, lunar: lunar ? lunar.getDay() === 1 ? `${lunar.getMonthInChinese()}月` : lunar.getDayInChinese() : '',
@@ -84,8 +113,10 @@ export function calendarDayInfo(date: string): CalendarDayInfo {
     term: lunar?.getJieQi() ?? '', holiday: holidays.get(date),
     holidayCovered: HOLIDAY_YEARS.includes(year!), weekend: [0, 6].includes(new Date(parseDay(date)).getUTCDay()),
   };
-  if (dayCache.size > 1500) dayCache.clear();
-  dayCache.set(date, info);
+  if (lunarModule || !supported) {
+    if (dayCache.size > 1500) dayCache.clear();
+    dayCache.set(date, info);
+  }
   return info;
 }
 
@@ -147,16 +178,18 @@ export function calendarOccurrences(entry: CalendarEntry, from: string, to: stri
   const [anchorYear, anchorMonth, anchorDay] = anchor.split('-').map(Number);
   if (entry.repeat === 'none') push(anchor, 0);
   else if (entry.calendar === 'lunar') {
-    const first = calendarDayInfo(anchor).lunarYear!;
+    if (!lunarModule) return [];
+    const first = calendarDayInfo(anchor).lunarYear;
+    if (first === undefined) return [];
     let index = 0;
     for (let year = first; year <= Math.min(2099, Number(upper.slice(0, 4))); year++) {
       if ((year - first) % entry.interval) continue;
-      const months = LunarYear.fromYear(year);
+      const months = lunarModule.LunarYear.fromYear(year);
       const choices = entry.leapPolicy === 'both' ? [entry.lunarMonth!, -entry.lunarMonth!] : [entry.leapPolicy === 'leap' ? -entry.lunarMonth! : entry.lunarMonth!];
       for (const month of choices) {
         const target = months.getMonth(month);
         if (!target || (target.getDayCount() < entry.lunarDay! && entry.missingDayPolicy === 'skip')) continue;
-        const date = Lunar.fromYmd(year, month, Math.min(entry.lunarDay!, target.getDayCount())).getSolar().toYmd();
+        const date = lunarModule.Lunar.fromYmd(year, month, Math.min(entry.lunarDay!, target.getDayCount())).getSolar().toYmd();
         if (date >= anchor) push(date, index++);
       }
     }
@@ -203,8 +236,8 @@ export function calendarWeekStart(date: string, firstDay: 0 | 1): string {
 }
 
 export function lunarCalendarDate(year: number, month: number, day: number, leap = false, missing: 'last_day' | 'skip' = 'last_day'): string | null {
-  if (year < 1901 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 30) return null;
-  const target = LunarYear.fromYear(year).getMonth(leap ? -month : month);
+  if (!lunarModule || year < 1901 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 30) return null;
+  const target = lunarModule.LunarYear.fromYear(year).getMonth(leap ? -month : month);
   if (!target || (missing === 'skip' && target.getDayCount() < day)) return null;
-  return Lunar.fromYmd(year, leap ? -month : month, Math.min(day, target.getDayCount())).getSolar().toYmd();
+  return lunarModule.Lunar.fromYmd(year, leap ? -month : month, Math.min(day, target.getDayCount())).getSolar().toYmd();
 }

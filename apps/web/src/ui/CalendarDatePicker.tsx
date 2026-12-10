@@ -5,6 +5,7 @@ import { DialogShell } from './DialogShell.js';
 import { SegmentedDateInput } from './SegmentedDateInput.js';
 import './calendar-date-picker.css';
 import { useCalendarDisplay } from '../calendar-display.js';
+import { useLunarCalendar } from './useLunarCalendar.js';
 
 type View = 'year' | 'month' | 'day';
 
@@ -41,6 +42,7 @@ export function CalendarDatePicker({ value, onChange, label, today = localToday(
   const pickerBtnRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const preferences = useCalendarDisplay();
+  useLunarCalendar(open && (preferences.showLunar || preferences.showFestivals));
 
   const year = Number(cursor.slice(0, 4));
   const month = Number(cursor.slice(5, 7));

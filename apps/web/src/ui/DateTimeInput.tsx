@@ -5,6 +5,7 @@ import { DialogShell } from './DialogShell.js';
 import { SegmentedDateInput } from './SegmentedDateInput.js';
 import { SegmentedTimeInput } from './SegmentedTimeInput.js';
 import { useCalendarDisplay } from '../calendar-display.js';
+import { useLunarCalendar } from './useLunarCalendar.js';
 import './calendar-date-picker.css';
 
 const touchQuery = '(pointer: coarse)';
@@ -30,6 +31,7 @@ export function DateTimeInput({ type, value, displayValue, onChange, ...props }:
   const trigger = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const isDate = type === 'date';
+  useLunarCalendar(open && isDate);
   const showSeconds = String(props.step) === '1';
   const minBound = isDate ? (props.min ?? '0001-01-01') : props.min;
   const maxBound = isDate ? (props.max ?? '9999-12-31') : props.max;

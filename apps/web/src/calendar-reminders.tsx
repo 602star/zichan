@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { addDays, calendarOccurrences, normalizeOccurrence, todayIn, type CalendarEntry, type CalendarOccurrenceState } from '@zichan/core';
+import { addDays, calendarOccurrences, loadLunarCalendar, normalizeOccurrence, todayIn, type CalendarEntry, type CalendarOccurrenceState } from '@zichan/core';
 import { accountLocalStorage } from './account-storage.js';
 import { useSnapshot } from './db/snapshot.js';
 import { useStore } from './db/store.js';
@@ -53,6 +53,10 @@ export function CalendarReminderDelivery() {
         try { delivered = JSON.parse(accountLocalStorage.getItem(key) ?? '{}') as Record<string, number>; } catch { /* Rebuild local delivery metadata. */ }
         const now = new Date();
         for (const [token, at] of Object.entries(delivered)) if (now.getTime() - at > 7 * 86400_000) delete delivered[token];
+        if ((snap.calendarEntries ?? []).some(entry => !entry.isDeleted && entry.calendar === 'lunar')) {
+          await loadLunarCalendar();
+          if (cancelled) return;
+        }
         const due = dueCalendarReminders(snap.calendarEntries ?? [], snap.calendarOccurrenceStates ?? [], now).filter(item => !delivered[item.key]);
         for (const reminder of due.slice(0, 5)) {
           if (cancelled) break;

@@ -1,4 +1,4 @@
-import { assertCalendarEntry, calendarOccurrences, newId, type CalendarEntry, type CalendarOccurrenceState } from '@zichan/core';
+import { assertCalendarEntry, calendarOccurrences, loadLunarCalendar, newId, type CalendarEntry, type CalendarOccurrenceState } from '@zichan/core';
 import type { SqlLedgerStore } from './repository.js';
 
 export function newCalendarEntry(date: string, timezone: string): CalendarEntry {
@@ -10,6 +10,7 @@ export function newCalendarEntry(date: string, timezone: string): CalendarEntry 
 export async function setCalendarOccurrenceStatus(store: SqlLedgerStore, entryId: string, date: string, status: CalendarOccurrenceState['status'], snoozedUntil?: string): Promise<CalendarOccurrenceState> {
   return store.transaction(async scoped => {
     const entry = await scoped.calendarEntries.get(entryId);
+    if (entry?.calendar === 'lunar') await loadLunarCalendar();
     if (!entry || !calendarOccurrences(entry, date, date).length) throw new Error('该日历事项已变化，请刷新后重试');
     const candidates = await scoped.calendarOccurrenceStates.list({ where: { entryId, occurrenceDate: date }, includeDeleted: true });
     const current = candidates.find(row => !row.isDeleted) ?? candidates[0];

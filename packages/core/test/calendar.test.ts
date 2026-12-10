@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertCalendarEntry, calendarDayInfo, calendarOccurrences, calendarWeekStart, exportCalendarIcs, importCalendarIcs, type CalendarEntry, type CalendarOccurrenceState } from '../src/index.js';
+import { assertCalendarEntry, calendarDayInfo, calendarOccurrences, calendarWeekStart, exportCalendarIcs, importCalendarIcs, isLunarCalendarLoaded, loadLunarCalendar, type CalendarEntry, type CalendarOccurrenceState } from '../src/index.js';
 
 const entry = (patch: Partial<CalendarEntry> = {}): CalendarEntry => ({ id: 'calendar-1', createdAt: '', updatedAt: '', version: 1, isDeleted: false,
   title: '测试安排', kind: 'event', startDate: '2026-01-31', endDate: '2026-01-31', allDay: true, timezone: 'Asia/Shanghai', calendar: 'solar',
@@ -11,7 +11,13 @@ describe('offline calendar dates and recurrence', () => {
     expect(calendarWeekStart('2026-11-22', 1)).toBe('2026-11-16');
     expect(calendarWeekStart('2026-11-23', 0)).toBe('2026-11-22');
   });
-  it('separates festivals, lunar dates and actual holiday adjustments', () => {
+  it('falls back gracefully before lunar-typescript loads and hydrates cleanly afterward', async () => {
+    expect(isLunarCalendarLoaded()).toBe(false);
+    const before = calendarDayInfo('2026-02-17');
+    expect(before.holiday?.off).toBe(true);
+    expect(before.lunar).toBe('');
+    await loadLunarCalendar();
+    expect(isLunarCalendarLoaded()).toBe(true);
     const spring = calendarDayInfo('2026-02-17');
     expect(spring.festivals).toContain('春节'); expect(spring.lunar).toBe('正月');
     expect(spring.holiday?.off).toBe(true);
@@ -27,7 +33,8 @@ describe('offline calendar dates and recurrence', () => {
     const birthday = entry({ startDate: '2024-02-29', endDate: '2024-02-29', repeat: 'yearly', missingDayPolicy: 'skip', repeatCount: 2 });
     expect(calendarOccurrences(birthday, '2024-01-01', '2032-12-31').map(o => o.date)).toEqual(['2024-02-29', '2028-02-29']);
   });
-  it('converts lunar birthdays each year and handles regular, leap and both months explicitly', () => {
+  it('converts lunar birthdays each year and handles regular, leap and both months explicitly', async () => {
+    await loadLunarCalendar();
     const birthday = entry({ startDate: '2025-06-25', endDate: '2025-06-25', calendar: 'lunar', repeat: 'yearly', lunarMonth: 6, lunarDay: 1 });
     expect(calendarOccurrences(birthday, '2025-01-01', '2025-12-31').map(o => o.date)).toEqual(['2025-06-25']);
     expect(calendarOccurrences({ ...birthday, leapPolicy: 'both' }, '2025-01-01', '2025-12-31').map(o => o.date)).toEqual(['2025-06-25', '2025-07-25']);

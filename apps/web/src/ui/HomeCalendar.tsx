@@ -16,6 +16,7 @@ import { Card, CardEmpty } from './Card.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { DialogShell } from './DialogShell.js';
 import { useCompactView } from './useCompactView.js';
+import { useLunarCalendar } from './useLunarCalendar.js';
 import './home-calendar.css';
 
 type View = CalendarPreferences['defaultView'];
@@ -45,6 +46,8 @@ export function HomeCalendar({ snap, today }: { snap: Snapshot; today: string })
   const compactView = useCompactView();
   const [date, setDate] = useState(today);
   const preferences = useMemo(() => parseCalendarPreferences(snap.setting?.calendarPreferencesJson), [snap.setting?.calendarPreferencesJson]);
+  const hasLunarEntries = useMemo(() => (snap.calendarEntries ?? []).some(entry => !entry.isDeleted && entry.calendar === 'lunar'), [snap.calendarEntries]);
+  const lunarReady = useLunarCalendar(preferences.showLunar || preferences.showFestivals || hasLunarEntries);
   const [view, setView] = useState<View>(preferences.defaultView);
   const [expanded, setExpanded] = useState(preferences.defaultView === 'year');
   const [showFilters, setShowFilters] = useState(false);
@@ -71,7 +74,10 @@ export function HomeCalendar({ snap, today }: { snap: Snapshot; today: string })
   const to = view === 'year' ? `${date.slice(0, 4)}-12-31` : view === 'agenda' ? addDays(date, 89) : view === 'day' ? date : view === 'week' ? addDays(from, 6) : endOfMonth(date);
   const summaryKey = `${from}:${to}:${rev}:${retry}`;
   const pageKey = `${date}:${rev}:${JSON.stringify(cursor)}:${retry}`;
-  const items = useMemo(() => buildHomeCalendar(snap, from, to), [snap, from, to]);
+  const items = useMemo(() => {
+    void lunarReady;
+    return buildHomeCalendar(snap, from, to);
+  }, [snap, from, to, lunarReady]);
   const filtered = items.filter(item => !hiddenSources.includes(item.source) && (showCompleted || !item.completed)
     && (kind === 'all' || (kind === 'reminders' ? item.source !== 'personal' || item.occurrence?.entry.kind === 'todo' : item.occurrence?.entry.kind === kind))
     && (!search.trim() || `${item.title} ${item.detail}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));

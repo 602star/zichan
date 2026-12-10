@@ -1,12 +1,13 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { CALENDAR_KIND_LABELS, CALENDAR_REPEAT_LABELS, calendarDayInfo, lunarCalendarDate, type CalendarEntry } from '@zichan/core';
+import { CALENDAR_KIND_LABELS, CALENDAR_REPEAT_LABELS, calendarDayInfo, loadLunarCalendar, lunarCalendarDate, type CalendarEntry } from '@zichan/core';
 import { saveCalendarEntry } from '@zichan/db';
 import { useStore } from '../db/store.js';
 import { CalendarDatePicker } from './CalendarDatePicker.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { DateTimeInput } from './DateTimeInput.js';
 import { DialogShell } from './DialogShell.js';
+import { useLunarCalendar } from './useLunarCalendar.js';
 
 export function CalendarEntryEditor({ initial, replaceOccurrence, onClose, onSaved }: {
   initial: CalendarEntry;
@@ -15,6 +16,7 @@ export function CalendarEntryEditor({ initial, replaceOccurrence, onClose, onSav
   onSaved: (entry: CalendarEntry) => void;
 }) {
   const { store, bump } = useStore();
+  useLunarCalendar(true);
   const [entry, setEntry] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -59,6 +61,7 @@ export function CalendarEntryEditor({ initial, replaceOccurrence, onClose, onSav
     try {
       let value = { ...entry };
       if (value.calendar === 'lunar') {
+        await loadLunarCalendar();
         let date: string | null = null;
         const startYear = Number(value.startDate.slice(0, 4));
         for (let year = startYear; year <= Math.min(startYear + 30, 2099) && !date; year++) date = lunarCalendarDate(year, value.lunarMonth!, value.lunarDay!, value.leapPolicy === 'leap', value.missingDayPolicy);

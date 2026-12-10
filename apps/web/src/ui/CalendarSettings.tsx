@@ -15,6 +15,7 @@ import { saveLedgerSetting } from '../db/ledger-settings.js';
 import { cacheCalendarDisplay } from '../calendar-display.js';
 import { requestNotificationPermission } from '../device-capabilities.js';
 import { accountLocalStorage } from '../account-storage.js';
+import { useLunarCalendar } from './useLunarCalendar.js';
 import './home-calendar.css';
 
 type View = CalendarPreferences['defaultView'];
@@ -36,6 +37,7 @@ export function CalendarSettings({ snap }: { snap: Snapshot }) {
   const [notice, setNotice] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const today = localToday();
+  useLunarCalendar(true);
   const timezone = snap.setting?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const info = calendarDayInfo(today);
 

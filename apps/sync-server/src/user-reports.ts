@@ -8,6 +8,7 @@ import { EMAIL_THEME, renderLedgerEmailShell } from './email-theme.js';
 import {
   addDays,
   daysBetween,
+  loadLunarCalendar,
   zonedCalendarNow,
   type Account,
   type Asset,
@@ -1166,6 +1167,9 @@ export async function previewUserNotification(
     return { ...rendered, periodKey: `preview:dca:${zoned.date}` };
   }
   if (kind === 'calendar') {
+    if ((backup.calendarEntries ?? []).some((entry) => entry.calendar === 'lunar')) {
+      await loadLunarCalendar();
+    }
     const status = evaluateCalendarReminders({
       today: zoned.date,
       daysBefore: prefs.calendar.daysBefore,
@@ -1454,6 +1458,9 @@ export async function runDueUserNotifications(deps: UserReportRunnerDeps): Promi
       }
 
       if (item.kind === 'calendar') {
+        if ((backup.calendarEntries ?? []).some((entry) => entry.calendar === 'lunar')) {
+          await loadLunarCalendar();
+        }
         const status = evaluateCalendarReminders({
           today: zoned.date,
           daysBefore: prefs.calendar.daysBefore,
