@@ -59,6 +59,8 @@ jobs:
           try {
             node tools/e2e/installer-native-data.mjs probe
             if ($LASTEXITCODE -ne 0) { throw 'Actual native app probe failed' }
+            node tools/e2e/installer-native-data.mjs seed
+            if ($LASTEXITCODE -ne 0) { throw 'Actual native old ledger creation failed' }
           } finally {
             $process.Refresh()
             $process | Select-Object Id, HasExited, ExitCode, MainWindowTitle, Path | Format-List | Out-String | Tee-Object -FilePath (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'process.txt')
