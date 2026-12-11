@@ -49,11 +49,18 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19341 --remote-debugging-address=127.0.0.1 --disable-gpu'
           $env:ZICHAN_INSTALLER_EVIDENCE_DIR = Join-Path $env:GITHUB_WORKSPACE 'ci-artifacts/installer-native'
-          $process = Start-Process -FilePath (Join-Path $env:ZICHAN_PROBE_INSTALL 'zichan.exe') -WindowStyle Hidden -PassThru
+          New-Item -ItemType Directory -Force $env:ZICHAN_INSTALLER_EVIDENCE_DIR | Out-Null
+          $process = Start-Process -FilePath (Join-Path $env:ZICHAN_PROBE_INSTALL 'zichan.exe') -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'native-stderr.txt') -RedirectStandardOutput (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'native-stdout.txt')
           try {
             node tools/e2e/installer-native-data.mjs probe
             if ($LASTEXITCODE -ne 0) { throw 'Actual native app probe failed' }
           } finally {
+            $process.Refresh()
+            $process | Select-Object Id, HasExited, ExitCode, MainWindowTitle, Path | Format-List | Out-String | Tee-Object -FilePath (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'process.txt')
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'zichan|webview' } | Select-Object Name, ProcessId, ParentProcessId, CommandLine | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'webview-processes.json')
+            $data = Join-Path $env:LOCALAPPDATA 'com.zichan.ledger'
+            if (Test-Path $data) { Get-ChildItem -LiteralPath $data -Recurse -File | Select-Object FullName, Length | ConvertTo-Json | Set-Content (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'data-files.json') }
+            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Select-Object -First 20 TimeCreated, ProviderName, Message | ConvertTo-Json | Set-Content (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'events.json')
             if (-not $process.HasExited) {
               $null = $process.CloseMainWindow()
               if (-not $process.WaitForExit(10000)) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
