@@ -8,6 +8,14 @@ on:
         default: false
   workflow_dispatch:
     inputs:
+      native_data:
+        description: Run actual native ledger, attachment and settings upgrade acceptance
+        type: boolean
+        default: false
+      native_probe_only:
+        description: Only check native WebView2 availability on this runner
+        type: boolean
+        default: false
       signed:
         description: Require a trusted, timestamped code-signing certificate
         type: boolean
@@ -18,7 +26,15 @@ permissions:
   contents: read
 
 jobs:
+  native-data:
+    if: inputs.native_data
+    uses: ./.github/workflows/installer-data-upgrade.yml
+    with:
+      probe_only: ${{ inputs.native_probe_only }}
+    secrets: inherit
+
   build:
+    if: ${{ !inputs.native_data }}
     runs-on: windows-latest
     timeout-minutes: 120
     steps:

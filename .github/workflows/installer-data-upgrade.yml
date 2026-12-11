@@ -1,0 +1,67 @@
+name: Windows installer data upgrade acceptance
+
+on:
+  workflow_call:
+    inputs:
+      probe_only:
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      probe_only:
+        description: Probe the actual installed WebView2 before full upgrade acceptance
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  native-probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - run: npm ci --prefix tools/e2e
+      - name: Install the genuine previous NSIS release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $download = Join-Path $env:RUNNER_TEMP 'installer-baseline'
+          New-Item -ItemType Directory -Force $download | Out-Null
+          gh release download v1.0.2 --repo '${{ github.repository }}' --pattern 'zichan-1.0.2-windows-x64-setup.exe' --dir $download
+          if ($LASTEXITCODE -ne 0) { throw 'Previous installer download failed' }
+          $installer = Join-Path $download 'zichan-1.0.2-windows-x64-setup.exe'
+          $expected = '69674f985783119da42b1ba1db03edc4297c4760e6e235a41f76a3f3a7e3c8c1'
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Baseline installer SHA256 mismatch' }
+          $install = Join-Path $env:RUNNER_TEMP 'zichan-native-probe'
+          $process = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Install failed: $($process.ExitCode)" }
+          "ZICHAN_PROBE_INSTALL=$install" >> $env:GITHUB_ENV
+      - name: Launch and inspect the actual native application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19341 --remote-debugging-address=127.0.0.1 --disable-gpu'
+          $env:ZICHAN_INSTALLER_EVIDENCE_DIR = Join-Path $env:GITHUB_WORKSPACE 'ci-artifacts/installer-native'
+          $process = Start-Process -FilePath (Join-Path $env:ZICHAN_PROBE_INSTALL 'zichan.exe') -WindowStyle Hidden -PassThru
+          try {
+            node tools/e2e/installer-native-data.mjs probe
+            if ($LASTEXITCODE -ne 0) { throw 'Actual native app probe failed' }
+          } finally {
+            if (-not $process.HasExited) {
+              $null = $process.CloseMainWindow()
+              if (-not $process.WaitForExit(10000)) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
+            }
+          }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: installer-native-probe
+          path: ci-artifacts/
+          if-no-files-found: warn

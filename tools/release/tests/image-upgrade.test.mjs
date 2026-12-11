@@ -18,7 +18,8 @@ test('delivered Compose executes exactly the tested helper after Compose interpo
   const start = script.indexOf("<<'ZICHAN_IMAGE_UPGRADE'\n") + "<<'ZICHAN_IMAGE_UPGRADE'\n".length;
   const end = script.indexOf('\nZICHAN_IMAGE_UPGRADE\n', start);
   const helper = await readFile(resolve(import.meta.dirname, '../../../scripts/production/prepare-image-upgrade.mjs'), 'utf8');
-  assert.equal(script.slice(start, end).trimEnd(), helper.trimEnd());
+  // Compose normalizes YAML block scalars to LF even when the checkout uses CRLF.
+  assert.equal(script.slice(start, end).replace(/\r\n/g, '\n').trimEnd(), helper.replace(/\r\n/g, '\n').trimEnd());
   assert.equal(service.image, 'ghcr.io/602star/zichan-sync@sha256:08327e85bed57223e69f476e69e0fd3c1cf3bf56f3fd65525db3e655b0d1daa5');
   assert.equal(service.environment.DATA_DIR, '/state/server');
   assert.equal(service.volumes[0].target, '/state');

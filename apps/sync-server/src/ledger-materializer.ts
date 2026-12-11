@@ -44,7 +44,7 @@ export interface LedgerMaterializerOptions {
   now?: () => number;
   /** Minimum commit count to offload replay into a dedicated worker_threads Worker. */
   workerThreshold?: number;
-  /** Explicit path to built materializer-worker.mjs; defaults to sibling dist/ artifact. */
+  /** Explicit worker entry; defaults to the dedicated artifact, then the current server bundle. */
   workerPath?: string;
 }
 
@@ -59,7 +59,10 @@ function resolveDefaultWorkerPath(): string | undefined {
     join(here, 'materializer-worker.mjs'),
     join(here, '..', 'dist', 'materializer-worker.mjs'),
   ];
-  return candidates.find((candidate) => existsSync(candidate));
+  // Containers carry the dedicated worker. A self-contained server or desktop
+  // bundle can also enter worker mode without adding files to the update format.
+  return candidates.find((candidate) => existsSync(candidate))
+    ?? (import.meta.url.endsWith('.mjs') ? fileURLToPath(import.meta.url) : undefined);
 }
 
 async function replayInWorker(
@@ -67,7 +70,7 @@ async function replayInWorker(
   input: MaterializeWorkerInput,
 ): Promise<MaterializedLedger> {
   return new Promise<MaterializedLedger>((resolve, reject) => {
-    const worker = new Worker(workerPath, { workerData: input });
+    const worker = new Worker(workerPath, { workerData: { ...input, zichanMaterializer: true } });
     let settled = false;
     const finish = (fn: () => void) => {
       if (settled) return;

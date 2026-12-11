@@ -17,7 +17,7 @@ RUN npm run build --workspace @zichan/sync-server
 
 FROM node:26-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94
 WORKDIR /app
-# Both runtime entries bundle workspace packages and dependencies; only Node builtins remain external.
+# Server, maintenance and worker entries bundle dependencies; only Node builtins remain external.
 # Keep TypeScript's intermediate JS, declarations and source maps out of the runtime image.
 COPY --from=build /repo/apps/sync-server/dist/server.mjs ./dist/server.mjs
 COPY --from=build /repo/apps/sync-server/dist/maintenance.mjs ./dist/maintenance.mjs

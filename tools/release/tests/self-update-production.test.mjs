@@ -17,7 +17,7 @@ test('v1 update packing compresses public assets while preserving entry files an
     await writeFile(join(directory, 'scripts/release/create-update-package.mjs'), await readFile(join(root, 'scripts/release/create-update-package.mjs')));
     await writeFile(join(directory, 'apps/sync-server/package.json'), '{"version":"0.7.5"}');
     await writeFile(join(directory, 'apps/sync-server/src/store.ts'), "export const CURRENT_SERVER_SCHEMA = 27;\nexport const CURRENT_SERVER_SCHEMA_NAME = 'fixture';");
-    for (const name of ['server', 'maintenance']) await writeFile(join(directory, `apps/sync-server/dist/${name}.mjs`), 'export {};');
+    for (const name of ['server', 'maintenance', 'materializer-worker']) await writeFile(join(directory, `apps/sync-server/dist/${name}.mjs`), 'export {};');
     await writeFile(join(directory, 'apps/web/dist/index.html'), Buffer.alloc(65 * 1024 * 1024, 0x20));
     await writeFile(join(directory, 'apps/web/dist/ocr/manifest.json'), '{}');
     const resource = Buffer.alloc(4 * 1024 * 1024, 0x5a);
@@ -28,6 +28,9 @@ test('v1 update packing compresses public assets while preserving entry files an
     assert.ok(packedBytes.length > 64 * 1024 * 1024);
     const packed = JSON.parse(packedBytes);
     assert.equal(packed.format, 'zichan-release-v1');
+    // The deployed updater's dist allowlist predates the dedicated worker.
+    // Worker mode lives in the server bundle without introducing a new path.
+    assert.deepEqual(packed.files.filter((row) => row.path.startsWith('dist/')).map((row) => row.path), ['dist/maintenance.mjs', 'dist/server.mjs']);
     assert.ok(packed.files.some((row) => row.path === 'web-dist/index.html'));
     assert.ok(packed.files.some((row) => row.path === 'web-dist/ocr/manifest.json'));
     assert.equal(packed.files.some((row) => row.path === 'web-dist/assets/worker.js'), false);
@@ -40,6 +43,9 @@ test('v1 update packing compresses public assets while preserving entry files an
     await writeFile(publicPath, publicKey.export({ type: 'spki', format: 'pem' }));
     execFileSync(process.execPath, [join(root, 'scripts/release/sign-update-package.mjs'), 'v0.7.5', key, artifact, join(directory, 'output')]);
     execFileSync(process.execPath, [join(root, 'scripts/release/verify-update-package.mjs'), publicPath, join(directory, 'output/latest.json'), artifact]);
+    await rm(join(directory, 'apps/sync-server/dist/maintenance.mjs'));
+    assert.throws(() => execFileSync(process.execPath, [join(directory, 'scripts/release/create-update-package.mjs'), '--unsigned', join(directory, 'missing-maintenance-output')], { stdio: 'pipe' }), /更新包缺少 dist\/maintenance\.mjs/);
+    await writeFile(join(directory, 'apps/sync-server/dist/maintenance.mjs'), 'export {};');
     // A sparse oversized candidate must be refused before it is loaded into memory.
     await truncate(artifact, 512 * 1024 * 1024 + 1);
     for (const args of [
