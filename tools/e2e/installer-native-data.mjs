@@ -71,7 +71,7 @@ async function settings(creating) {
   }
   const calendar = page.getByRole('region', { name: '日历显示与导入导出', exact: true });
   for (const [label, value] of [['每周开始', '0'], ['默认视图', 'week']]) {
-    const input = calendar.getByLabel(label, { exact: true });
+    const input = calendar.getByRole('combobox', { name: label, exact: true });
     if (creating) await input.selectOption(value);
     await expect(input).toHaveValue(value);
   }
