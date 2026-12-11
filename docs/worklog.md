@@ -2,6 +2,10 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-11 — 准备 1.1.1 发布
+
+- 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.1` / `v1.1.1`，并补充 `docs/release-notes.md` `# 1.1.1` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。
+
 ## 2026-12-11 — 治理服务端容器内存占用放大与补齐内存回归门禁
 
 - **背景与根因**：1.1.0 发布后核查容器内存占用，定位到多处叠加放大因素：① 容器常驻 3 个 Node 进程（`update-launcher` → 备份守护进程 → HTTP 服务进程）加 `hash-offload` 启动即预开的 2 个常驻 Worker；② `server-main.ts` 顶部静态导入 `server.ts` 导致纯备份守护进程也加载完整 4 MB 业务模块；③ 1.1.0 新增的 `LedgerMaterializer` 缓存 16 份明文账本且无定时过期清理、定时报表结果也落入缓存、`materializer-worker.ts` 跨页累积 `decrypted[]` 不释放、每次重放新建/销毁 Worker 易在 Alpine musl 下滞留碎片；④ `compose.yml` 每 30 秒拉起一次 `node -e` 做健康检查；⑤ `system-monitor.ts` 直接读取 cgroup v2 `memory.current` 未扣除 `inactive_file`。
