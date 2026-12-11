@@ -48,6 +48,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19341 --remote-debugging-address=127.0.0.1 --disable-gpu'
+          # Hosted runners are elevated. WebView2 deliberately ignores their
+          # environment overrides; use a temporary, application-specific policy.
+          $debugPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $debugPolicy -Force | Out-Null
+          New-ItemProperty -Path $debugPolicy -Name 'zichan.exe' -Value $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -PropertyType String -Force | Out-Null
           $env:ZICHAN_INSTALLER_EVIDENCE_DIR = Join-Path $env:GITHUB_WORKSPACE 'ci-artifacts/installer-native'
           New-Item -ItemType Directory -Force $env:ZICHAN_INSTALLER_EVIDENCE_DIR | Out-Null
           $process = Start-Process -FilePath (Join-Path $env:ZICHAN_PROBE_INSTALL 'zichan.exe') -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'native-stderr.txt') -RedirectStandardOutput (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'native-stdout.txt')
@@ -65,6 +70,7 @@ jobs:
               $null = $process.CloseMainWindow()
               if (-not $process.WaitForExit(10000)) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
             }
+            Remove-ItemProperty -Path $debugPolicy -Name 'zichan.exe' -ErrorAction SilentlyContinue
           }
       - uses: actions/upload-artifact@v6
         if: always()
