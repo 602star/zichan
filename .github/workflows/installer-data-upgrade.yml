@@ -113,6 +113,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:CANDIDATE_RUN -notmatch '^\d+$') { throw 'A candidate build run ID is required' }
+          $runJson = gh api "repos/${{ github.repository }}/actions/runs/$env:CANDIDATE_RUN"
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate build provenance unavailable' }
+          $run = $runJson | ConvertFrom-Json
+          if ($run.conclusion -ne 'success' -or $run.path -ne '.github/workflows/windows-installer-acceptance.yml' -or $run.head_repository.full_name -ne '${{ github.repository }}') { throw 'Expected a successful installer build from this repository' }
+          git fetch --depth=1 origin $run.head_sha
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch candidate source' }
+          git diff --quiet $run.head_sha HEAD -- apps packages scripts/release scripts/windows/build-installer.ps1 package.json package-lock.json .node-version
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate application sources differ from this acceptance checkout' }
           $old = Join-Path $env:RUNNER_TEMP 'installer-baseline'
           $current = Join-Path $env:RUNNER_TEMP 'installer-candidate'
           New-Item -ItemType Directory -Force $old, $current | Out-Null
@@ -132,8 +140,7 @@ jobs:
           "PREVIOUS_INSTALLER=$previous" >> $env:GITHUB_ENV
           "CURRENT_INSTALLER=$($installer[0].FullName)" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force ci-artifacts/installer-native | Out-Null
-          gh api 'repos/${{ github.repository }}/actions/runs/'$env:CANDIDATE_RUN > ci-artifacts/installer-native/candidate-build.json
-          if ($LASTEXITCODE -ne 0) { throw 'Candidate build provenance unavailable' }
+          @{ run=$run.html_url; commit=$run.head_sha; conclusion=$run.conclusion; candidate=$installer[0].Name; sha256=$checksum; previous=$file; previousSha256=$expected } | ConvertTo-Json | Set-Content ci-artifacts/installer-native/candidate-build.json
       - name: Upgrade real encrypted ledger, attachments and settings
         shell: pwsh
         env:
