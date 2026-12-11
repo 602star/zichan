@@ -1,0 +1,159 @@
+name: Windows installer data upgrade acceptance
+
+on:
+  workflow_call:
+    inputs:
+      probe_only:
+        type: boolean
+        default: true
+      candidate_run:
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      probe_only:
+        description: Probe the actual installed WebView2 before full upgrade acceptance
+        type: boolean
+        default: true
+      candidate_run:
+        description: Successful build run containing windows-installer-candidates
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  native-probe:
+    if: inputs.probe_only
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - run: npm ci --prefix tools/e2e
+      - name: Install the genuine previous NSIS release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $download = Join-Path $env:RUNNER_TEMP 'installer-baseline'
+          New-Item -ItemType Directory -Force $download | Out-Null
+          gh release download v1.0.2 --repo '${{ github.repository }}' --pattern 'zichan-1.0.2-windows-x64-setup.exe' --dir $download
+          if ($LASTEXITCODE -ne 0) { throw 'Previous installer download failed' }
+          $installer = Join-Path $download 'zichan-1.0.2-windows-x64-setup.exe'
+          $expected = '69674f985783119da42b1ba1db03edc4297c4760e6e235a41f76a3f3a7e3c8c1'
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Baseline installer SHA256 mismatch' }
+          $install = Join-Path $env:RUNNER_TEMP 'zichan-native-probe'
+          $process = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Install failed: $($process.ExitCode)" }
+          "ZICHAN_PROBE_INSTALL=$install" >> $env:GITHUB_ENV
+      - name: Launch and inspect the actual native application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19341 --remote-debugging-address=127.0.0.1 --disable-gpu'
+          # Hosted runners are elevated. WebView2 deliberately ignores their
+          # environment overrides; use a temporary, application-specific policy.
+          $debugPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $debugPolicy -Force | Out-Null
+          New-ItemProperty -Path $debugPolicy -Name 'zichan.exe' -Value $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -PropertyType String -Force | Out-Null
+          $env:ZICHAN_INSTALLER_EVIDENCE_DIR = Join-Path $env:GITHUB_WORKSPACE 'ci-artifacts/installer-native'
+          New-Item -ItemType Directory -Force $env:ZICHAN_INSTALLER_EVIDENCE_DIR | Out-Null
+          $process = Start-Process -FilePath (Join-Path $env:ZICHAN_PROBE_INSTALL 'zichan.exe') -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'native-stderr.txt') -RedirectStandardOutput (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'native-stdout.txt')
+          try {
+            node tools/e2e/installer-native-data.mjs probe
+            if ($LASTEXITCODE -ne 0) { throw 'Actual native app probe failed' }
+            node tools/e2e/installer-native-data.mjs seed
+            if ($LASTEXITCODE -ne 0) { throw 'Actual native old ledger creation failed' }
+          } finally {
+            $process.Refresh()
+            $process | Select-Object Id, HasExited, ExitCode, MainWindowTitle, Path | Format-List | Out-String | Tee-Object -FilePath (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'process.txt')
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'zichan|webview' } | Select-Object Name, ProcessId, ParentProcessId, CommandLine | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'webview-processes.json')
+            $data = Join-Path $env:LOCALAPPDATA 'com.zichan.ledger'
+            if (Test-Path $data) { Get-ChildItem -LiteralPath $data -Recurse -File | Select-Object FullName, Length | ConvertTo-Json | Set-Content (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'data-files.json') }
+            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Select-Object -First 20 TimeCreated, ProviderName, Message | ConvertTo-Json | Set-Content (Join-Path $env:ZICHAN_INSTALLER_EVIDENCE_DIR 'events.json')
+            if (-not $process.HasExited) {
+              $null = $process.CloseMainWindow()
+              if (-not $process.WaitForExit(10000)) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
+            }
+            Remove-ItemProperty -Path $debugPolicy -Name 'zichan.exe' -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: installer-native-probe
+          path: ci-artifacts/
+          if-no-files-found: warn
+
+  upgrade-data:
+    if: ${{ !inputs.probe_only }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [msi, nsis]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - run: npm ci --prefix tools/e2e
+      - name: Download and verify genuine old and current installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+          FORMAT: ${{ matrix.format }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CANDIDATE_RUN -notmatch '^\d+$') { throw 'A candidate build run ID is required' }
+          $runJson = gh api "repos/${{ github.repository }}/actions/runs/$env:CANDIDATE_RUN"
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate build provenance unavailable' }
+          $run = $runJson | ConvertFrom-Json
+          if ($run.conclusion -ne 'success' -or $run.path -ne '.github/workflows/windows-installer-acceptance.yml' -or $run.head_repository.full_name -ne '${{ github.repository }}') { throw 'Expected a successful installer build from this repository' }
+          git fetch --depth=1 origin $run.head_sha
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch candidate source' }
+          git diff --quiet $run.head_sha HEAD -- apps packages scripts/release scripts/windows/build-installer.ps1 package.json package-lock.json .node-version
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate application sources differ from this acceptance checkout' }
+          $old = Join-Path $env:RUNNER_TEMP 'installer-baseline'
+          $current = Join-Path $env:RUNNER_TEMP 'installer-candidate'
+          New-Item -ItemType Directory -Force $old, $current | Out-Null
+          $file = if ($env:FORMAT -eq 'msi') { 'zichan-1.0.2-windows-x64.msi' } else { 'zichan-1.0.2-windows-x64-setup.exe' }
+          $expected = if ($env:FORMAT -eq 'msi') { '3b5e5c2e31e2490a443ed5968002e19c6eb4f3db5f37808e1c837771510e5769' } else { '69674f985783119da42b1ba1db03edc4297c4760e6e235a41f76a3f3a7e3c8c1' }
+          gh release download v1.0.2 --repo '${{ github.repository }}' --pattern $file --dir $old
+          if ($LASTEXITCODE -ne 0) { throw 'Old installer download failed' }
+          $previous = Join-Path $old $file
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Old installer SHA256 mismatch' }
+          gh run download $env:CANDIDATE_RUN --repo '${{ github.repository }}' --name windows-installer-candidates --dir $current
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate download failed' }
+          $pattern = if ($env:FORMAT -eq 'msi') { '*.msi' } else { '*-setup.exe' }
+          $installer = @(Get-ChildItem $current -Recurse -File -Filter $pattern)
+          if ($installer.Count -ne 1) { throw 'Expected exactly one candidate installer' }
+          $checksum = (Get-Content ($installer[0].FullName + '.sha256') -Raw).Trim().Split(' ')[0].ToLowerInvariant()
+          if ((Get-FileHash $installer[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $checksum) { throw 'Candidate installer SHA256 mismatch' }
+          "PREVIOUS_INSTALLER=$previous" >> $env:GITHUB_ENV
+          "CURRENT_INSTALLER=$($installer[0].FullName)" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force ci-artifacts/installer-native | Out-Null
+          @{ run=$run.html_url; commit=$run.head_sha; conclusion=$run.conclusion; candidate=$installer[0].Name; sha256=$checksum; previous=$file; previousSha256=$expected } | ConvertTo-Json | Set-Content ci-artifacts/installer-native/candidate-build.json
+      - name: Upgrade real encrypted ledger, attachments and settings
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          ZICHAN_INSTALLER_VM: '1'
+          FORMAT: ${{ matrix.format }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $env:ZICHAN_INSTALLER_EVIDENCE_DIR = Join-Path $env:GITHUB_WORKSPACE 'ci-artifacts/installer-native'
+          ./scripts/windows/test-installer-vm.ps1 -NativeData -Format $env:FORMAT -PreviousInstaller $env:PREVIOUS_INSTALLER -PreviousVersion '1.0.2' -CurrentInstaller $env:CURRENT_INSTALLER -CurrentVersion $version
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: installer-native-data-${{ matrix.format }}
+          path: ci-artifacts/
+          if-no-files-found: error

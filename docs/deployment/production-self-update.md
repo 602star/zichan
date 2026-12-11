@@ -2,6 +2,8 @@
 
 生产更新采用后台下载签名的服务端程序包、停服备份、切换持久版本目录、重启验收的方式。基础 Docker 镜像仍按 digest 和 Cosign 签名交付；后续稳定版更新由同一容器内的固定启动器完成。镜像重建保留 `/opt/zichan/data/runtime` 时继续运行已安装版本；换镜像 digest 不会回滚这个已安装版本。更新包不能改变服务器 schema；跨 schema 更新必须先交付迁移、恢复和写入边界验收。
 
+托管重放拆到 Worker 线程后，基础镜像同时包含 `dist/materializer-worker.mjs` 和 bootstrap 对应文件。签名包仍只包含旧更新器接受的 `dist/server.mjs`、`dist/maintenance.mjs` 与 Web 文件；缺少独立 worker 时，新 `server.mjs` 通过自己的 Worker 入口重放，不会再启动 HTTP 服务。直接给已发布的 1.0.3／1.0.4 更新器增加第三个 `dist` 文件会触发“更新包含有非法文件”，所以不能只修改新版更新器的白名单；打包和回归验收必须覆盖真实旧版读取。
+
 ## Actions 发布
 
 `production-release` Environment 允许 `main` 分支和 `v*` 标签。环境 Secret `ZICHAN_UPDATE_SIGNING_KEY_PEM` 保存 Ed25519 私钥 PEM，Variable `ZICHAN_UPDATE_PUBLIC_KEY_SHA256` 保存对应公钥 PEM 的 SHA-256。不要把私钥放进仓库、镜像、生产主机或普通 Actions 构件。推送稳定版标签后，[统一发布工作流](../../.github/workflows/release.yml)自动先执行完整 CI，再构建 Windows 便携 ZIP、MSI、NSIS `setup.exe`、Linux、Android、同步服务签名包与 Docker 镜像；安装版还需通过 Windows runner 安装/卸载验收，所有构件齐备且校验通过后才创建正式 Release。签名包子工作流检出标签并确认它属于 `main`，再次核对标签提交及公钥指纹。Release 含 `latest.json`、`zichan-<版本>.feed.json`、`zichan-<版本>.json` 及客户端包；既有 Release 不覆盖。普通分支推送不触发 CI，拉取请求仍运行 CI，必要时可手动运行 CI。Windows 安装版的签名状态见[安装版说明](windows-installer.md)。

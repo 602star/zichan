@@ -49,12 +49,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/build-instal
 
 ```powershell
 $env:ZICHAN_INSTALLER_VM = '1'
-./scripts/windows/test-installer-vm.ps1 -Format nsis -CurrentInstaller <当前版-setup.exe> -CurrentVersion 0.1.0
-./scripts/windows/test-installer-vm.ps1 -Format msi -CurrentInstaller <当前版.msi> -CurrentVersion 0.1.0
+./scripts/windows/test-installer-vm.ps1 -Format nsis -CurrentInstaller <当前版-setup.exe> -CurrentVersion 1.0.4
+./scripts/windows/test-installer-vm.ps1 -Format msi -CurrentInstaller <当前版.msi> -CurrentVersion 1.0.4
 ```
 
 MSI 需在提升权限的 VM Shell 执行。每条测试使用全新 VM 或快照；脚本确认资源完整、程序可启动且数据写入用户目录、安装目录不出现 `data/`，卸载后 EXE 移除而用户数据保留。跨版本测试额外传 `-PreviousInstaller` 和 `-PreviousVersion`，确认升级后数据保留与版本切换。签名包加 `-RequireSignature`。
 
-GitHub 托管 Windows runner 在非交互会话中使用 `-SkipLaunch`，只验收安装/卸载、资源和数据保留；实际启动和 WebView 界面仍须在交互 VM 完成。
+正式发布工作流中的快速安装检查使用 `-SkipLaunch`，只覆盖安装/卸载、资源和哨兵文件。完整数据升级使用 [installer-data-upgrade.yml](../../.github/workflows/installer-data-upgrade.yml)，在两个独立 Windows runner 上分别执行 MSI、NSIS 的真实原生窗口验收：下载并核对已发布的 `1.0.2` 安装器，建立加密旧账本、图片/PDF 附件及账本/设备设置，再覆盖安装当前候选版本。
+
+先运行 `Windows installer release and acceptance` 构建候选安装器，取得成功的运行编号，再执行：
+
+```powershell
+gh workflow run installer-data-upgrade.yml -f probe_only=false -f candidate_run=<成功的构建运行编号>
+```
+
+流程核对候选构建来源、应用源码一致性、两个安装器的 SHA-256 与安装资源清单；原生用例核对 SQLCipher 完整性、旧流水和物品事件、附件解密内容 SHA-256、图片/PDF 渲染、账本设置和 WebView 外观设置。随后新增流水、关闭并重启、卸载保留数据、重装并再次解锁。每次安装/卸载前后，在应用和 WebView2 全部退出后逐文件比较用户目录哈希。截图、业务快照、哈希、MSI 日志及构建来源保留为 Actions 构件，只有合成测试数据。
+
+2026-12-11 的 `1.0.2 → 1.0.4` 两种格式均已通过完整数据流程，见[实际验收记录](../acceptance/windows-installer-upgrade-2026-12-11.md)。安装器脚本等待客户端退出并检查退出码，避免 `Start-Process -Wait` 连带等待后代进程树；安装/卸载每次上限十分钟，数据步骤上限十五分钟。
+
+也可在一次性管理员 VM 中安装 `tools/e2e` 依赖后，向上述脚本同时传入 `-NativeData -PreviousInstaller <旧安装器> -PreviousVersion 1.0.2`。`-NativeData` 不允许 `-SkipLaunch`。测试通过临时、仅针对 `zichan.exe` 的 WebView2 配置开放本机回环调试端口，退出时移除；不修改安装包或应用代码。此配置适配管理员 runner，因为新版 WebView2 会忽略提升权限进程的环境调试参数，见[微软说明](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security#for-an-elevated-host-app-use-appropriate-override-flags)。
 
 人工补充检查：普通用户安装 NSIS、管理员安装 MSI、从开始菜单启动、WebView2 未安装时的离线安装、应用退出后卸载、重启后数据可重新打开、非管理员用户使用 MSI 安装的应用、签名在另一台干净 Windows 上显示为可信发布者。记录 Windows 10/11、安装器版本、SHA-256、签名证书与时间戳、安装/升级/卸载结果。

@@ -29,6 +29,8 @@
 ## 验收记录 `acceptance/`
 
 - **发布和性能：**[0.7.5 发布验收](acceptance/release-0.7.5.md)、[发布准备](acceptance/release-readiness.md)、[浏览器账本性能基线](acceptance/browser-ledger-scale-benchmark.md)、[Windows 本机验收](acceptance/native-desktop-acceptance.md)。
+- **重构升级：**[2026-12-11 Linux 与 Windows 本地数据升级验收](acceptance/refactor-linux-2026-12-11.md)。
+- **安装器升级：**[2026-12-11 MSI / NSIS 旧账本、附件与设置升级验收](acceptance/windows-installer-upgrade-2026-12-11.md)。
 - **部署和副本：**[生产镜像验收](acceptance/production-deployment-acceptance-2026-10-28.md)、[三节点验收清单](acceptance/three-node-acceptance.md)、[五逻辑节点跨机预验收](acceptance/five-node-acceptance-2026-10-28.md)、[节点路由与压力验收](acceptance/replica-routing-and-scale-acceptance.md)。
 
 ## 后续规划 `planning/`

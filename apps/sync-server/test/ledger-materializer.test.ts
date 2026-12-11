@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import {
   httpCommitTransport,
@@ -134,6 +135,20 @@ describe('LedgerMaterializer', () => {
       const fromWorker = await workerMaterializer.materialize(opts, 'alice');
       expect(fromWorker.backup.assets).toHaveLength(2);
       expect(workerMaterializer.stats().workerReplays).toBe(1);
+
+      // A legacy updater can install only the original two dist entries. The
+      // server bundle must replay in a worker without starting another HTTP server.
+      const bundledWorker = new LedgerMaterializer({
+        workerThreshold: 1,
+        workerPath: fileURLToPath(new URL('../dist/server.mjs', import.meta.url)),
+      });
+      const fromBundle = await bundledWorker.materialize(opts, 'alice');
+      expect(fromBundle.backup.assets).toHaveLength(2);
+      expect(fromBundle.backup.assets.map(({ id, code }) => ({ id, code })))
+        .toEqual(fromWorker.backup.assets.map(({ id, code }) => ({ id, code })));
+      expect(fromBundle.commitCount).toBe(fromWorker.commitCount);
+      expect(fromBundle.crypto).toEqual(fromWorker.crypto);
+      expect(bundledWorker.stats().workerReplays).toBe(1);
     } finally {
       await readerStore.close().catch(() => undefined);
       await author.close().catch(() => undefined);

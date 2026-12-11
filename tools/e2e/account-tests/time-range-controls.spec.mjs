@@ -1,9 +1,20 @@
-import { expectDateTimeFocused, fillDateTime, expectDateTimeValue } from '../date-time-controls.mjs';
+import { fillDateTime, expectDateTimeValue } from '../date-time-controls.mjs';
 import { openCalendar, expectCalendarDate } from '../calendar-controls.mjs';
 import { test, expect } from '../tests/fixtures.mjs';
 import { openLedger, openTransactions } from '../tests/helpers.mjs';
 
 test.use({ timezoneId: 'Asia/Shanghai' });
+
+async function expectCalendarOpenerFocused(page, label) {
+  const field = page.getByLabel(label, { exact: true });
+  // Pointer-opened desktop pickers return to their icon, avoiding digit-entry
+  // mode. Touch pickers return to the date button; keyboard segment opens are
+  // checked separately by date-picker-coverage.spec.mjs.
+  const opener = await field.getAttribute('role') === 'group'
+    ? page.getByRole('button', { name: `选择${label}`, exact: true })
+    : field;
+  await expect(opener).toBeFocused();
+}
 
 async function chooseDate(page, label, date) {
   await openCalendar(page, label);
@@ -13,7 +24,7 @@ async function chooseDate(page, label, date) {
   await picker.getByRole('button', { name: `${Number(date.slice(0, 4))} 年 ${Number(date.slice(5, 7))} 月`, exact: true }).click();
   await picker.getByRole('button', { name: date, exact: true }).click();
   await expect(picker).toBeHidden();
-  await expectDateTimeFocused(page.getByLabel(label, { exact: true }));
+  await expectCalendarOpenerFocused(page, label);
 }
 
 async function fits(page, locator) {
@@ -45,7 +56,7 @@ test('touch range selection uses the same calendar without opening text input an
     await page.goBack();
     await expect(picker).toBeHidden();
     await expect(start).toHaveText(before);
-    await expectDateTimeFocused(start);
+    await expectCalendarOpenerFocused(page, '开始日期');
   } finally { await context.close(); }
 });
 
@@ -58,15 +69,13 @@ test('front-end range fields share the admin calendar and keep preset and clear 
   await chooseDate(page, '开始日期', '2026-11-10');
   await expect(preset).toHaveValue('custom');
   await chooseDate(page, '结束日期', '2026-11-12');
-  const start = page.getByLabel('开始日期', { exact: true });
-  const end = page.getByLabel('结束日期', { exact: true });
   await expectCalendarDate(page, '开始日期', '2026-11-10');
   await expectCalendarDate(page, '结束日期', '2026-11-12');
   await openCalendar(page, '开始日期');
   await page.getByRole('dialog', { name: '开始日期', exact: true }).getByRole('button', { name: '下一页' }).click();
   await page.keyboard.press('Escape');
   await expectCalendarDate(page, '开始日期', '2026-11-10');
-  await expectDateTimeFocused(start);
+  await expectCalendarOpenerFocused(page, '开始日期');
   await preset.selectOption('last_month');
   await expect(preset).toHaveValue('last_month');
   await preset.selectOption('custom');

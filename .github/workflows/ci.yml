@@ -158,17 +158,19 @@ jobs:
             docker rm --force "$container" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          # Only the two bundled server entries and built Web assets belong in /app.
+          # Only the three bundled server entries and built Web assets belong in /app.
           docker run --rm --entrypoint sh "zichan-sync-ci:${GITHUB_SHA}" -c '
             set -eu
             test -s /app/dist/server.mjs
             test -s /app/dist/maintenance.mjs
+            test -s /app/dist/materializer-worker.mjs
             test -s /app/web-dist/index.html
             test -s /app/bootstrap/update-launcher.mjs
             test -s /app/bootstrap/pre-update-backup.mjs
             test -s /app/bootstrap/release/dist/server.mjs
             test -s /app/bootstrap/release/dist/maintenance.mjs
-            test "$(find /app/dist -type f | wc -l)" -eq 2
+            test -s /app/bootstrap/release/dist/materializer-worker.mjs
+            test "$(find /app/dist -type f | wc -l)" -eq 3
             if find /app -type f \( -name "*.map" -o -name "*.ts" -o -name "*.tsx" -o -name "*.d.ts" \) | grep -q .; then
               echo "runtime image contains source maps or TypeScript files" >&2
               exit 1
@@ -227,7 +229,7 @@ jobs:
           test "$(docker exec "$container" id -u)" != 0
           # State volume is writable by the unprivileged user.
           docker exec "$container" sh -c 'test -w /state/server'
-          docker exec "$container" sh -c 'test -L /app/runtime/current && test -s /app/runtime/current/dist/server.mjs'
+          docker exec "$container" sh -c 'test -L /app/runtime/current && test -s /app/runtime/current/dist/server.mjs && test -s /app/runtime/current/dist/materializer-worker.mjs'
           # The final image must carry a self-contained maintenance entry, not only
           # TypeScript output whose workspace imports need node_modules.
           docker stop --time 60 "$container"

@@ -4,6 +4,15 @@ import { test, expect } from './fixtures.mjs';
 test.setTimeout(480_000);
 test.afterEach(async ({ page }) => { await page.close(); });
 
+async function startLedger(page) {
+  // Registration, encrypted storage and initial rendering can overlap on CI.
+  // Wait for each onboarding stage while keeping conversion action limits short.
+  await expect(page.getByRole('heading', { name: '你希望怎样开始记账？' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: '开始记账', exact: true }).click({ timeout: 30_000 });
+  await page.getByRole('button', { name: '记第一笔', exact: true }).click({ timeout: 30_000 });
+  await expect(page.getByRole('dialog', { name: '新增 · 日常收支' })).toBeVisible({ timeout: 30_000 });
+}
+
 test('conversion balances, saved metadata, compact rates and responsive details', async ({ page }, testInfo) => {
   page.setDefaultTimeout(10_000);
   await page.addInitScript(() => {
@@ -16,8 +25,7 @@ test('conversion balances, saved metadata, compact rates and responsive details'
   await page.getByLabel('服务器账号密码', { exact: true }).fill('E2E-account-password');
   await page.getByLabel('确认账号密码', { exact: true }).fill('E2E-account-password');
   await page.getByRole('button', { name: '注册并登录', exact: true }).click();
-  await page.getByRole('button', { name: '开始记账', exact: true }).click();
-  await page.getByRole('button', { name: '记第一笔', exact: true }).click();
+  await startLedger(page);
   await expect(page.locator('.zc-app-shell')).toBeVisible();
   await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: '关闭', exact: true }).click();
   await page.locator('.zc-sidebar nav button').filter({ hasText: '设置' }).click();
@@ -167,8 +175,7 @@ test('selecting a new common currency from the asset field creates only its defi
   await page.getByLabel('服务器账号密码', { exact: true }).fill('E2E-account-password');
   await page.getByLabel('确认账号密码', { exact: true }).fill('E2E-account-password');
   await page.getByRole('button', { name: '注册并登录', exact: true }).click();
-  await page.getByRole('button', { name: '开始记账', exact: true }).click();
-  await page.getByRole('button', { name: '记第一笔', exact: true }).click();
+  await startLedger(page);
   await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: '关闭', exact: true }).click();
   await page.locator('.zc-sidebar nav button').filter({ hasText: '设置' }).click();
   const toggle = page.getByLabel('在侧边栏显示资产转换');
@@ -225,8 +232,7 @@ test('cost opening, encrypted draft, retained continuous conversion and whole-gr
   await page.getByLabel('服务器账号密码', { exact: true }).fill('E2E-account-password');
   await page.getByLabel('确认账号密码', { exact: true }).fill('E2E-account-password');
   await page.getByRole('button', { name: '注册并登录', exact: true }).click();
-  await page.getByRole('button', { name: '开始记账', exact: true }).click();
-  await page.getByRole('button', { name: '记第一笔', exact: true }).click();
+  await startLedger(page);
   await page.getByRole('dialog', { name: '新增 · 日常收支' }).getByRole('button', { name: '关闭', exact: true }).click();
   await page.locator('.zc-sidebar nav button').filter({ hasText: '设置' }).click();
   const toggle = page.getByLabel('在侧边栏显示资产转换');

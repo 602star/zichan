@@ -24,7 +24,9 @@ async function collect(directory) {
     if (entry.isDirectory()) await collect(path);
     else if (entry.isFile()) {
       const name = relative(root, path).split(sep).join('/');
-      if (name.startsWith('apps/sync-server/dist/') && !/^apps\/sync-server\/dist\/(?:server|maintenance|materializer-worker)\.mjs$/.test(name)) continue;
+      // Deployed updaters reject additional dist entries. server.mjs includes its
+      // own worker entry, while container images retain the dedicated worker file.
+      if (name.startsWith('apps/sync-server/dist/') && !/^apps\/sync-server\/dist\/(?:server|maintenance)\.mjs$/.test(name)) continue;
       const bundlePath = name.startsWith('apps/sync-server/dist/')
         ? name.replace('apps/sync-server/', '')
         : name.replace('apps/web/', 'web-');
@@ -40,8 +42,9 @@ async function collect(directory) {
 await collect(join(root, 'apps/sync-server/dist'));
 await collect(join(root, 'apps/web/dist'));
 files.sort((a, b) => a.path.localeCompare(b.path, 'en'));
-if (!files.some((file) => file.path === 'dist/server.mjs')
-  || !files.some((file) => file.path === 'web-dist/index.html')) throw new Error('请先运行 npm run build:server');
+for (const required of ['dist/server.mjs', 'dist/maintenance.mjs', 'web-dist/index.html']) {
+  if (!files.some((file) => file.path === required)) throw new Error(`更新包缺少 ${required}，请先运行 npm run build:server`);
+}
 const artifact = `zichan-${version}.json`;
 const bytes = Buffer.from(JSON.stringify({ format: 'zichan-release-v1', version,
   schema: { version: Number(schemaVersion), name: schemaName }, files }));
