@@ -69,6 +69,15 @@ async function settings(creating) {
     if (creating) await input.selectOption(value);
     await expect(input).toHaveValue(value);
   }
+  const calendar = page.getByRole('region', { name: '日历显示与导入导出', exact: true });
+  for (const [label, value] of [['每周开始', '0'], ['默认视图', 'week']]) {
+    const input = calendar.getByLabel(label, { exact: true });
+    if (creating) await input.selectOption(value);
+    await expect(input).toHaveValue(value);
+  }
+  const lunar = calendar.getByLabel('农历', { exact: true });
+  if (creating) await lunar.check();
+  await expect(lunar).toBeChecked();
   await openLedgerSection(page, 'settings', 'appearance');
   for (const label of ['青檀纸 · 松烟', '深色']) {
     const radio = page.getByRole('radio', { name: label, exact: true });
@@ -82,7 +91,7 @@ async function snapshot() {
     fixedAssets: await sql('SELECT * FROM fixed_assets WHERE is_deleted=0 ORDER BY id'),
     fixedEvents: await sql('SELECT * FROM fixed_asset_events WHERE is_deleted=0 ORDER BY id'),
     attachments: await sql('SELECT * FROM attachments WHERE is_deleted=0 ORDER BY id'),
-    settings: await sql('SELECT id, default_lot_method, refund_attribution_mode, as_of_mode, base_currency_asset_id, expense_default_account_id FROM settings WHERE is_deleted=0 ORDER BY id'),
+    settings: await sql('SELECT id, default_lot_method, refund_attribution_mode, as_of_mode, base_currency_asset_id, expense_default_account_id, income_default_account_id, timezone, calendar_preferences_json, transaction_form_optional_fields, transaction_default_asset_id, investment_cost_asset_id, fixed_asset_default_currency_asset_id, game_default_settlement_asset_id FROM settings WHERE is_deleted=0 ORDER BY id'),
     appearance: await page.evaluate(() => localStorage.getItem('zichan.appearance.v1')),
   };
 }
