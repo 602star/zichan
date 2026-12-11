@@ -80,6 +80,7 @@ async function snapshot() {
   return {
     transactions: await sql('SELECT id, date, type, amount, asset_id, account_id, description FROM transactions WHERE is_deleted=0 ORDER BY id'),
     fixedAssets: await sql('SELECT * FROM fixed_assets WHERE is_deleted=0 ORDER BY id'),
+    fixedEvents: await sql('SELECT * FROM fixed_asset_events WHERE is_deleted=0 ORDER BY id'),
     attachments: await sql('SELECT * FROM attachments WHERE is_deleted=0 ORDER BY id'),
     settings: await sql('SELECT id, default_lot_method, refund_attribution_mode, as_of_mode, base_currency_asset_id, expense_default_account_id FROM settings WHERE is_deleted=0 ORDER BY id'),
     appearance: await page.evaluate(() => localStorage.getItem('zichan.appearance.v1')),
@@ -142,6 +143,10 @@ try {
     await writeFile(join(output, 'probe.json'), JSON.stringify({ storage, url: page.url(), body: await page.locator('body').innerText() }, null, 2));
   } else {
     await unlock();
+    const cipher = await sql('PRAGMA cipher_version');
+    assert.ok(cipher.length && Object.values(cipher[0]).some((value) => typeof value === 'string' && value.length), 'Native SQLCipher is unavailable');
+    const integrity = await sql('PRAGMA integrity_check');
+    assert.deepEqual(integrity.map((row) => Object.values(row)[0]), ['ok']);
     if (mode === 'seed') {
       await expense('12.34', '安装器升级旧账目 A');
       await expense('56.78', '安装器升级旧账目 B');
@@ -165,6 +170,7 @@ try {
       const data = await snapshot();
       assert.equal(data.transactions.filter((row) => row.description?.startsWith('安装器升级旧账目')).length, 2);
       assert.equal(data.attachments.length, 2);
+      assert.ok(data.fixedEvents.some((row) => ['26.8', '26.80'].includes(row.amount_base)), 'Old item purchase amount missing');
       const expected = files.map((file) => ({ name: file.name, sha256: sha(file.buffer) }));
       await verifyAttachments(expected);
       await writeFile(baselineFile, JSON.stringify({ storage, data, files: expected }, null, 2));
@@ -176,7 +182,9 @@ try {
       const current = await snapshot();
       const oldIds = new Set(previous.data.transactions.map((row) => row.id));
       assert.deepEqual(current.transactions.filter((row) => oldIds.has(row.id)), previous.data.transactions, 'Old ledger transactions changed');
-      for (const key of ['fixedAssets', 'attachments', 'settings', 'appearance']) assert.deepEqual(current[key], previous.data[key], `Lost ${key}`);
+      for (const key of ['fixedAssets', 'fixedEvents', 'attachments', 'settings', 'appearance']) assert.deepEqual(current[key], previous.data[key], `Lost ${key}`);
+      await openLedgerSection(page, 'transactions');
+      for (const label of ['安装器升级旧账目 A', '安装器升级旧账目 B']) await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
       await verifyAttachments(previous.files);
       if (mode === 'verify-upgrade') await expense('9.87', '升级后新增账目');
       else assert.equal(current.transactions.find((row) => row.description === '升级后新增账目')?.amount, '9.87');
