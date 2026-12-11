@@ -130,6 +130,8 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   const storage = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('desktop_storage_status'));
   assert.equal(storage.mode, 'installed');
+  const application = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('client_update_status'));
+  if (process.env.ZICHAN_INSTALLER_EXPECTED_VERSION) assert.equal(application.currentVersion, process.env.ZICHAN_INSTALLER_EXPECTED_VERSION, 'Wrong native executable version is running');
   await page.evaluate(() => {
     window.__installerObservedBlobs = new Map();
     const original = URL.createObjectURL;
@@ -173,7 +175,7 @@ try {
       assert.ok(data.fixedEvents.some((row) => ['26.8', '26.80'].includes(row.amount_base)), 'Old item purchase amount missing');
       const expected = files.map((file) => ({ name: file.name, sha256: sha(file.buffer) }));
       await verifyAttachments(expected);
-      await writeFile(baselineFile, JSON.stringify({ storage, data, files: expected }, null, 2));
+      await writeFile(baselineFile, JSON.stringify({ storage, application, data, files: expected }, null, 2));
     } else {
       assert.ok(['verify-upgrade', 'verify-restart', 'verify-reinstall'].includes(mode));
       const previous = JSON.parse(await readFile(baselineFile, 'utf8'));
@@ -188,7 +190,7 @@ try {
       await verifyAttachments(previous.files);
       if (mode === 'verify-upgrade') await expense('9.87', '升级后新增账目');
       else assert.equal(current.transactions.find((row) => row.description === '升级后新增账目')?.amount, '9.87');
-      await writeFile(join(output, `${mode}.json`), JSON.stringify({ storage, data: current, errors }, null, 2));
+      await writeFile(join(output, `${mode}.json`), JSON.stringify({ storage, application, data: current, errors }, null, 2));
     }
   }
   assert.deepEqual(errors, []);

@@ -103,6 +103,7 @@ function Start-And-Close([string]$exe, [string]$stage) {
   $process = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
   try {
     if ($NativeData) {
+      $env:ZICHAN_INSTALLER_EXPECTED_VERSION = if ($stage -eq 'seed') { $PreviousVersion } else { $CurrentVersion }
       & node tools/e2e/installer-native-data.mjs $stage 2>&1 | Tee-Object -FilePath (Join-Path $evidence "$stage.log")
       if ($LASTEXITCODE -ne 0) { throw "Native ledger acceptance failed: $stage" }
       return
