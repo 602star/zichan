@@ -6482,13 +6482,14 @@ dependencies = [
 
 [[package]]
 name = "zichan"
-version = "1.0.4"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "fs2",
  "libsqlite3-sys",
  "reqwest",
  "ring",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

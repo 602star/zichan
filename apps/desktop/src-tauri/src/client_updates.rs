@@ -1,4 +1,5 @@
 use crate::portable::PortablePaths;
+use semver::Version;
 use serde::Serialize;
 #[cfg(windows)]
 use std::fs;
@@ -19,6 +20,18 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use zip::ZipArchive;
 
 const TEST_PUBLIC_KEY: &str = include_str!("../installer/update-test.pub");
+
+fn is_newer_stable_version(current: &Version, target: &Version) -> bool {
+    target.pre.is_empty() && target.build.is_empty() && target.cmp_precedence(current).is_gt()
+}
+
+fn validate_install_version(current: &Version, target: &str) -> Result<(), String> {
+    let target = Version::parse(target).map_err(|_| "客户端更新版本号无效")?;
+    if !is_newer_stable_version(current, &target) {
+        return Err("客户端更新仅支持高于当前版本的稳定版本".into());
+    }
+    Ok(())
+}
 
 #[derive(Default)]
 pub struct PendingClientUpdate(pub Mutex<Option<Update>>);
@@ -147,6 +160,7 @@ pub async fn client_update_check(
     }
     let update = app
         .updater_builder()
+        .version_comparator(|current, release| is_newer_stable_version(&current, &release.version))
         .pubkey(TEST_PUBLIC_KEY.trim())
         .endpoints(vec![endpoint()?])
         .map_err(|error| error.to_string())?
@@ -157,9 +171,6 @@ pub async fn client_update_check(
         .await
         .map_err(|error| error.to_string())?;
     if let Some(ref available) = update {
-        if !available.version.starts_with("0.3.") {
-            return Err("客户端更新只允许 0.3.x 补丁版本".into());
-        }
         result.target_version = Some(available.version.clone());
         result.notes = available.body.clone();
     }
@@ -186,6 +197,7 @@ pub async fn client_update_install(
     if update.version != version {
         return Err("目标版本与已检查的发布不一致".into());
     }
+    validate_install_version(&app.package_info().version, &version)?;
     let mut started = false;
     let bytes = update
         .download(
@@ -400,4 +412,88 @@ fn install_portable_update(
     }
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_newer_stable_version, validate_install_version};
+    use semver::Version;
+    use tauri_plugin_updater::RemoteRelease;
+
+    #[test]
+    fn discovers_stable_updates_across_patch_minor_and_major_versions() {
+        for (current, target) in [
+            ("0.3.3", "0.3.4"),
+            ("0.3.3", "1.0.0"),
+            ("1.0.4", "1.0.5"),
+            ("1.0.4", "1.1.0"),
+            ("1.9.9", "1.10.0"),
+            ("1.0.4", "2.0.0"),
+        ] {
+            let current = Version::parse(current).unwrap();
+            // Deserialize the actual static feed format consumed by Tauri.
+            let release: RemoteRelease = serde_json::from_value(serde_json::json!({
+                "version": target,
+                "platforms": {
+                    "windows-portable-x86_64": {
+                        "url": "https://updates.example.test/client.zip",
+                        "signature": "test-signature"
+                    }
+                }
+            }))
+            .unwrap();
+            assert!(is_newer_stable_version(&current, &release.version));
+            assert!(validate_install_version(&current, target).is_ok());
+        }
+    }
+
+    #[test]
+    fn refuses_same_version_and_downgrades_before_installing() {
+        let current = Version::parse("1.10.0").unwrap();
+        for target in ["1.10.0", "1.9.99", "1.0.4", "0.3.99"] {
+            assert!(!is_newer_stable_version(
+                &current,
+                &Version::parse(target).unwrap()
+            ));
+            assert!(validate_install_version(&current, target).is_err());
+        }
+    }
+
+    #[test]
+    fn refuses_prerelease_and_build_metadata_targets() {
+        let current = Version::parse("1.0.4").unwrap();
+        for target in ["1.0.5-beta.1", "1.1.0-rc.1", "2.0.0-alpha", "1.0.5+build.1"] {
+            assert!(!is_newer_stable_version(
+                &current,
+                &Version::parse(target).unwrap()
+            ));
+            assert!(validate_install_version(&current, target).is_err());
+        }
+    }
+
+    #[test]
+    fn ignores_current_build_metadata_and_can_leave_a_prerelease() {
+        let current = Version::parse("1.0.4+build.1").unwrap();
+        assert!(validate_install_version(&current, "1.0.4").is_err());
+        assert!(validate_install_version(&current, "1.0.5").is_ok());
+        assert!(validate_install_version(&Version::parse("1.1.0-rc.1").unwrap(), "1.1.0").is_ok());
+    }
+
+    #[test]
+    fn refuses_malformed_target_versions() {
+        let current = Version::parse("1.0.4").unwrap();
+        for target in [
+            "",
+            "1",
+            "1.1",
+            "v1.1.0",
+            "01.1.0",
+            "1.01.0",
+            "1.1.00",
+            "1.1.0/next",
+            "18446744073709551616.0.0",
+        ] {
+            assert!(validate_install_version(&current, target).is_err());
+        }
+    }
 }

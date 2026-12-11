@@ -40,6 +40,19 @@ test('accepts the repository release metadata and exact version tag', async () =
   }
 });
 
+test('rejects mismatched Rust and JavaScript Tauri SDK minor versions', async () => {
+  const root = await fixture();
+  try {
+    const path = join(root, 'package-lock.json');
+    const lock = JSON.parse(await readFile(path, 'utf8'));
+    const api = lock.packages['apps/web/node_modules/@tauri-apps/api']
+      ?? lock.packages['node_modules/@tauri-apps/api'];
+    api.version = '9.9.9';
+    await writeFile(path, `${JSON.stringify(lock)}\n`);
+    await assert.rejects(checkReleaseConsistency(root), /Tauri Rust\/JS API versions must share a major\/minor release/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('rejects installer marker and upgrade configuration drift', async () => {
   const root = await fixture();
   try {

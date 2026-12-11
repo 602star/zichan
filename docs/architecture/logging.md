@@ -53,8 +53,9 @@ const store = await openLedger({ logger: log, deviceId: 'laptop-1' });
 Two different "logs", intentionally:
 - **`@zichan/logger`** = ephemeral diagnostics (dev console, crash reports).
 - **`operation_log` table** (see [db.md](../db.md)) = durable, queryable **audit trail** of data
-  changes, and the basis for multi-device sync. Business history lives in `operation_log`;
-  the logger is for observing the running app.
+  changes. Multi-device sync uses the separate encrypted commit DAG (`sync_commits` /
+  `sync_revisions`); `operation_log` is not the sync outbox. Business history lives in
+  `operation_log`; the logger is for observing the running app.
 
 ## 测试
 

@@ -4,7 +4,7 @@
 `@zichan/web` + `@zichan/core` + `@zichan/db`。桌面端由自有 Rust 命令桥管理
 SQLCipher/SQLite 和附件；Windows 有数据随 ZIP 移动的便携模式，以及数据留在当前用户目录的安装模式。
 
-0.3.3 起 Windows、Linux 原生端和 Android 在“设置 → 应用版本更新”提供签名更新检查与安装入口；各包格式、密钥、测试步骤和系统确认边界见[客户端签名更新手册](../deployment/client-self-update.md)。
+Windows、Linux 原生端和 Android 在“设置 → 应用版本更新”提供签名更新检查与安装入口。含本次修复的桌面客户端支持更高稳定版本（含 1.x 补丁、次版本与跨主版本），旧客户端需先手动升级一次以解除旧的 0.3.x 限制；各包格式、密钥、测试步骤和系统确认边界见[客户端签名更新手册](../deployment/client-self-update.md)。
 
 ## 结构
 
@@ -49,20 +49,19 @@ Debug 模式只写仓库内被忽略的 `.runtime/desktop/`；自动化测试可
 
 ## 发布验收清单
 
-- 应用名：`资产生命周期`；窗口标题：`资产生命周期 · Lifecycle Ledger`。
-- 版本号：`apps/desktop/package.json` 与 `src-tauri/tauri.conf.json` 同步为 `0.1.0`。
+- 应用名：`有本`；窗口标题：`有本 · 收支与资产账本`。
+- 版本号：与根 `package.json`、`apps/desktop/package.json` 和 `src-tauri/tauri.conf.json` 保持一致，使用 `npm run release:check` 核对。
 - Bundle ID：`com.zichan.ledger`；图标来自 `src-tauri/icons/icon.png`，改图后运行 `npm run icon -w @zichan/desktop`。
 - 便携版根目录来自 `zichan.exe` 所在位置；缺少/损坏 `portable-mode.json`、路径不可写或处于网络盘时，启动失败且不回退 AppData。安装版用 `installed-mode.json` 标记，并将用户数据写入 `%LOCALAPPDATA%\com.zichan.ledger`。
 - 主库：`data/ledger/ledger.sqlite`；附件：`data/attachments/{staging,objects,trash,quarantine}`；加密 `.zcbak`：`data/backups`。
 - Stronghold 位于 `data/security`；WebView 的 localStorage、IndexedDB 和缓存固定在 `data/webview`；一体服务器状态位于 `data/server`。
 
-升级便携版时先正常退出应用和内置服务器，把新 ZIP 解压到新的空目录，再复制旧目录的整个 `data/`。0.7.5 的账本 schema 为 132，对已知 127～131 提供保留记录的增量升级；内置服务器 schema 为 27。其他旧开发结构仍需先用对应版本导出备份，不能直接复制升级。保留旧目录与独立备份；升级后的数据不能直接交给旧程序读取。不要把新资源直接覆盖到旧程序目录：旧的带哈希 JS 文件可能残留，便携资源清单校验会拒绝启动。移动同一版本时则移动整个便携目录。
+手动升级便携版时先正常退出应用和内置服务器，把新 ZIP 解压到新的空目录，再复制旧目录的整个 `data/`。当前本地账本 schema 为 134，对已知 127～133 提供保留记录的增量升级；内置服务器 schema 为 27。正式版兼容基线及更早开发库的处理见[数据库](../db.md#当前-schema-基线)。保留旧目录与独立备份；升级后的数据不能直接交给旧程序读取。不要把新资源直接覆盖到旧程序目录：旧的带哈希 JS 文件可能残留，便携资源清单校验会拒绝启动。移动同一版本时则移动整个便携目录。
 - 打包前运行 `npm run release:check` 和 `npm run test:release`；正式入口统一为 `scripts\windows\build-desktop.cmd`。
 - 发布说明至少写清：新增功能、数据目录、备份建议、同步服务器是否需要重新登录、已知限制。
 - 完整 ZIP 契约、WebView2 准备和 Windows Sandbox 验收见 [desktop-release.md](../deployment/desktop-release.md)。
 
-原生 SQL、Stronghold 和本地 system-share 依赖均已写入 `Cargo.lock`。Windows 主窗口在配置中
-`create=false`，只有当前模式的目录、磁盘、实例锁和 WebView2 预检全部成功后才手动创建。自动更新仍未启用；安装版生成 MSI/NSIS，便携版保持 ZIP 独立交付。
+原生 SQL、Stronghold 和本地 system-share 依赖均已写入 `Cargo.lock`。Windows 主窗口在平台配置中设为 `create=false`，其他平台在启动时也先关闭自动创建；只有当前模式的目录、磁盘、实例锁和 WebView2 预检全部成功后才手动创建。签名更新按安装通道提供，需有可用更新源与匹配公钥；安装版生成 MSI/NSIS，便携版保持 ZIP 独立交付，详见[客户端更新](../deployment/client-self-update.md)。
 
 ## 备份另存为
 
@@ -91,7 +90,7 @@ Windows Stronghold 仍保持前端插件 API，但由桌面自有的受限命令
 
 桌面端和 web 用**同一份前端代码**，`platform-driver.ts` 按运行环境选驱动：普通浏览器使用
 sql.js + IndexedDB，Tauri 使用原生 SQLite，不读取或迁移 WebView IndexedDB。云同步仍走
-同一套 [端到端加密](../architecture/cloud-sync.md)。
+同一套[加密同步协议](../architecture/cloud-sync.md)，获授权的托管服务器具有解密能力，保护边界见[账本保护](ledger-protection.md)。
 
 `TauriSqlDriver.transaction()` 会申请一个 Rust 侧连接并执行 `BEGIN IMMEDIATE`；事务内所有
 `run/all/get/exec` 都携带 transaction id，嵌套事务使用 savepoint，异常时回滚。数据库连接启用
@@ -117,8 +116,8 @@ npm run start:server
 
 - `ENABLE_WEB=1`：浏览器可访问 Web UI。
 - `ENABLE_SYNC=1`：其他设备可填该电脑的内网/公网地址同步。
-- `REGISTRATION_MODE=open`：默认开放注册；普通注册为成员；部署者在启动日志显示的 `/<安全路径>/admin/` 页面显式创建唯一 Owner。
-- `BASE_PATH=/xxxxx`：可选，把 Web、同步和后台都挂到端口后的统一前缀；后台还会在此前缀后自动加专用安全路径。
+- `REGISTRATION_MODE=invite`：新数据库默认邀请注册，已有数据库保留其注册策略；普通注册不会取得管理权限。部署者在启动日志显示的后台页面显式创建唯一 Owner。
+- `BASE_PATH=/xxxxx`：可选，把 Web、同步和后台都挂到端口后的统一前缀；已配置后台安全路径时，在此前缀后继续拼接安全路径。
 - `HOST=0.0.0.0`：默认对局域网开放监听；如只想本机访问，可改成 `127.0.0.1`。
 - 仓库开发入口显式使用 `.runtime/sync-server`；便携桌面在线启动固定使用 EXE 根目录下的 `data/server`。服务器入口缺少 `DATA_DIR` 时直接失败，不回退 AppData。
   主库固定为 `server.sqlite`；备份与恢复使用 `npm run server:backup` / `server:restore`，不要在服务运行时逐文件复制。
@@ -131,23 +130,23 @@ npm run start:server
 ```bash
 npm run server:build -w @zichan/desktop   # 只构建 web + sync-server
 npm run server:run   -w @zichan/desktop   # 只运行已构建的一体服务
-npm run stop:server                       # 清理 8787 端口
+npm run stop:server                       # 请求根目录启动器停止它管理的服务器
 ```
 
-如果只想当同步服务器，可启动前设置 `ENABLE_WEB=0`；如果只想托管 Web，可设置 `ENABLE_SYNC=0`。需要隐藏路径时设置 `BASE_PATH=/home-ledger`，同步页的服务器配置里也填写同一个「服务路径」。
+直接使用 `server:run -w @zichan/desktop` 时，可用 `ENABLE_WEB=0` 关闭 Web，或用 `ENABLE_SYNC=0` 关闭同步。根目录启动器按运行模式设置这两个开关：`start:sync` 仅提供 API，`start:server` 提供 Web 与 API。`npm stop` 只管理根目录启动器创建的进程；直接运行 `server:run` 时在原终端用 `Ctrl+C` 退出。需要统一路径前缀时设置 `BASE_PATH=/home-ledger`，同步连接也填写同一「服务路径」；后台安全路径另由 `ADMIN_ACCESS_PATH` 或后台设置控制。
 
 ## 在线启动
 
 桌面壳内的「同步 → 服务器管理」会检测 Tauri 环境：
 
-- **Tauri 桌面**：可点击「启动本机服务器」在线拉起 `0.0.0.0:8787`，并显示数据文件位置；如果服务由桌面在线启动，也可在线停止。首次注册成功的账号自动成为管理员。
+- **Tauri 桌面**：可点击「启动本机服务器」在线拉起 `0.0.0.0:8787`，并显示数据文件位置；如果服务由桌面在线启动，也可在线停止。新库默认邀请注册，部署者需在独立后台显式创建 Owner。
 - **普通浏览器 Web**：不能直接启动本机进程，页面显示“Web 模式 / 未启用”，并提示在项目目录使用 `npm run start:server`。
 
 在线启动会复用 `apps/desktop/scripts/server.mjs`；如果 `apps/web/dist` 或 `apps/sync-server/dist` 缺失，会先尝试执行 `npm run server:build -w @zichan/desktop`。
 便携包使用 `prepare:resources` 生成的内置 `server.mjs`、Node 运行时和 Web 资源；构建会自动重新生成这些资源，不能手工维护生成文件。
-启动后在「同步」页可为每台同步服务器单独设置中文别名和完整 URL，也可展开协议、主机、端口、服务路径的高级编辑视图，并用「检查」验证在线状态和服务器身份。每台服务器账号独立，账号使用 OPAQUE 登录、15 分钟访问令牌和可轮换设备会话；同一连接的并发同步共享一次认证，避免 refresh token 竞争。管理员后台复用同一账号会话，可查看最近日志、在线设备、最后 IP，并撤销单台设备。
+启动后在「同步」页可为每台同步服务器单独设置中文别名和完整 URL，也可展开协议、主机、端口、服务路径的高级编辑视图，并用「检查」验证在线状态和服务器身份。每台服务器账号独立，账号使用 OPAQUE 登录、15 分钟访问令牌和可轮换设备会话；同一连接的并发同步共享一次认证，避免 refresh token 竞争。管理后台使用独立管理会话，可查看最近日志、在线设备、最后 IP，并撤销单台设备。
 
-原生端的同步密码保存在 Tauri Stronghold，不写入配置文件或 WebView 存储。首次使用需设置至少 8 位本机密码并解锁；本机密码只用于打开当前进程的 vault，不会上传。浏览器 Web 不创建 Stronghold，同步密码仅保留在当前标签页会话。
+原生端用 Tauri Stronghold 加密保存设备登录会话（刷新令牌与会话 ID），不保存账号密码。首次使用需设置至少 8 位本机密码并解锁；本机密码用于打开 vault，不会上传。浏览器不创建 Stronghold：本站会话使用 HttpOnly Cookie，附加服务器令牌保存在当前账号分区的 sessionStorage，账号密码不持久化。详见[账号入口](web-account-v2.md)。
 
 启用自动同步后，应用启动时会提示解锁已有 Stronghold；解锁后立即同步，并继续在固定间隔、恢复前台和网络恢复时运行，离开同步页不会停止。设置页可选择在失败或出现冲突时发送系统通知。
 
@@ -167,11 +166,11 @@ npm run mobile:dev:ios
 npm run mobile:build:ios
 ```
 
-Windows 开发机仍缺 Android SDK/NDK；Ubuntu 26.04 测试机已用 JDK 17、Android SDK 36、NDK 27 和 Rust `aarch64-linux-android` 目标构建 ARM64 APK。Linux 上编译 vendored OpenSSL 时，需设置 `TARGET_RANLIB="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib"`。先使用 `.node-version` 指定的 Node.js 执行 `npm ci` 和 `mobile:init:android`，再运行 `npm run mobile:build:android -- --apk --target aarch64`。生成的 Release APK 默认未签名；安装测试可用调试密钥签名，正式分发需配置自己的发布密钥。`gen/android` 是平台生成目录，不改变共享业务代码。
+Android 本机构建需先安装完整 SDK/NDK。历史 Ubuntu 26.04 测试机曾用 JDK 17、Android SDK 36、NDK 27 和 Rust `aarch64-linux-android` 目标构建 ARM64 APK。Linux 上编译 vendored OpenSSL 时，需设置 `TARGET_RANLIB="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib"`。先使用 `.node-version` 指定的 Node.js 执行 `npm ci` 和 `mobile:init:android`，再运行 `npm run mobile:build:android -- --apk --target aarch64`。生成的 Release APK 默认未签名；安装测试可用调试密钥签名，正式分发需配置自己的发布密钥。`gen/android` 是平台生成目录，不改变共享业务代码。
 
-GitHub Actions 的 `Android candidate APK` 可从任意已推送的提交手动运行，产物包含 ARM64 未签名 APK、可安装的测试签名 APK、SHA256 校验和与源提交 SHA。测试签名密钥只在当次 CI 运行中生成，不随产物保存；不同运行的测试 APK 不能直接覆盖升级，需卸载旧包。正式分发必须使用持久保管的发布密钥重新签名并验收。Windows 的 `Windows installer acceptance` 与 `Windows portable release verification` 也支持手动候选构建；正式版本号和发布标签由人工验收后决定。
+正式标签由 [Release 工作流](../../.github/workflows/release.yml)统一编排，调用 [Android release APK](../../.github/workflows/android-release.yml)构建 ARM64 APK，并使用 `production-release` 环境中持久保管的 APK keystore 与清单签名密钥；正式包不使用每次随机生成的测试密钥。Windows 安装版由 [Windows installer release and acceptance](../../.github/workflows/windows-installer-acceptance.yml)处理，另支持手动候选构建；便携版由 [Windows portable release verification](../../.github/workflows/windows-portable-release.yml)子工作流处理。
 
-`android:init` 生成工程后会自动运行 `scripts/configure-android.mjs`；`android:dev` 和 `android:build` 也会在每次运行前应用配置。脚本使发布 WebView 能连接家中 `http://192.168.x.x` 同步服务器，并从仓库维护的 `android/MainActivity.kt` 配置 Android 系统栏与刘海屏安全区域；单独执行时使用 `npm run android:configure -w @zichan/desktop`。iOS plist 同样允许本地网络 WebView 请求。该例外是为了局域网自托管；同步提交仍以密文传输，但托管服务器持有账本解密凭据。公网服务器必须使用 HTTPS。
+`android:init` 生成工程后会自动运行 `apps/desktop/scripts/configure-android.mjs`；`android:dev` 和 `android:build` 也会在每次运行前应用配置。脚本使发布 WebView 能连接家中 `http://192.168.x.x` 同步服务器，并从仓库维护的 `android/MainActivity.kt` 配置 Android 系统栏与刘海屏安全区域；单独执行时使用 `npm run android:configure -w @zichan/desktop`。iOS plist 同样允许本地网络 WebView 请求。该例外是为了局域网自托管；同步提交仍以密文传输，但托管服务器持有账本解密凭据。公网服务器必须使用 HTTPS。
 
 移动壳还接入 biometric、barcode-scanner、geolocation 和 system-share：应用锁可选开启；物品表单可扫码，附件可直接调用相机，流水可主动记录当前位置。加密 `.zcbak` 备份不依赖 WebView 的文件分享能力，而是由 `plugins/system-share` 写入原生缓存并打开 Android/iOS 系统分享面板。通知仅在 WebView 提供标准 Web Notification 时可用。iOS 隐私用途说明位于 `src-tauri/Info.ios.plist`；Android 相机和定位权限由对应插件声明并在使用时请求。
 

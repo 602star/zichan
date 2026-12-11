@@ -233,6 +233,14 @@ export async function checkReleaseConsistency(rootDirectory, options = {}) {
 
   const packageLockPath = join(root, 'package-lock.json');
   const packageLock = await json(packageLockPath);
+  const rustTauriVersion = cargoLock.match(/\[\[package\]\]\s*\nname\s*=\s*"tauri"\s*\nversion\s*=\s*"([^"]+)"/)?.[1];
+  const jsTauriVersion = (packageLock.packages?.['apps/web/node_modules/@tauri-apps/api']
+    ?? packageLock.packages?.['node_modules/@tauri-apps/api'])?.version;
+  const rustTauriMinor = rustTauriVersion?.match(/^(\d+\.\d+)\./)?.[1];
+  const jsTauriMinor = jsTauriVersion?.match(/^(\d+\.\d+)\./)?.[1];
+  if (!rustTauriMinor || !jsTauriMinor || rustTauriMinor !== jsTauriMinor) {
+    failures.push(`desktop Tauri Rust/JS API versions must share a major/minor release (Rust ${rustTauriVersion ?? 'missing'}, JS ${jsTauriVersion ?? 'missing'})`);
+  }
   if (packageLock.version !== version || packageLock.packages?.['']?.version !== version) {
     failures.push(`package-lock.json root version does not match ${version}`);
   }

@@ -4,6 +4,8 @@
 
 测试、CI 专用生成器和其他开发工具统一放在仓库根 `tools/`：发布测试位于 `tools/release/tests/`，数据库 schema 契约导出器位于 `tools/ci/`。它们由 npm 命令或 CI 调用，不作为日常双击入口。
 
+`npm run release:check` 同时核对桌面 Rust `tauri` 与 Web `@tauri-apps/api` 锁定版本的主／次版本。当前 SDK 为 Rust 2.11.5 / JS API 2.11.1；更新依赖时须一起维护，防止 Tauri 打包器因 SDK 错配拒绝构建。
+
 Playwright E2E 使用构建产物；根目录的 `npm run test:e2e` 和 `npm run test:e2e:account` 会先构建。直接从 `tools/e2e` 运行用例时，改动 Web 或服务器源码后须先执行 `npm run build:web` 或 `npm run build:server`，避免测到旧 `dist`。本机 Playwright 浏览器未完整安装时，可将 `PLAYWRIGHT_EXECUTABLE_PATH` 指向已安装的 Chrome。失败时先看 `tools/e2e/test-results/<用例>/error-context.md` 中的无障碍树，再核对截图与浏览器控制台。
 
 ## Windows 双击入口
@@ -20,7 +22,7 @@ Playwright E2E 使用构建产物；根目录的 `npm run test:e2e` 和 `npm run
 
 CMD 默认在结束或失败时暂停，以便双击运行时看到诊断信息。终端或自动化调用可设置 `ZICHAN_NO_PAUSE=1`；只检查本机基础工具时再设置 `ZICHAN_CHECK_ONLY=1`。
 
-同步服务器入口显式把 `DATA_DIR` 设为仓库内 `.runtime/sync-server`，不使用 AppData。默认只监听 `127.0.0.1:8787`，新数据库采用邀请注册；已有数据库的注册策略不被覆盖。未设置安全路径时，直接打开 `/admin/` 初始化并登录；配置 `ADMIN_ACCESS_PATH` 后使用 `/<安全路径>/admin/`，首次初始化前访问 `/admin/` 会跳转过去。入口也会显示在启动日志中。远程访问应配置受信 HTTPS；单独打开局域网 HTTP 不会获得浏览器账号或管理 Cookie 会话。
+同步服务器入口显式把 `DATA_DIR` 设为仓库内 `.runtime/sync-server`，不使用 AppData。默认监听 `0.0.0.0:8787` 并设置 `ALLOW_INSECURE_HTTP=1`，需要仅本机访问时设置 `HOST=127.0.0.1`，新数据库采用邀请注册；已有数据库的注册策略不被覆盖。未设置安全路径时，直接打开 `/admin/` 初始化并登录；配置 `ADMIN_ACCESS_PATH` 后使用 `/<安全路径>/admin/`，首次初始化前访问 `/admin/` 会跳转过去。入口也会显示在启动日志中。可信私有局域网可使用 HTTP 账号和管理 Cookie 会话；公网必须配置可信 HTTPS，完整代理与 Cookie 边界见[云同步](../docs/architecture/cloud-sync.md)。
 
 ## 日常命令
 
@@ -61,7 +63,7 @@ Vite 开发页面（默认 5173）将 `/api/*` 同源代理到后端（默认 87
 scripts\windows\setup-webview2-runtime.cmd
 ```
 
-下载元数据来自 `release/webview2-runtime.lock.json`。准备脚本要求版本、x64 架构、微软 HTTPS URL、CAB SHA-256 和解包后全文件树 SHA-256 全部匹配；CAB 缓存在 `.tools/`，使用 `expand.exe` 解包并验证 `msedgewebview2.exe`、`msedge.dll`、`icudtl.dat` 及 257 个锁定文件。后续 `--check` 会重新计算文件树，缓存被改写也会失败。若已从微软页面手工下载，可传入：
+下载元数据来自 `scripts/release/webview2-runtime.lock.json`。准备脚本要求版本、x64 架构、微软 HTTPS URL、CAB SHA-256 和解包后全文件树 SHA-256 全部匹配；CAB 缓存在 `.tools/`，使用 `expand.exe` 解包并验证 `msedgewebview2.exe`、`msedge.dll`、`icudtl.dat` 及 257 个锁定文件。后续 `--check` 会重新计算文件树，缓存被改写也会失败。若已从微软页面手工下载，可传入：
 
 ```cmd
 scripts\windows\setup-webview2-runtime.cmd --cab D:\Downloads\Microsoft.WebView2.FixedVersionRuntime.x64.cab
@@ -73,36 +75,26 @@ scripts\windows\setup-webview2-runtime.cmd --cab D:\Downloads\Microsoft.WebView2
 scripts\windows\build-desktop.cmd
 ```
 
-它依次验证固定运行时和 `.node-version`，运行版本一致性、便携发布测试、类型检查和全量测试，以 `tauri build --no-bundle --ci -- --locked` 只生成 `zichan.exe`，随后由 `create-windows-portable.mjs` 组装 ZIP。打包器解析桌面 EXE、Node 和 WebView2 的 PE Machine，确保三者都是 x64，并核对内置 Node.js 版本；拒绝 `data/`、数据库、账号会话、服务器身份、开发目录、source map、PDB 和 updater 产物，生成 `portable-mode.json`、逐文件 SHA-256 清单、ZIP 及 `.zip.sha256`。构建先在独立暂存目录完成 ZIP 解压与完整清单复验，成功后才替换同名 ZIP；已有便携目录一律不会被删除。
+它依次验证固定运行时和 `.node-version`，运行版本一致性、发布脚本和开发脚本测试、服务端与 Web 构建、类型检查和全量测试，以 `tauri build --no-bundle --ci -- --locked` 只生成 `zichan.exe`，随后由 `create-windows-portable.mjs` 组装 ZIP。打包器解析桌面 EXE、Node 和 WebView2 的 PE Machine，确保三者都是 x64，并核对内置 Node.js 版本；拒绝 `data/`、数据库、账号会话、服务器身份、开发目录、source map、PDB 和 updater 产物，生成 `portable-mode.json`、逐文件 SHA-256 清单、ZIP 及 `.zip.sha256`。构建先在独立暂存目录完成 ZIP 解压与完整清单复验，成功后才替换同名 ZIP；已有便携目录一律不会被删除。
 
 Linux x64 发布由 `.github/workflows/linux-desktop-release.yml` 在 Ubuntu 22.04 上运行 `npm run build:desktop:linux`，产出 `.deb`、AppImage 及 SHA-256 旁车，并执行安装、升级、卸载和图形启动验收。详见 `docs/deployment/linux-desktop-release.md`。
 
 ## 目录职责
 
-```text
-scripts/
-├─ split-wenkai-font.mjs        # 霞鹜文楷 4 级渐进加载字体切片与清单生成
-├─ dev/                         # 多模式开发编排与清理
-├─ release/
-│  ├─ check-consistency.mjs     # 版本、便携配置、schema 和 runtime lock 门禁
-│  ├─ webview2-runtime*.mjs     # runtime lock 解析与准备逻辑
-│  ├─ create-windows-portable.mjs
-│  └─ verify-artifacts.mjs      # ZIP 文件名和 SHA-256 校验
-└─ windows/
-   ├─ _check-environment.cmd
-   ├─ start-all.cmd
-   ├─ start-web.cmd
-   ├─ start-sync-server.cmd
-   ├─ setup-webview2-runtime.cmd
-    └─ build-desktop.cmd
-```
+以下列出职责与主要入口，具体文件以仓库为准：
 
-```text
-tools/
-├─ ci/
-│  └─ export-schema-contract.mjs
-└─ release/
-   └─ tests/                    # 发布构建链的 Node 测试
-```
+| 目录 | 职责与主要入口 |
+| --- | --- |
+| `scripts/dev/` | 跨平台启动／停止，统一由 `runner.mjs` 编排 |
+| `scripts/windows/` | CMD 启动与便携构建、`build-installer.ps1` 安装包构建、`test-installer-vm.ps1` VM 数据升级验收 |
+| `scripts/linux/` | 桌面构建和安装生命周期验收、可观测性探针及容器日志快照 |
+| `scripts/production/` | Docker 首次安装、部署、备份运送、恢复、自更新验收和 systemd 定时器 |
+| `scripts/release/` | 版本检查、锁定 WebView2、Windows／Linux 验包、服务器及客户端签名更新包和清单 |
+| `scripts/ocr/` | 模型锁、资源准备和 OpenCV CSP 适配 |
+| `scripts/calendar/` | 内置放假调休数据更新 |
+| `scripts/split-wenkai-font.mjs` | 霞鹜文楷渐进字体切片与清单生成 |
+| `tools/ci/` | 数据库 schema 契约导出与 CI 辅助工具 |
+| `tools/dev/tests/`、`tools/release/tests/` | 启动、开发及发布脚本的 Node 测试 |
+| `tools/eslint/`、`tools/coverage/`、`tools/e2e/` | 独立锁定依赖的 Lint、覆盖率与浏览器测试工具 |
 
 服务器签名包由 `scripts/release/create-update-package.mjs` 生成候选、`sign-update-package.mjs` 在受保护 Actions 作业签名；生产自更新部署与验收见 `docs/deployment/production-self-update.md`。新增脚本必须放入对应职责目录，并同步更新 npm 入口、自动化测试和文档调用点。

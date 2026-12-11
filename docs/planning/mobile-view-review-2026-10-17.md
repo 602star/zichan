@@ -1,5 +1,7 @@
 # 手机端视图审查与改造方案（2026-10-17）
 
+> 历史审查（2026-10-17）：下文问题、APK 路径与测量值只反映当时版本。后续页面组已落地，见[实施记录](mobile-pages-implementation.md)；当前操作与尚待真机验收的范围见[移动端指南](../guides/mobile-ledger.md)。
+
 ## 范围与结论
 
 范围是账本 Web 页面、Android/iOS Tauri 移动壳共用的 `apps/web` 视图。仓库已有手机适配、触控目标、安全区、弹窗和表格卡片化；`docs/legacy-design/mobile-web-adaptation-plan.md` 的批次 1–4 已实施，不能把其中的历史缺陷当作当前缺陷。今天的 Android APK 位于 `.runtime/builds/2026-10-17/`，但本机没有连接设备或 `adb`，本审查未声称 APK 真机运行验证。

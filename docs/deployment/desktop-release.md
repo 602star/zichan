@@ -5,7 +5,7 @@
 ## 发布物契约
 
 ```text
-资产生命周期_0.1.0_windows-x64_portable/
+有本_1.1.0_windows-x64_portable/
 ├─ zichan.exe
 ├─ portable-mode.json
 ├─ portable-files.json
@@ -25,11 +25,11 @@
 
 ```text
 apps/desktop/src-tauri/target/release/portable/
-├─ 资产生命周期_0.1.0_windows-x64_portable.zip
-└─ 资产生命周期_0.1.0_windows-x64_portable.zip.sha256
+├─ 有本_1.1.0_windows-x64_portable.zip
+└─ 有本_1.1.0_windows-x64_portable.zip.sha256
 ```
 
-ZIP 含一个同名顶层目录；`.sha256` 使用 `<64 位十六进制>  <ZIP 文件名>` 格式。
+以上用当前仓库版本 `1.1.0` 示意；其他版本以实际产物名称替换。ZIP 含一个同名顶层目录；`.sha256` 使用 `<64 位十六进制>  <ZIP 文件名>` 格式。
 
 ## 版本与一致性
 
@@ -40,7 +40,7 @@ ZIP 含一个同名顶层目录；`.sha256` 使用 `<64 位十六进制>  <ZIP �
 - 所有 npm、Cargo、Tauri 与发布说明版本一致。
 - Tauri 禁用 bundle，WebView 安装模式为 `skip`。
 - Windows 主窗口配置 `create=false`，由 Rust 完成便携路径检查后再创建。
-- 当前开发 schema 文档与运行时契约存在。
+- 当前 schema 文档与运行时契约一致，正式迁移边界见[数据库](../db.md#10-迁移兼容边界)。
 - `.node-version` 固定一个精确的发行版 Node.js 版本；组包时核对内置 `node.exe` 的实际版本。
 - WebView2 runtime lock 的固定版本、x64、微软来源 URL 和 SHA-256 合法。
 - 便携 README 与 NOTICE 存在。
@@ -83,7 +83,7 @@ scripts\windows\build-desktop.cmd
 4. 验证桌面、Node 和 WebView2 都是 x64 PE，核对内置 Node.js 版本，在独立暂存目录组装便携包并逐文件校验，使用 PowerShell `Compress-Archive` 创建 ZIP。
 5. 发布前校验暂存 ZIP 的中央目录、安全路径与外层 SHA-256，并解压复验每项哈希；全部通过后才替换输出 ZIP 与校验文件。
 
-普通 `tauri build` 不是 v0.1 发布入口；发布脚本显式 `--no-bundle`，不会产生安装器或 updater payload。
+普通 `tauri build` 不能代替便携发布入口；发布脚本显式 `--no-bundle`，不会产生安装器或 updater payload。
 打包器不会删除已有的同名便携目录；使用 `--no-archive` 或 `--keep-directory` 时，目录已存在会直接失败。请将发布 ZIP 解压到独立测试目录运行，不要把 `target/release/portable/` 当作长期数据目录。并发打包同一输出目录会被锁文件拒绝；异常终止留下锁文件时，确认没有构建进程后再移除。
 
 版本标签由统一 `release.yml` 触发 `windows-portable-release.yml` 子工作流，从干净检出执行完整 Windows 构建和 ZIP 验证。Windows 10 NTFS、Windows 10 exFAT 与 Windows 11 的实际界面和迁移验收仍按下方矩阵执行。
@@ -102,13 +102,15 @@ scripts\windows\build-desktop.cmd
 可用以下命令复核外层 ZIP：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\资产生命周期_0.1.0_windows-x64_portable.zip
+Get-FileHash -Algorithm SHA256 .\有本_1.1.0_windows-x64_portable.zip
 node scripts/release/verify-artifacts.mjs `
-  --artifact .\资产生命周期_0.1.0_windows-x64_portable.zip `
-  --version 0.1.0 `
+  --artifact .\有本_1.1.0_windows-x64_portable.zip `
+  --version 1.1.0 `
   --node-version (Get-Content .node-version).Trim()
 ```
 
-## 延后到 1.0
+## 其他发布通道与兼容边界
 
-以下能力不进入 0.x：GitHub 远程发布、PFX/Authenticode、updater 密钥与清单、自动更新/回滚、MSI/NSIS、系统注册、安装/卸载验收，以及正式数据库迁移基线。1.0 审批时再恢复对应工作流和 Secrets，并以当时最终 schema 冻结长期兼容基线；不得复用 v0.1 已停用的安装器假设。
+正式标签已通过 [Release 工作流](../../.github/workflows/release.yml)统一编排 Windows 便携版、MSI/NSIS、Linux、Android 及服务器产物；安装器和客户端签名更新分别按[安装版手册](windows-installer.md)及[客户端更新手册](client-self-update.md)配置与验收。Windows Authenticode 仍需可信证书及独立签名验收，更新包签名不能代替发布者签名。
+
+自 1.0.0 起，本地 schema 134、服务端 schema 27 为正式兼容基线；不能继续套用早期“开发库重建”的做法处理正式版账本，详见[数据库](../db.md#10-迁移兼容边界)。

@@ -1,6 +1,6 @@
 {
   "name": "@zichan/web",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@paddleocr/paddleocr-js": "0.4.2",
-    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/api": "~2.11.1",
     "@techstark/opencv-js": "4.10.0-release.1",
     "@zichan/core": "*",
     "@zichan/db": "*",
