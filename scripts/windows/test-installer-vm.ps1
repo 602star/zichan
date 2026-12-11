@@ -5,6 +5,7 @@
   [string]$PreviousInstaller,
   [string]$PreviousVersion,
   [string]$InstallRoot,
+  [switch]$NativeData,
   [switch]$SkipLaunch,
   [switch]$RequireSignature
 )
@@ -15,6 +16,12 @@ if ($env:ZICHAN_INSTALLER_VM -ne '1') {
 }
 if ([bool]$PreviousInstaller -ne [bool]$PreviousVersion) {
   throw 'PreviousInstaller and PreviousVersion must be supplied together.'
+}
+if ($NativeData -and ($SkipLaunch -or -not $PreviousInstaller)) { throw 'NativeData requires a previous installer and real application launches.' }
+$evidence = if ($env:ZICHAN_INSTALLER_EVIDENCE_DIR) { $env:ZICHAN_INSTALLER_EVIDENCE_DIR } else { Join-Path $PWD "ci-artifacts/installer-native-$Format" }
+if ($NativeData) {
+  New-Item -ItemType Directory -Force $evidence | Out-Null
+  $env:ZICHAN_INSTALLER_EVIDENCE_DIR = $evidence
 }
 if ($PreviousInstaller -and ([version]$PreviousVersion -ge [version]$CurrentVersion)) {
   throw 'PreviousVersion must be lower than CurrentVersion for an upgrade test.'
@@ -46,11 +53,11 @@ function Assert-Signature([string]$path) {
 function Install-Package([string]$path, [string]$label) {
   Assert-Signature $path
   if ($Format -eq 'msi') {
-    $log = Join-Path $env:TEMP "zichan-$label-msi.log"
+    $log = if ($NativeData) { Join-Path $evidence "$label-msi.log" } else { Join-Path $env:TEMP "zichan-$label-msi.log" }
     $arguments = "/i `"$path`" INSTALLDIR=`"$InstallRoot`" /qn /norestart /L*v `"$log`""
-    $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru
+    $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
   } else {
-    $process = Start-Process -FilePath $path -ArgumentList "/S /D=$InstallRoot" -Wait -PassThru
+    $process = Start-Process -FilePath $path -ArgumentList "/S /D=$InstallRoot" -WindowStyle Hidden -Wait -PassThru
   }
   if ($process.ExitCode -ne 0) {
     if ($Format -eq 'msi' -and (Test-Path -LiteralPath $log)) {
@@ -91,9 +98,14 @@ function Assert-Installation([string]$version) {
   return $exe
 }
 
-function Start-And-Close([string]$exe) {
-  $process = Start-Process -FilePath $exe -PassThru
+function Start-And-Close([string]$exe, [string]$stage) {
+  $process = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
   try {
+    if ($NativeData) {
+      & node tools/e2e/installer-native-data.mjs $stage 2>&1 | Tee-Object -FilePath (Join-Path $evidence "$stage.log")
+      if ($LASTEXITCODE -ne 0) { throw "Native ledger acceptance failed: $stage" }
+      return
+    }
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath (Join-Path $dataRoot 'runtime/app.lock'))) {
       if ($process.HasExited) { throw "Installed executable exited early: $($process.ExitCode)" }
@@ -115,29 +127,55 @@ function Start-And-Close([string]$exe) {
   }
 }
 
+function Data-Hashes {
+  $hashes = [ordered]@{}
+  foreach ($file in Get-ChildItem -LiteralPath $dataRoot -File -Recurse | Sort-Object FullName) {
+    $relative = $file.FullName.Substring($dataRoot.Length + 1).Replace('\', '/')
+    $hashes[$relative] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+  }
+  return $hashes
+}
+function Assert-Data-Preserved($before, [string]$stage) {
+  $after = Data-Hashes
+  if (($before | ConvertTo-Json -Compress) -cne ($after | ConvertTo-Json -Compress)) { throw "Installer modified user data: $stage" }
+  $after | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence "$stage-data-sha256.json")
+}
+
+$debugPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+if ($NativeData) {
+  # Hosted runners are elevated; WebView2 ignores environment / HKCU flags.
+  # Only this disposable VM and this executable receive a loopback test endpoint.
+  if (Get-ItemProperty -Path $debugPolicy -Name 'zichan.exe' -ErrorAction SilentlyContinue) { throw 'Existing WebView2 test policy would be overwritten' }
+  New-Item -Path $debugPolicy -Force | Out-Null
+  New-ItemProperty -Path $debugPolicy -Name 'zichan.exe' -Value '--remote-debugging-port=19341 --remote-debugging-address=127.0.0.1 --disable-gpu' -PropertyType String -Force | Out-Null
+}
+try {
 $initialInstaller = if ($PreviousInstaller) { $PreviousInstaller } else { $CurrentInstaller }
 $initialVersion = if ($PreviousVersion) { $PreviousVersion } else { $CurrentVersion }
 Install-Package $initialInstaller 'initial'
 $exe = Assert-Installation $initialVersion
 if ($SkipLaunch) { New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null }
-else { Start-And-Close $exe }
+else { Start-And-Close $exe 'seed' }
 $sentinel = Join-Path $dataRoot 'installer-smoke-preserve.txt'
 'keep user data across upgrade and uninstall' | Set-Content -LiteralPath $sentinel -Encoding UTF8
 if ($PreviousInstaller) {
+  if ($NativeData) { $beforeUpgrade = Data-Hashes }
   Install-Package $CurrentInstaller 'upgrade'
   $exe = Assert-Installation $CurrentVersion
   if (-not (Test-Path -LiteralPath $sentinel)) { throw 'Upgrade removed user data' }
-  if (-not $SkipLaunch) { Start-And-Close $exe }
+  if ($NativeData) { Assert-Data-Preserved $beforeUpgrade 'upgrade' }
+  if (-not $SkipLaunch) { Start-And-Close $exe 'verify-upgrade' }
+  if ($NativeData) { Start-And-Close $exe 'verify-restart'; $beforeUninstall = Data-Hashes }
 }
 if ($Format -eq 'msi') {
-  $log = Join-Path $env:TEMP 'zichan-uninstall-msi.log'
+  $log = if ($NativeData) { Join-Path $evidence 'uninstall-msi.log' } else { Join-Path $env:TEMP 'zichan-uninstall-msi.log' }
   $arguments = "/x `"$CurrentInstaller`" /qn /norestart /L*v `"$log`""
-  $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru
+  $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
 } else {
   $uninstaller = Get-ChildItem -LiteralPath $InstallRoot -File -Filter 'uninstall*.exe' | Select-Object -First 1
   if (-not $uninstaller) { throw 'NSIS uninstaller missing' }
   Assert-Signature $uninstaller.FullName
-  $process = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
+  $process = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
 }
 if ($process.ExitCode -ne 0) {
   if ($Format -eq 'msi' -and (Test-Path -LiteralPath $log)) {
@@ -149,4 +187,15 @@ $deadline = (Get-Date).AddSeconds(30)
 while ((Get-Date) -lt $deadline -and (Test-Path -LiteralPath (Join-Path $InstallRoot 'zichan.exe'))) { Start-Sleep -Milliseconds 500 }
 if (Test-Path -LiteralPath (Join-Path $InstallRoot 'zichan.exe')) { throw 'Uninstall left the executable behind' }
 if (-not (Test-Path -LiteralPath $sentinel)) { throw 'Uninstall removed user data' }
+if ($NativeData) {
+  Assert-Data-Preserved $beforeUninstall 'uninstall'
+  Install-Package $CurrentInstaller 'reinstall'
+  $exe = Assert-Installation $CurrentVersion
+  Assert-Data-Preserved $beforeUninstall 'reinstall'
+  Start-And-Close $exe 'verify-reinstall'
+  @{ format=$Format; previousVersion=$PreviousVersion; currentVersion=$CurrentVersion; stages=@('seed','upgrade','verify-upgrade','verify-restart','uninstall','reinstall','verify-reinstall'); result='PASS' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'result.json')
+}
 Write-Output "PASS $Format install, $(if ($PreviousInstaller) { 'upgrade, ' })uninstall, resource integrity, and user-data preservation"
+} finally {
+  if ($NativeData) { Remove-ItemProperty -Path $debugPolicy -Name 'zichan.exe' -ErrorAction SilentlyContinue }
+}

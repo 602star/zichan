@@ -92,7 +92,13 @@ async function verifyAttachments(expected) {
     const viewer = page.getByRole('dialog', { name: `附件预览 · ${file.name}`, exact: true });
     const link = viewer.getByRole('link', { name: '保存', exact: true });
     await expect(link).toBeVisible();
-    const bytes = await link.evaluate(async (element) => Array.from(new Uint8Array(await (await fetch(element.href)).arrayBuffer())));
+    // Read the very Blob passed to the real preview / download link. Tauri's
+    // production CSP permits blob images but intentionally disallows blob fetch.
+    const bytes = await link.evaluate(async (element) => {
+      const blob = window.__installerObservedBlobs.get(element.href);
+      if (!blob) throw new Error('Native attachment preview Blob was not observed');
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    });
     assert.equal(sha(Buffer.from(bytes)), file.sha256, `Decrypted attachment mismatch: ${file.name}`);
     if (file.name.endsWith('.png')) {
       const img = viewer.getByRole('img', { name: file.name, exact: true });
@@ -123,6 +129,15 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   const storage = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('desktop_storage_status'));
   assert.equal(storage.mode, 'installed');
+  await page.evaluate(() => {
+    window.__installerObservedBlobs = new Map();
+    const original = URL.createObjectURL;
+    URL.createObjectURL = function (blob) {
+      const url = original.call(this, blob);
+      window.__installerObservedBlobs.set(url, blob);
+      return url;
+    };
+  });
   if (mode === 'probe') {
     await writeFile(join(output, 'probe.json'), JSON.stringify({ storage, url: page.url(), body: await page.locator('body').innerText() }, null, 2));
   } else {

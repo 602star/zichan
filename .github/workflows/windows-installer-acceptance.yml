@@ -16,6 +16,10 @@ on:
         description: Only check native WebView2 availability on this runner
         type: boolean
         default: false
+      candidate_run:
+        description: Build run providing the native data upgrade candidate installers
+        type: string
+        default: ''
       signed:
         description: Require a trusted, timestamped code-signing certificate
         type: boolean
@@ -24,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   native-data:
@@ -31,6 +36,7 @@ jobs:
     uses: ./.github/workflows/installer-data-upgrade.yml
     with:
       probe_only: ${{ inputs.native_probe_only }}
+      candidate_run: ${{ inputs.candidate_run }}
     secrets: inherit
 
   build:
