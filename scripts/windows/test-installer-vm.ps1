@@ -124,6 +124,15 @@ function Start-And-Close([string]$exe, [string]$stage) {
     while ((Get-Date) -lt $exitDeadline -and (Get-Process -Name 'zichan' -ErrorAction SilentlyContinue)) {
       Start-Sleep -Milliseconds 300
     }
+    if ($NativeData) {
+      $browserDeadline = (Get-Date).AddSeconds(20)
+      do {
+        $browsers = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*com.zichan.ledger*' })
+        if (-not $browsers.Count) { break }
+        Start-Sleep -Milliseconds 300
+      } while ((Get-Date) -lt $browserDeadline)
+      if ($browsers.Count) { throw 'Native WebView2 did not exit; refusing to hash a live user profile' }
+    }
   }
 }
 
