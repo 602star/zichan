@@ -142,6 +142,7 @@ jobs:
           New-Item -ItemType Directory -Force ci-artifacts/installer-native | Out-Null
           @{ run=$run.html_url; commit=$run.head_sha; conclusion=$run.conclusion; candidate=$installer[0].Name; sha256=$checksum; previous=$file; previousSha256=$expected } | ConvertTo-Json | Set-Content ci-artifacts/installer-native/candidate-build.json
       - name: Upgrade real encrypted ledger, attachments and settings
+        timeout-minutes: 15
         shell: pwsh
         env:
           ZICHAN_INSTALLER_VM: '1'

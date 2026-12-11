@@ -52,20 +52,27 @@ function Assert-Signature([string]$path) {
 }
 
 function Install-Package([string]$path, [string]$label) {
+  Write-Output "Starting $Format $label installation"
   Assert-Signature $path
   if ($Format -eq 'msi') {
     $log = if ($NativeData) { Join-Path $evidence "$label-msi.log" } else { Join-Path $env:TEMP "zichan-$label-msi.log" }
     $arguments = "/i `"$path`" INSTALLDIR=`"$InstallRoot`" /qn /norestart /L*v `"$log`""
-    $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+    $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
   } else {
-    $process = Start-Process -FilePath $path -ArgumentList "/S /D=$InstallRoot" -WindowStyle Hidden -Wait -PassThru
+    $process = Start-Process -FilePath $path -ArgumentList "/S /D=$InstallRoot" -WindowStyle Hidden -PassThru
   }
+  # Wait for the installer client, rather than Start-Process -Wait's descendant
+  # tree (a WebView2 installer may leave an updater service running).
+  $null = $process.Handle
+  if (-not $process.WaitForExit(600000)) { throw "$label installer client timed out after 10 minutes" }
+  $process.Refresh()
   if ($process.ExitCode -ne 0) {
     if ($Format -eq 'msi' -and (Test-Path -LiteralPath $log)) {
       Get-Content -LiteralPath $log -Tail 80 | Write-Output
     }
     throw "$label installation failed with exit code $($process.ExitCode)"
   }
+  Write-Output "Completed $Format $label installation"
 }
 
 function Assert-Installation([string]$version) {
@@ -191,13 +198,16 @@ if ($PreviousInstaller) {
 if ($Format -eq 'msi') {
   $log = if ($NativeData) { Join-Path $evidence 'uninstall-msi.log' } else { Join-Path $env:TEMP 'zichan-uninstall-msi.log' }
   $arguments = "/x `"$CurrentInstaller`" /qn /norestart /L*v `"$log`""
-  $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+  $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
 } else {
   $uninstaller = Get-ChildItem -LiteralPath $InstallRoot -File -Filter 'uninstall*.exe' | Select-Object -First 1
   if (-not $uninstaller) { throw 'NSIS uninstaller missing' }
   Assert-Signature $uninstaller.FullName
-  $process = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+  $process = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -WindowStyle Hidden -PassThru
 }
+$null = $process.Handle
+if (-not $process.WaitForExit(600000)) { throw 'Uninstaller client timed out after 10 minutes' }
+$process.Refresh()
 if ($process.ExitCode -ne 0) {
   if ($Format -eq 'msi' -and (Test-Path -LiteralPath $log)) {
     Get-Content -LiteralPath $log -Tail 80 | Write-Output
