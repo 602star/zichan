@@ -41,6 +41,7 @@ if (Test-Path -LiteralPath $InstallRoot) { throw "VM must start without an exist
 if ($Format -eq 'msi' -and -not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw 'MSI smoke test requires an elevated VM shell'
 }
+if ($NativeData -and -not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'NativeData requires an elevated disposable VM for its temporary WebView2 test configuration' }
 
 function Assert-Signature([string]$path) {
   if (-not $RequireSignature) { return }
@@ -146,8 +147,12 @@ function Data-Hashes {
 }
 function Assert-Data-Preserved($before, [string]$stage) {
   $after = Data-Hashes
-  if (($before | ConvertTo-Json -Compress) -cne ($after | ConvertTo-Json -Compress)) { throw "Installer modified user data: $stage" }
+  $before | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence "$stage-before-data-sha256.json")
   $after | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence "$stage-data-sha256.json")
+  if (($before | ConvertTo-Json -Compress) -cne ($after | ConvertTo-Json -Compress)) {
+    $changed = @(@($before.Keys) + @($after.Keys) | Sort-Object -Unique | Where-Object { $before[$_] -cne $after[$_] })
+    throw "Installer modified user data during ${stage}: $($changed -join ', ')"
+  }
 }
 
 $debugPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
@@ -168,7 +173,12 @@ else { Start-And-Close $exe 'seed' }
 $sentinel = Join-Path $dataRoot 'installer-smoke-preserve.txt'
 'keep user data across upgrade and uninstall' | Set-Content -LiteralPath $sentinel -Encoding UTF8
 if ($PreviousInstaller) {
-  if ($NativeData) { $beforeUpgrade = Data-Hashes }
+  if ($NativeData) {
+    foreach ($critical in @('ledger/ledger.sqlite', 'security/sync-vault.hold', 'security/stronghold-salt.txt')) {
+      if (-not (Test-Path -LiteralPath (Join-Path $dataRoot $critical))) { throw "Native fixture missing: $critical" }
+    }
+    $beforeUpgrade = Data-Hashes
+  }
   Install-Package $CurrentInstaller 'upgrade'
   $exe = Assert-Installation $CurrentVersion
   if (-not (Test-Path -LiteralPath $sentinel)) { throw 'Upgrade removed user data' }
