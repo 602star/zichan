@@ -80,6 +80,7 @@ function Assert-Installation([string]$version) {
   $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json
   $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
   if ($marker.appVersion -ne $version -or $manifest.appVersion -ne $version) { throw 'Installed version mismatch' }
+  if ((Get-Content -LiteralPath (Join-Path $InstallRoot 'installer-channel.txt') -Raw).Trim() -ne $Format) { throw 'Installed MSI/NSIS update channel mismatch' }
   $expected = @{}
   foreach ($file in $manifest.files) {
     $expected[$file.path.ToLowerInvariant()] = $true
