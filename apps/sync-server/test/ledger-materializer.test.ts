@@ -130,25 +130,65 @@ describe('LedgerMaterializer', () => {
       materializer.clear();
       expect(materializer.stats().cached).toBe(0);
 
-      // Offloading to built dist/materializer-worker.mjs when rows.length >= workerThreshold.
-      const workerMaterializer = new LedgerMaterializer({ maxConcurrent: 1, maxEntries: 2, ttlMs: 60_000, workerThreshold: 1 });
-      const fromWorker = await workerMaterializer.materialize(opts, 'alice');
-      expect(fromWorker.backup.assets).toHaveLength(2);
-      expect(workerMaterializer.stats().workerReplays).toBe(1);
+      // cache: false bypasses cache storage so background reports do not retain plaintext ledgers.
+      const uncached = await materializer.materialize(opts, 'alice', { cache: false });
+      expect(uncached.backup.assets).toHaveLength(2);
+      expect(materializer.stats().cached).toBe(0);
 
-      // A legacy updater can install only the original two dist entries. The
-      // server bundle must replay in a worker without starting another HTTP server.
+      // Expired cache entries are actively swept by the timer without needing another write.
+      const shortTtl = new LedgerMaterializer({ maxConcurrent: 1, maxEntries: 2, ttlMs: 40 });
+      try {
+        await shortTtl.materialize(opts, 'alice');
+        expect(shortTtl.stats().cached).toBe(1);
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        expect(shortTtl.stats().cached).toBe(0);
+      } finally {
+        await shortTtl.close();
+      }
+
+      // Offloading to built dist/materializer-worker.mjs when rows.length >= workerThreshold,
+      // reusing the worker across replays and reclaiming it once idle.
+      const workerMaterializer = new LedgerMaterializer({
+        maxConcurrent: 1,
+        maxEntries: 2,
+        ttlMs: 60_000,
+        workerThreshold: 1,
+        workerIdleMs: 60,
+      });
       const bundledWorker = new LedgerMaterializer({
         workerThreshold: 1,
+        workerIdleMs: 60,
         workerPath: fileURLToPath(new URL('../dist/server.mjs', import.meta.url)),
       });
-      const fromBundle = await bundledWorker.materialize(opts, 'alice');
-      expect(fromBundle.backup.assets).toHaveLength(2);
-      expect(fromBundle.backup.assets.map(({ id, code }) => ({ id, code })))
-        .toEqual(fromWorker.backup.assets.map(({ id, code }) => ({ id, code })));
-      expect(fromBundle.commitCount).toBe(fromWorker.commitCount);
-      expect(fromBundle.crypto).toEqual(fromWorker.crypto);
-      expect(bundledWorker.stats().workerReplays).toBe(1);
+      try {
+        expect(workerMaterializer.stats().workerActive).toBe(false);
+        const fromWorker = await workerMaterializer.materialize(opts, 'alice');
+        expect(fromWorker.backup.assets).toHaveLength(2);
+        expect(workerMaterializer.stats().workerReplays).toBe(1);
+        expect(workerMaterializer.stats().workerActive).toBe(true);
+
+        // Second uncached replay reuses the same worker before idle reclamation.
+        const fromWorkerAgain = await workerMaterializer.materialize(opts, 'alice', { cache: false });
+        expect(fromWorkerAgain.backup.assets).toHaveLength(2);
+        expect(workerMaterializer.stats().workerReplays).toBe(2);
+
+        await new Promise((resolve) => setTimeout(resolve, 160));
+        expect(workerMaterializer.stats().workerActive).toBe(false);
+
+        // A legacy updater can install only the original two dist entries. The
+        // server bundle must replay in a worker without starting another HTTP server.
+        const fromBundle = await bundledWorker.materialize(opts, 'alice');
+        expect(fromBundle.backup.assets).toHaveLength(2);
+        expect(fromBundle.backup.assets.map(({ id, code }) => ({ id, code })))
+          .toEqual(fromWorker.backup.assets.map(({ id, code }) => ({ id, code })));
+        expect(fromBundle.commitCount).toBe(fromWorker.commitCount);
+        expect(fromBundle.crypto).toEqual(fromWorker.crypto);
+        expect(bundledWorker.stats().workerReplays).toBe(1);
+      } finally {
+        await workerMaterializer.close();
+        await bundledWorker.close();
+      }
+      await materializer.close();
     } finally {
       await readerStore.close().catch(() => undefined);
       await author.close().catch(() => undefined);

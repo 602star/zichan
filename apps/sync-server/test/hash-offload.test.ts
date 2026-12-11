@@ -107,6 +107,22 @@ describe('hash offload', () => {
     await expect(offload.sha256Bytes(Buffer.alloc(4096, 1))).rejects.toThrow('已关闭');
   });
 
+  it('starts with zero idle workers and reclaims workers after idle timeout', async () => {
+    const offload = createHashOffload({ thresholdBytes: 1024, workers: 2, idleMs: 40 });
+    try {
+      expect(offload.stats().workers).toBe(0);
+      const payload = Buffer.alloc(4 * 1024, 9);
+      const expected = createHash('sha256').update(payload).digest('hex');
+      expect(await offload.sha256Bytes(payload)).toBe(expected);
+      expect(offload.stats().offloaded).toBe(1);
+      expect(offload.stats().workers).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      expect(offload.stats().workers).toBe(0);
+    } finally {
+      await offload.close();
+    }
+  });
+
   it('fails the job and replaces the worker when a worker dies', async () => {
     // A worker that crashes mid-job must not leave the caller awaiting forever: verification would
     // stall with no explanation. The source throws on load, which is the only way to make a worker

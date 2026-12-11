@@ -122,7 +122,11 @@ async function run() {
       }
     }
     if (stopping) break;
-    child = spawn(process.execPath, [join(runtime, target, 'dist', 'server.mjs')], {
+    const supervisorMaxOldSpaceMb = Number(process.env.ZICHAN_SUPERVISOR_MAX_OLD_SPACE_MB || 128);
+    const supervisorArgs = Number.isSafeInteger(supervisorMaxOldSpaceMb) && supervisorMaxOldSpaceMb >= 32
+      ? [`--max-old-space-size=${supervisorMaxOldSpaceMb}`, join(runtime, target, 'dist', 'server.mjs')]
+      : [join(runtime, target, 'dist', 'server.mjs')];
+    child = spawn(process.execPath, supervisorArgs, {
       env: { ...process.env, WEB_DIST: join(runtime, target, 'web-dist'),
         ZICHAN_UPDATE_RUNTIME_DIR: runtime, ZICHAN_UPDATE_LAUNCHER: '1' },
       stdio: 'inherit',

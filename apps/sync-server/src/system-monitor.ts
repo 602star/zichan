@@ -64,8 +64,31 @@ async function containerCpu(): Promise<{ usage: number; capacity: number; quota:
   }
 }
 
+/**
+ * Compute container working-set memory matching `docker stats`:
+ * cgroup v2 `memory.current - inactive_file`, or cgroup v1 `usage_in_bytes - total_inactive_file`.
+ */
+export function parseCgroupWorkingSet(current: number | null, statText: string | null): number | null {
+  if (current === null) return null;
+  if (!statText) return current;
+  const inactiveMatch = statText.match(/^(?:inactive_file|total_inactive_file)\s+(\d+)/m);
+  const inactiveFile = inactiveMatch ? valid(Number(inactiveMatch[1])) : null;
+  if (inactiveFile === null) return current;
+  return Math.max(0, current - inactiveFile);
+}
+
+async function readTextOptional(path: string): Promise<string | null> {
+  try { return await readFile(path, 'utf8'); } catch { return null; }
+}
+
 async function containerMemory(): Promise<{ used: number | null; total: number | null }> {
-  const used = await numericFile('/sys/fs/cgroup/memory.current') ?? await numericFile('/sys/fs/cgroup/memory/memory.usage_in_bytes');
+  const v2Current = await numericFile('/sys/fs/cgroup/memory.current');
+  const used = v2Current !== null
+    ? parseCgroupWorkingSet(v2Current, await readTextOptional('/sys/fs/cgroup/memory.stat'))
+    : parseCgroupWorkingSet(
+      await numericFile('/sys/fs/cgroup/memory/memory.usage_in_bytes'),
+      await readTextOptional('/sys/fs/cgroup/memory/memory.stat'),
+    );
   const max = await numericFile('/sys/fs/cgroup/memory.max') ?? await numericFile('/sys/fs/cgroup/memory/memory.limit_in_bytes');
   return { used, total: max !== null && max < 2 ** 60 ? max : null };
 }

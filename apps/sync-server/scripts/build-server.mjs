@@ -25,6 +25,7 @@ await build({
 });
 await build({
   ...common,
+  external: ['lunar-typescript'],
   entryPoints: [fileURLToPath(new URL('../src/materializer-worker.ts', import.meta.url))],
   outfile: fileURLToPath(new URL('../dist/materializer-worker.mjs', import.meta.url)),
 });

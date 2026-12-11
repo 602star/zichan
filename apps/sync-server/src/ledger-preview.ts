@@ -133,9 +133,10 @@ export const DEFAULT_MAX_SESSIONS = 32;
 export async function buildLedgerBackup(
   options: LedgerPreviewOptions,
   username: string,
+  callOptions?: { cache?: boolean },
 ): Promise<MaterializedLedger> {
   const materializer = options.materializer ?? defaultLedgerMaterializer;
-  return materializer.materialize(options, username);
+  return materializer.materialize(options, username, callOptions);
 }
 
 /**

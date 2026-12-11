@@ -41,7 +41,7 @@ services:
         bind:
           create_host_path: false
     healthcheck:
-      test: ['CMD', 'node', '-e', "const b=(process.env.BASE_PATH||'').replace(/\\/$/,'');fetch('http://127.0.0.1:8787'+(b&&!b.startsWith('/')?'/'+b:b)+'/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ['CMD-SHELL', 'b="${BASE_PATH%/}"; case "$b" in ""|/*) ;; *) b="/$b" ;; esac; wget -qO- "http://127.0.0.1:8787${b}/api/ready" >/dev/null 2>&1']
       interval: 30s
       timeout: 5s
       retries: 3

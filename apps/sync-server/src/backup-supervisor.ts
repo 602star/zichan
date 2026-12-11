@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBackupExecutor, type BackupPlan } from './backup-executor.js';
 import { watchShutdownInput } from './shutdown-input.js';
-import { assertServerStopped } from './backup.js';
+import { assertServerStopped } from './server-pid.js';
 
 function linuxProcessIdentity(pid: number): string | undefined {
   if (process.platform !== 'linux') return undefined;

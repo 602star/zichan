@@ -30,6 +30,8 @@ import { Worker } from 'node:worker_threads';
  * input large enough to block the loop for a meaningful fraction of a tick.
  */
 export const DEFAULT_OFFLOAD_THRESHOLD_BYTES = 2 * 1024 * 1024;
+export const DEFAULT_HASH_WORKER_IDLE_MS = 30_000;
+const HASH_WORKER_MAX_OLD_GENERATION_MB = 64;
 
 /**
  * Whether to hand this input to a worker.
@@ -75,33 +77,65 @@ export interface HashOffload {
   close: () => Promise<void>;
 }
 
-export function createHashOffload(options: { thresholdBytes?: number; workers?: number; workerSource?: string } = {}): HashOffload {
+export function createHashOffload(options: { thresholdBytes?: number; workers?: number; workerSource?: string; idleMs?: number } = {}): HashOffload {
   const thresholdBytes = options.thresholdBytes ?? DEFAULT_OFFLOAD_THRESHOLD_BYTES;
+  const idleMs = Math.max(0, options.idleMs ?? DEFAULT_HASH_WORKER_IDLE_MS);
   // The source is injectable only so the crash path is reachable from a test: a worker that dies
   // must reject its job rather than leave the caller awaiting forever, and there is no other way to
   // make a worker die on demand.
   const workerSource = options.workerSource ?? WORKER_SOURCE;
   // One worker is enough to unblock the loop; a second helps when a verification and a backup
-  // check overlap. Bounded deliberately: each worker is a real thread with its own heap, and a
-  // pool sized to the machine would turn a slow verification into a memory problem.
+  // check overlap. Bounded deliberately: each worker is a real thread with its own heap, and
+  // spawning lazily + terminating after idle avoids keeping unused V8 isolates in RAM.
   const workerCount = Math.max(1, Math.min(options.workers ?? 2, Math.max(1, availableParallelism() - 1)));
   const workers = new Set<Worker>();
   const queue: PendingJob[] = [];
   const idle: Worker[] = [];
   const inFlight = new Map<Worker, PendingJob>();
+  const idleTimers = new Map<Worker, ReturnType<typeof setTimeout>>();
   let nextId = 1;
   let offloaded = 0;
   let inline = 0;
   let closed = false;
 
+  const clearIdleTimer = (worker: Worker): void => {
+    const timer = idleTimers.get(worker);
+    if (timer) {
+      clearTimeout(timer);
+      idleTimers.delete(worker);
+    }
+  };
+
   const retire = (worker: Worker): void => {
+    clearIdleTimer(worker);
     workers.delete(worker);
     const idleIndex = idle.indexOf(worker);
     if (idleIndex >= 0) idle.splice(idleIndex, 1);
   };
 
+  const scheduleIdleReclaim = (worker: Worker): void => {
+    clearIdleTimer(worker);
+    if (closed || !workers.has(worker) || inFlight.has(worker)) return;
+    const reclaim = () => {
+      idleTimers.delete(worker);
+      if (closed || inFlight.has(worker) || !workers.has(worker)) return;
+      retire(worker);
+      void worker.terminate().catch(() => undefined);
+    };
+    if (idleMs === 0) {
+      reclaim();
+      return;
+    }
+    const timer = setTimeout(reclaim, idleMs);
+    timer.unref?.();
+    idleTimers.set(worker, timer);
+  };
+
   const spawn = (): void => {
-    const worker = new Worker(workerSource, { eval: true });
+    const worker = new Worker(workerSource, {
+      eval: true,
+      resourceLimits: { maxOldGenerationSizeMb: HASH_WORKER_MAX_OLD_GENERATION_MB },
+    });
     worker.unref?.();
     worker.on('message', (message: { id: number; sha256?: string; error?: string }) => {
       const job = inFlight.get(worker);
@@ -110,8 +144,11 @@ export function createHashOffload(options: { thresholdBytes?: number; workers?: 
       if (message.error) job.reject(new Error(`哈希计算失败：${message.error}`));
       else if (typeof message.sha256 === 'string') job.resolve(message.sha256);
       else job.reject(new Error('哈希计算返回了无法识别的结果'));
-      if (workers.has(worker)) idle.push(worker);
-      pump();
+      if (workers.has(worker)) {
+        idle.push(worker);
+        pump();
+        if (!inFlight.has(worker)) scheduleIdleReclaim(worker);
+      }
     });
     worker.on('error', (error) => {
       // A dead worker must fail its job rather than leave the caller awaiting forever: a
@@ -120,8 +157,8 @@ export function createHashOffload(options: { thresholdBytes?: number; workers?: 
       inFlight.delete(worker);
       retire(worker);
       if (job) job.reject(error instanceof Error ? error : new Error(String(error)));
-      // Replace it, so one crash does not silently downgrade every later hash to the main thread.
-      if (!closed && workers.size < workerCount) spawn();
+      // Only spawn a replacement when work is still queued, so idle crashes do not loop.
+      if (!closed && queue.length > 0 && workers.size < workerCount) spawn();
       pump();
     });
     workers.add(worker);
@@ -130,8 +167,11 @@ export function createHashOffload(options: { thresholdBytes?: number; workers?: 
 
   const pump = (): void => {
     if (closed) return;
-    while (queue.length && idle.length) {
-      const worker = idle.pop()!;
+    while (queue.length > 0) {
+      if (!idle.length && workers.size < workerCount) spawn();
+      const worker = idle.pop();
+      if (!worker) break;
+      clearIdleTimer(worker);
       const job = queue.shift()!;
       inFlight.set(worker, job);
       offloaded += 1;
@@ -143,12 +183,9 @@ export function createHashOffload(options: { thresholdBytes?: number; workers?: 
     if (closed) return Promise.reject(new Error('哈希服务已关闭'));
     return new Promise<string>((resolve, reject) => {
       queue.push({ ...job, id: nextId++, resolve, reject });
-      if (!workers.size) spawn();
       pump();
     });
   };
-
-  for (let index = 0; index < workerCount; index += 1) spawn();
 
   return {
     async sha256File(path: string): Promise<string> {
@@ -171,6 +208,8 @@ export function createHashOffload(options: { thresholdBytes?: number; workers?: 
     stats: () => ({ offloaded, inline, queued: queue.length, workers: workers.size }),
     async close(): Promise<void> {
       closed = true;
+      for (const timer of idleTimers.values()) clearTimeout(timer);
+      idleTimers.clear();
       const pending = [...queue];
       queue.length = 0;
       for (const job of pending) job.reject(new Error('哈希服务已关闭'));

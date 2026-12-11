@@ -2,6 +2,25 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-11 — 治理服务端容器内存占用放大与补齐内存回归门禁
+
+- **背景与根因**：1.1.0 发布后核查容器内存占用，定位到多处叠加放大因素：① 容器常驻 3 个 Node 进程（`update-launcher` → 备份守护进程 → HTTP 服务进程）加 `hash-offload` 启动即预开的 2 个常驻 Worker；② `server-main.ts` 顶部静态导入 `server.ts` 导致纯备份守护进程也加载完整 4 MB 业务模块；③ 1.1.0 新增的 `LedgerMaterializer` 缓存 16 份明文账本且无定时过期清理、定时报表结果也落入缓存、`materializer-worker.ts` 跨页累积 `decrypted[]` 不释放、每次重放新建/销毁 Worker 易在 Alpine musl 下滞留碎片；④ `compose.yml` 每 30 秒拉起一次 `node -e` 做健康检查；⑤ `system-monitor.ts` 直接读取 cgroup v2 `memory.current` 未扣除 `inactive_file`。
+- **主要改动**：
+  - `packages/db/src/sync-replay.ts`、`packages/db/package.json`、`apps/sync-server/scripts/build-server.mjs`：新增不含 OPAQUE/HTTP 的 `@zichan/db/sync-replay` 子入口，并在 `materializer-worker.mjs` 构建中排除未使用的 `lunar-typescript`。
+  - `apps/sync-server/src/materializer-worker.ts`、`ledger-materializer.ts`、`ledger-preview.ts`、`user-reports.ts`、`server.ts`、`main.ts`：默认并发收口为 1、缓存上限收口为 4 并增加 `unref()` 过期定时清理；定时报表扫描传 `{ cache: false }` 旁路缓存；移除 `decrypted[]` 跨页累积改为逐页返回；改为单 Worker 复用（设 `maxOldGenerationSizeMb: 192`）并在空闲 30 秒后自动销毁，服务关闭时统一释放 per-server `LedgerMaterializer`。
+  - `apps/sync-server/src/hash-offload.ts`：改为启动 0 常驻 Worker，按需懒启动并在空闲 30 秒后自动回收（单 Worker 堆上限 64 MiB）。
+  - `apps/sync-server/src/server-pid.ts`、`backup.ts`、`backup-supervisor.ts`、`backup-executor.ts`、`server-main.ts`、`scripts/update-launcher.mjs`、`Dockerfile`：拆出轻量 `server-pid.ts` 并延迟加载 `backup.ts` 与 `server.ts`，避免备份守护进程初始化业务模块；为外层守护进程设置 `--max-old-space-size`（`update-launcher` 64 MiB、守护进程 128 MiB）。
+  - `compose.yml`、`apps/sync-server/docker-compose*.yml`、`apps/sync-server/src/system-monitor.ts`：健康检查改为 Alpine BusyBox `wget`；`containerMemory()` 扣除 cgroup v2 `inactive_file`（及 v1 `total_inactive_file`）以对齐 `docker stats` 口径。
+  - `apps/sync-server/test/hash-offload.test.ts`、`ledger-materializer.test.ts`、`system-monitor.test.ts`、`.github/workflows/ci.yml`：补齐懒启动/空闲回收、缓存定时清理、`cache: false` 旁路、cgroup 工作集计算单测，并在容器 CI 中新增 `wget` 健康检查与空载工作集内存上限（`<= 256 MiB`）门禁。
+- **实测与验证**：
+  - 本机 Node 26 空载实测（守护进程 + HTTP 服务进程）：HTTP 进程 Private Bytes 由 `73.8 MiB → 44.8 MiB`（-39%）、Working Set 由 `89.8 MiB → 71.8 MiB`；两进程合计 Private Bytes 由 `117.9 MiB → 84.1 MiB`（-29%）。
+  - Linux 测试机（`192.168.2.167`，Docker 29.9.2，独立容器对比 `1.0.3` / `1.1.0 修复前` / `修复后`）：
+    - 空载 `docker stats`：`1.0.3` `146.9 MiB` / `修复前` `105.6 MiB`（`anon=90 MiB`，旧后台 `memory.current=257 MiB`）→ `修复后` **`91.1 MiB`**（`anon=69 MiB`，新工作集读数 `92 MiB`）。
+    - 推入 60 条加密流水 + 连续 5 轮 Worker 重放峰值：`修复前` 峰值 **`314.9 MiB`**（`anon=289 MiB`，`cur=468 MiB`）→ `修复后` 峰值 **`195.8–206.1 MiB`**（`anon=172–182 MiB`），**峰值下降约 35%–38%**。
+    - 压测后空闲 40 秒回落：`修复前` 停留在 `159.8 MiB`（`anon=135 MiB`，旧后台 `cur=314 MiB`）→ `修复后` 回落至 **`120.8 MiB`**（`anon=98 MiB`，`pids` 从 30 精确回落到空载 29，新工作集读数 `121 MiB`，较旧后台读数 **-61%**）。
+    - Alpine `wget` 健康检查实测返回 `200 / {"ok":true,"mode":"light"}`，测试容器与临时目录已清理。
+  - `npm run build -w @zichan/sync-server`、`npm run typecheck`、`npm run lint`（0 errors / 0 warnings）、`npm run release:check`、`npm run test:release`（43 通过 / 8 项 Linux 专用跳过）及 `sync-server` 定向回归（7 文件 33 项，含真实打包 `backup-supervisor.test.ts`）全部通过。
+
 ## 2026-12-11 — 1.1.0 正式发布
 
 - 将根包、六个 npm 工作区、npm/Cargo 锁文件、Tauri 配置和安装标记统一为 1.1.0；Compose 默认镜像、首次安装命令及随包示例同步更新。本地 schema 134／服务端 schema 27 不变，历史验收中的基线与测试构件版本不改写。

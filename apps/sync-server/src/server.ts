@@ -10,6 +10,7 @@ import { loadNodeIdentity, verifyNodeSignature, type NodeIdentity } from './node
 import { createNodeReplicationWorker, normalizeNodePeerUrl } from './node-replication.js';
 import { createGroupReconciler } from './group-replication.js';
 import { LedgerPreviewRegistry } from './ledger-preview.js';
+import { LedgerMaterializer } from './ledger-materializer.js';
 import { EncryptedBlobStore } from './blob-store.js';
 import { assertNoPendingLocalReplicaRetirement } from './replica-retirement-guard.js';
 import { createAdminRouter } from './admin.js';
@@ -239,10 +240,12 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
   const nodeReplicationTimer = setInterval(() => {
     void ready.then(() => Promise.allSettled([groupReconciler.run(), nodeReplication.run()])).catch(() => undefined);
   }, 10_000);
+  const ledgerMaterializer = new LedgerMaterializer();
   const ledgerPreview = new LedgerPreviewRegistry({
         store,
         serverId,
         custodyKey: () => custodyKey,
+        materializer: ledgerMaterializer,
         // Attachments live in the blob store, not in the commit log: the preview can list them
         // from the backup but needs these two to actually open one.
         readManifest: async ({ username, ledgerId, blobId }) =>
@@ -583,7 +586,7 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
   accountEmailTimer.unref?.();
   const userReportDeps = {
     store,
-    previewOptions: { store, custodyKey: () => custodyKey, serverId },
+    previewOptions: { store, custodyKey: () => custodyKey, serverId, materializer: ledgerMaterializer },
     emailAvailable: accountEmailAvailable,
     sendEmail: sendAccountMessage,
     ...(options.notificationPushSender ? { sendPush: options.notificationPushSender } : {}),
@@ -975,6 +978,7 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
       await accountEmailFlight;
       // Workers keep the process alive and hold their own heap; a shutdown that leaves them running
       // would make the process appear to hang after the server has closed.
+      await ledgerMaterializer.close();
       await hashOffload.close();
       await started.catch(() => undefined);
       if (server.listening) await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));

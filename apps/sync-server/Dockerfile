@@ -44,4 +44,4 @@ RUN mkdir -p /state/server /backups /app/runtime /keys && chown -R node:node /st
 VOLUME /state
 EXPOSE 8787
 USER node
-CMD ["node", "bootstrap/update-launcher.mjs"]
+CMD ["node", "--max-old-space-size=64", "bootstrap/update-launcher.mjs"]

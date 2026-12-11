@@ -1,9 +1,8 @@
-import { createSyncServer, type RegistrationMode } from './server.js';
+import type { RegistrationMode } from './server.js';
 import { rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { developmentDataDir } from './runtime-config.js';
 import { watchShutdownInput } from './shutdown-input.js';
-import { runBackupSupervisor } from './backup-supervisor.js';
 import { assertNoPendingLocalReplicaRetirement } from './replica-retirement-guard.js';
 
 /**
@@ -63,9 +62,11 @@ const enableWeb = boolEnv('ENABLE_WEB', Boolean(webDir));
 const enableSync = boolEnv('ENABLE_SYNC', true);
 const basePath = process.env.BASE_PATH?.trim() || undefined;
 if (process.env.ZICHAN_SERVER_WORKER !== '1') {
+  const { runBackupSupervisor } = await import('./backup-supervisor.js');
   await runBackupSupervisor(import.meta.url, dataDir, webDir, boolEnv('CONTROL_STDIN', false));
   process.exit(0);
 }
+const { createSyncServer } = await import('./server.js');
 const service = createSyncServer({
   custodyKeyPath: process.env.CUSTODY_KEY_PATH?.trim() || undefined,
   dataDir,

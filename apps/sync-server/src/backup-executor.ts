@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { createServerBackup } from './backup.js';
+import type { createServerBackup } from './backup.js';
 import { parseBackupWindow, backupSlot } from './backup-schedule.js';
 import { readExecutorState, writeExecutorState, type BackupExecutorState } from './backup-executor-state.js';
 import { readMaintenanceRecords, writeMaintenanceRecord } from './maintenance-records.js';
@@ -101,7 +101,8 @@ export function createBackupExecutor(deps: BackupExecutorDeps) {
           writeMaintenanceRecord(deps.dataDir, { recordId, kind: 'scheduled', status: 'planned', createdAt, outputPath: output });
           await deps.stopService();
           mkdirSync(directory, { recursive: true, mode: 0o700 });
-          const manifest = await (deps.backup ?? createServerBackup)(deps.dataDir, output);
+          const runBackup = deps.backup ?? (await import('./backup.js')).createServerBackup;
+          const manifest = await runBackup(deps.dataDir, output);
           const finishedAt = now().toISOString();
           writeMaintenanceRecord(deps.dataDir, {
             recordId, kind: 'scheduled', status: 'completed', createdAt, finishedAt, outputPath: output,

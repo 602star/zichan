@@ -1361,7 +1361,7 @@ export async function runDueUserNotifications(deps: UserReportRunnerDeps): Promi
 
     let backup: LedgerBackup;
     try {
-      ({ backup } = await buildLedgerBackup(deps.previewOptions, row.username));
+      ({ backup } = await buildLedgerBackup(deps.previewOptions, row.username, { cache: false }));
     } catch (error) {
       await deps.log?.('warn', 'user_report_replay_failed', 'Skipped user report because ledger replay failed', {
         username: row.username,

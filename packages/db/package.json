@@ -23,6 +23,12 @@
       "development": "./src/sync.ts",
       "node": "./dist/sync.js",
       "default": "./src/sync.ts"
+    },
+    "./sync-replay": {
+      "types": "./src/sync-replay.ts",
+      "development": "./src/sync-replay.ts",
+      "node": "./dist/sync-replay.js",
+      "default": "./src/sync-replay.ts"
     }
   },
   "files": [

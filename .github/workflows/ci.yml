@@ -230,6 +230,21 @@ jobs:
           # State volume is writable by the unprivileged user.
           docker exec "$container" sh -c 'test -w /state/server'
           docker exec "$container" sh -c 'test -L /app/runtime/current && test -s /app/runtime/current/dist/server.mjs && test -s /app/runtime/current/dist/materializer-worker.mjs'
+          # Verify lightweight Alpine wget healthcheck works without spawning Node.
+          docker exec "$container" sh -c 'wget -qO- http://127.0.0.1:8787/api/ready >/dev/null'
+          # Record idle container working-set memory and enforce a regression ceiling (256 MiB).
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}} ({{.MemPerc}})' "$container" | tee ci-artifacts/docker-mem.txt
+          docker exec "$container" sh -c '
+            set -eu
+            if [ -r /sys/fs/cgroup/memory.current ]; then
+              cur=$(cat /sys/fs/cgroup/memory.current)
+              inact=$(awk "/^inactive_file / {print \$2}" /sys/fs/cgroup/memory.stat 2>/dev/null || echo 0)
+              ws=$((cur > inact ? cur - inact : 0))
+              ws_mib=$((ws / 1048576))
+              echo "container_idle_working_set_mib=${ws_mib}"
+              test "$ws_mib" -le 256
+            fi
+          '
           # The final image must carry a self-contained maintenance entry, not only
           # TypeScript output whose workspace imports need node_modules.
           docker stop --time 60 "$container"

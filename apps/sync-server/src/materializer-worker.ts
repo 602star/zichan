@@ -15,7 +15,7 @@ import {
   type CommitTransport,
   type PulledCommitRow,
   type SyncReplicaIdentity,
-} from '@zichan/db/sync';
+} from '@zichan/db/sync-replay';
 import { openLedger } from '@zichan/db/node';
 import type { StoredCommit } from './store.js';
 
@@ -64,7 +64,6 @@ function decryptingTransport(
 ): CommitTransport {
   const replicaId = `${serverId}-preview`;
   const streamEpoch = `${serverId}-preview-epoch`;
-  const decrypted: PulledCommitRow[] = [];
 
   return {
     connect: async (boundLedgerId: string) => {
@@ -84,19 +83,21 @@ function decryptingTransport(
       afterSeq: number,
       limit = PULL_PAGE_SIZE,
     ) => {
-      const pending = rows.filter((row) => row.seq > afterSeq);
-      const page = pending.slice(0, limit);
-      for (const row of page) {
-        decrypted.push({
+      const commits: PulledCommitRow[] = [];
+      let nextSeq = afterSeq;
+      for (const row of rows) {
+        if (row.seq <= afterSeq) continue;
+        commits.push({
           seq: row.seq,
           contentHash: row.contentHash,
           commit: await decryptCommit(session, ledgerId, row),
         });
+        nextSeq = row.seq;
+        if (commits.length >= limit) break;
       }
       const headSeq = rows.at(-1)?.seq ?? 0;
-      const nextSeq = page.at(-1)?.seq ?? afterSeq;
       return {
-        commits: decrypted.filter((row) => row.seq > afterSeq),
+        commits,
         nextSeq,
         headSeq,
         hasMore: nextSeq < headSeq,
@@ -133,12 +134,27 @@ export async function replayLedgerInline(
 }
 
 if (parentPort && workerData) {
-  void replayLedgerInline(workerData as MaterializeWorkerInput)
-    .then((result) => parentPort!.postMessage({ ok: true, result }))
-    .catch((error: unknown) => {
-      parentPort!.postMessage({
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-      });
+  const data = workerData as Record<string, unknown>;
+  if (data['zichanMaterializerPool'] === true) {
+    parentPort.on('message', (message: { id: number; input: MaterializeWorkerInput }) => {
+      void replayLedgerInline(message.input)
+        .then((result) => parentPort!.postMessage({ id: message.id, ok: true, result }))
+        .catch((error: unknown) => {
+          parentPort!.postMessage({
+            id: message.id,
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
     });
+  } else {
+    void replayLedgerInline(workerData as MaterializeWorkerInput)
+      .then((result) => parentPort!.postMessage({ ok: true, result }))
+      .catch((error: unknown) => {
+        parentPort!.postMessage({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }
 }
