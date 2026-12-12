@@ -2,6 +2,10 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-12 — 准备 1.1.3 发布
+
+- 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.3` / `v1.1.3`，并补充 `docs/release-notes.md` `# 1.1.3` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。
+
 ## 2026-12-12 — 修复 importLedger 写入顺序导致含资金关联/定投批次的账本恢复报「资金流水不存在」
 
 - 修复 `packages/db/src/services/export-import.ts` 中 `importLedger` 的实体导入顺序：

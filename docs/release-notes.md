@@ -1,3 +1,10 @@
+# 1.1.3
+
+- 修复原生端（Android / 桌面端）首次从远端服务器恢复账本以及 `.zcbak` 备份导入时的实体写入顺序问题：将 `gameCashflowLinks` 与 `fixedAssetCashflowLinks` 移至 `transactions` 与 `fixedAssetConsumables` 之后导入，将 `dcaPlans` / `dcaExecutions` 移至 `lots` / `lotConsumptions` 之前导入，解决含游戏/物品资金关联的账本恢复时报错「资金流水不存在」的问题。
+- 补充游戏资金关联、物品事件/耗材资金关联与定投来源批次的 `exportLedger` → `importLedger` 回归测试。
+
+升级说明：本地账本 schema 仍为 134，服务端仍为 27；安装 `v1.1.3` 客户端即可正常恢复含资金关联记录的远端账本。
+
 # 1.1.2
 
 - 简化 Docker 与 1Panel 镜像重建升级体验：容器启动器（`update-launcher.mjs`）现自动对比镜像内置版本与持久化 `runtime/current`，拉取更高版本镜像重建时自动走停服备份、校验、切软链、60 秒健康检查与失败回滚流程，不再需要手工处理软链或套用一次性升级编排模板。
