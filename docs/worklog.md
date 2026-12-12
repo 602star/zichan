@@ -2,6 +2,10 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-12 — 准备 1.1.2 发布
+
+- 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.2` / `v1.1.2`，并补充 `docs/release-notes.md` `# 1.1.2` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。
+
 ## 2026-12-12 — 容器启动器支持镜像感知自动升级与 Worker 自动补齐
 
 - **背景与目标**：此前 `apps/sync-server/scripts/update-launcher.mjs` 仅在 `/state/runtime/current` 不存在时拷贝镜像内置版本，导致 1Panel / Docker Compose 用户拉取新镜像重建容器后仍停留在旧软链版本，或在线更新后重建同版本镜像仍缺少独立 `dist/materializer-worker.mjs`。
