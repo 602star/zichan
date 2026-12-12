@@ -1142,17 +1142,15 @@ export async function importLedger(
     await putAll(store.settings, data.settings);
     await putAll(store.costBasisOpenings, data.costBasisOpenings ?? []);
     await putAll(store.priceMarks, data.priceMarks);
-    await putAll(store.lots, data.lots);
-    await putAll(store.lotConsumptions, data.lotConsumptions);
     await putAll(store.dcaPlans, data.dcaPlans);
     await putAll(store.dcaExecutions, data.dcaExecutions);
+    await putAll(store.lots, data.lots);
+    await putAll(store.lotConsumptions, data.lotConsumptions);
     await putAll(store.gameAccounts, data.gameAccounts);
     await putAll(store.gameSeasons, data.gameSeasons);
     await putAll(store.gameRecords, data.gameRecords);
-    await putAll(store.gameCashflowLinks, data.gameCashflowLinks);
     await putAll(store.fixedAssets, dependencyFirst(data.fixedAssets as FixedAsset[], (row) => row.bundledFromAssetId));
     await putAll(store.fixedAssetEvents, dependencyFirst(data.fixedAssetEvents as FixedAssetEvent[], (row) => row.parentSaleEventId));
-    await putAll(store.fixedAssetCashflowLinks, data.fixedAssetCashflowLinks);
     await putAll(store.fixedAssetUsageMetrics, data.fixedAssetUsageMetrics);
     await putAll(store.fixedAssetUsageLogs, data.fixedAssetUsageLogs);
     await putAll(store.fixedAssetConsumables, data.fixedAssetConsumables);
@@ -1173,6 +1171,8 @@ export async function importLedger(
         });
       }
     });
+    await putAll(store.gameCashflowLinks, data.gameCashflowLinks);
+    await putAll(store.fixedAssetCashflowLinks, data.fixedAssetCashflowLinks);
     await putAll(store.budgetCategories, data.budgetCategories);
     await putAll(store.calendarEntries, data.calendarEntries ?? []);
     await putAll(store.calendarOccurrenceStates, data.calendarOccurrenceStates ?? []);

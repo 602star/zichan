@@ -419,4 +419,156 @@ describe('unified domain validation', () => {
       await fresh.close();
     }
   });
+
+  it('imports game/fixed-asset cashflow links and DCA-sourced lots in dependency order', async () => {
+    const source = await openLedger({ deviceId: 'source-links' });
+    const fresh = await openLedger({ deviceId: 'fresh-links' });
+    try {
+      const refs = await seed(source);
+      const txGame = await source.transactions.put({ ...expense(refs, '50'), id: 'tx-game', date: '2026-07-24' });
+      const txFixedEvent = await source.transactions.put({ ...expense(refs, '1200'), id: 'tx-fixed-event', date: '2026-07-24' });
+      const txFixedConsumable = await source.transactions.put({ ...expense(refs, '80'), id: 'tx-fixed-consumable', date: '2026-07-24' });
+
+      const game = await source.games.put({ ...base('game-1'), name: 'Test Game', isActive: true } as never);
+      const gameRecord = await source.gameRecords.put({
+        ...base('game-rec-1'),
+        gameId: game.id,
+        recordType: 'topup',
+        date: '2026-07-24',
+        settlementAssetId: refs.asset.id,
+        settlementAmount: '50',
+        amountBase: '50',
+      } as never);
+      await source.gameCashflowLinks.put({
+        ...base('game-link-1'),
+        gameRecordId: gameRecord.id,
+        transactionId: txGame.id,
+        sourceAssetId: refs.asset.id,
+        accountId: refs.account.id,
+        role: 'settlement',
+        direction: 'outflow',
+        ownership: 'created',
+        sourceAmount: '50',
+      } as never);
+
+      const fixedRoot = await source.fixedAssetCategories.put({
+        ...base('fixed-cat-root'),
+        name: '数码',
+        isActive: true,
+      } as never);
+      const fixedCategory = await source.fixedAssetCategories.put({
+        ...base('fixed-cat-1'),
+        name: '相机器材',
+        parentId: fixedRoot.id,
+        isActive: true,
+      } as never);
+      const fixedAsset = await source.fixedAssets.put({
+        ...base('fixed-1'),
+        name: '相机',
+        categoryId: fixedCategory.id,
+        status: 'active',
+        purchaseDate: '2026-07-24',
+        baseCurrencyAssetId: refs.asset.id,
+      } as never);
+      const fixedEvent = await source.fixedAssetEvents.put({
+        ...base('fixed-evt-1'),
+        fixedAssetId: fixedAsset.id,
+        type: 'purchase',
+        date: '2026-07-24',
+        amountBase: '1200',
+        cashflowMode: 'linked_transaction',
+      } as never);
+      const fixedConsumable = await source.fixedAssetConsumables.put({
+        ...base('fixed-cons-1'),
+        fixedAssetId: fixedAsset.id,
+        name: '镜头盖',
+        status: 'active',
+        purchaseDate: '2026-07-24',
+        costBase: '80',
+        amountBase: '80',
+        cashflowMode: 'linked_transaction',
+      } as never);
+      await source.fixedAssetCashflowLinks.put({
+        ...base('fixed-link-evt'),
+        fixedAssetId: fixedAsset.id,
+        sourceType: 'event',
+        sourceId: fixedEvent.id,
+        direction: 'outflow',
+        ownership: 'linked',
+        transactionId: txFixedEvent.id,
+        sourceAssetId: refs.asset.id,
+        baseAssetId: refs.asset.id,
+        sourceAmount: '1200',
+        amountBase: '1200',
+        fxRateSnapshot: '1',
+      } as never);
+      await source.fixedAssetCashflowLinks.put({
+        ...base('fixed-link-cons'),
+        fixedAssetId: fixedAsset.id,
+        sourceType: 'consumable',
+        sourceId: fixedConsumable.id,
+        direction: 'outflow',
+        ownership: 'linked',
+        transactionId: txFixedConsumable.id,
+        sourceAssetId: refs.asset.id,
+        baseAssetId: refs.asset.id,
+        sourceAmount: '80',
+        amountBase: '80',
+        fxRateSnapshot: '1',
+      } as never);
+
+      const btc = await source.assets.put({
+        ...base('BTC'),
+        code: 'BTC',
+        name: 'Bitcoin',
+        type: 'crypto',
+        decimals: 8,
+        isActive: true,
+      } as never);
+      const plan = await source.dcaPlans.put({
+        ...base('dca-plan-1'),
+        name: 'Weekly BTC',
+        baseCurrencyAssetId: refs.asset.id,
+        targetAssetId: btc.id,
+        anchorDate: '2026-07-01',
+        anchorMode: 'calendar_day',
+        timezone: 'UTC',
+        frequency: 'weekly',
+        plannedAmount: '100',
+        status: 'active',
+      });
+      const execution = await source.dcaExecutions.put({
+        ...base('dca-exec-1'),
+        planId: plan.id,
+        occurrenceIndex: 0,
+        scheduledDate: '2026-07-01',
+        plannedAmount: '100',
+        date: '2026-07-01',
+        status: 'completed',
+        actualBaseCost: '100',
+        finalAmount: '0.001',
+      });
+      await source.lots.put({
+        ...base('lot-dca-1'),
+        assetId: btc.id,
+        acquiredAt: '2026-07-01',
+        originalAmount: '0.001',
+        remainingAmount: '0.001',
+        baseCost: '100',
+        baseCurrencyAssetId: refs.asset.id,
+        sourceDcaExecutionId: execution.id,
+        status: 'open',
+      });
+
+      const backup = await exportLedger(source);
+      await expect(importLedger(fresh, backup)).resolves.toMatchObject({ entities: expect.any(Number) });
+      expect(await fresh.gameCashflowLinks.get('game-link-1')).toMatchObject({ transactionId: txGame.id });
+      expect(await fresh.fixedAssetCashflowLinks.get('fixed-link-evt')).toMatchObject({ transactionId: txFixedEvent.id });
+      expect(await fresh.fixedAssetCashflowLinks.get('fixed-link-cons')).toMatchObject({ transactionId: txFixedConsumable.id });
+      expect(await fresh.lots.get('lot-dca-1')).toMatchObject({ sourceDcaExecutionId: execution.id });
+    } finally {
+      await source.close();
+      await fresh.close();
+    }
+  });
 });

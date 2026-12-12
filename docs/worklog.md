@@ -2,6 +2,14 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-12 — 修复 importLedger 写入顺序导致含资金关联/定投批次的账本恢复报「资金流水不存在」
+
+- 修复 `packages/db/src/services/export-import.ts` 中 `importLedger` 的实体导入顺序：
+  - 将 `gameCashflowLinks` 与 `fixedAssetCashflowLinks` 移至 `transactions`（及 `fixedAssetConsumables`）之后导入，解决原生端首次从服务器恢复账本或导入 `.zcbak` 备份时因资金流水/耗材尚未写入而触发「资金流水不存在」校验失败的问题。
+  - 将 `dcaPlans` 与 `dcaExecutions` 移至 `lots` / `lotConsumptions` 之前导入，避免带 `sourceDcaExecutionId` 的定投持仓批次导入失败。
+- 在 `packages/db/test/domain-validation.test.ts` 新增回归测试，覆盖游戏资金关联、物品事件/耗材资金关联与定投来源批次的 `exportLedger` → `importLedger` 往返。
+- 校验：`npm test -w @zichan/db`（30 文件 250 项）、`npm run build`、`npm run typecheck` 全部通过。
+
 ## 2026-12-12 — 准备 1.1.2 发布
 
 - 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.2` / `v1.1.2`，并补充 `docs/release-notes.md` `# 1.1.2` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。
