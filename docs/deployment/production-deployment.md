@@ -79,7 +79,7 @@ bash scripts/production/deploy.sh
 
 脚本验证 Cosign OIDC 签名和 `linux/amd64`，检查目录、镜像内更新凭据、已有身份、备份基线及健康状态。已有服务器首次接入自更新启动器时，先准备经过验证的完整备份，并设置 `ZICHAN_BASELINE_BACKUP=/opt/zichan/data/backups/<记录>`；仅创建全新服务器时才能单次设置 `ZICHAN_ALLOW_FIRST_BOOT=yes`。运行中的生产容器重建会使用共享维护锁。自更新细节见[生产签名包自更新](production-self-update.md)。
 
-已安装程序保存在 `/opt/zichan/data/runtime/current`；只修改镜像标签并重建，不会覆盖已安装的程序版本。日常同 schema 更新使用管理后台签名更新包，基础镜像更新用新 digest 运行部署脚本。1Panel 手动更新基础镜像应在**原项目**拉取并重建，并用 `/api/health` 核对实际运行版本。跨 schema 更新须先有独立迁移与恢复流程。
+已安装程序保存在 `/opt/zichan/data/runtime/current`。启动器（`update-launcher.mjs`）会自动对比镜像内置版本与 `runtime/current`：若新镜像版本更高，自动将镜像内程序暂存并走标准停服备份、校验、切软链、60 秒健康检查与失败回滚流程（失败后记录本次尝试避免重启死循环）；若与当前版本相同但缺少镜像自带的 `dist/materializer-worker.mjs`（例如先前走两文件在线更新），启动时自动原子补齐；若镜像版本低于已安装版本，则保持已安装版本不变、绝不降级。日常同 schema 更新仍可直接使用管理后台签名更新包，1Panel 或命令行直接拉取更高版本镜像重建也可一步完成升级，并用 `/api/health` 核对实际运行版本。跨 schema 更新须先有独立迁移与恢复流程。
 
 ## 异机备份与恢复
 

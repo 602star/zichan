@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { appendFile, cp, mkdir, readFile, readlink, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { access, appendFile, copyFile, cp, link, mkdir, open, readFile, readlink, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { verifiedPreUpdateBackup } from './pre-update-backup.mjs';
 
 const runtime = process.env.ZICHAN_UPDATE_RUNTIME_DIR || '/app/runtime';
+const bootstrapSource = process.env.ZICHAN_BOOTSTRAP_RELEASE_DIR || '/app/bootstrap/release';
 const releases = join(runtime, 'releases');
 const current = join(runtime, 'current');
 const pendingFile = join(runtime, 'pending.json');
@@ -15,6 +16,32 @@ const targetPattern = /^releases\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*
 const taskPattern = /^[a-f0-9-]{36}$/;
 let child;
 let stopping = false;
+
+async function exists(path) {
+  try { await access(path); return true; }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
+function compareVersions(left, right) {
+  const l = left.split('.').map(BigInt);
+  const r = right.split('.').map(BigInt);
+  for (let i = 0; i < 3; i++) {
+    if (l[i] > r[i]) return 1;
+    if (l[i] < r[i]) return -1;
+  }
+  return 0;
+}
+
+async function readBootstrapVersion() {
+  try {
+    const packageJson = JSON.parse(await readFile(join(bootstrapSource, 'package.json'), 'utf8'));
+    if (!versionPattern.test(packageJson.version)) throw new Error('镜像初始版本无效');
+    return packageJson.version;
+  } catch (error) {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
 
 async function atomicJson(path, value) {
   const temp = `${path}.${randomUUID()}.tmp`;
@@ -41,22 +68,87 @@ async function activate(target) {
   await rename(temp, current);
 }
 
+async function syncBootstrapRelease(currentTarget) {
+  const bootstrapVersion = await readBootstrapVersion();
+  if (!bootstrapVersion) return;
+  const currentVersion = currentTarget.slice('releases/v'.length);
+  const cmp = compareVersions(bootstrapVersion, currentVersion);
+  if (cmp < 0) return;
+
+  if (cmp === 0) {
+    const workerSrc = join(bootstrapSource, 'dist', 'materializer-worker.mjs');
+    const workerDst = join(runtime, currentTarget, 'dist', 'materializer-worker.mjs');
+    if (await exists(workerSrc) && !(await exists(workerDst))) {
+      const temp = `${workerDst}.${randomUUID()}.tmp`;
+      await copyFile(workerSrc, temp);
+      await rename(temp, workerDst);
+      console.log(`Update launcher: backfilled dist/materializer-worker.mjs for v${currentVersion} from container image`);
+    }
+    return;
+  }
+
+  // Image carries a newer stable release than runtime/current.
+  // Respect any existing pending task or previous failed attempt for this exact transition.
+  if (await exists(pendingFile)) return;
+  const attemptMarker = join(runtime, `image-upgrade-${currentVersion}-to-${bootstrapVersion}.json`);
+  if (await exists(attemptMarker)) {
+    console.log(`Update launcher: skipping previously attempted image upgrade v${currentVersion} -> v${bootstrapVersion}`);
+    return;
+  }
+  for (const entry of ['server.mjs', 'maintenance.mjs']) {
+    if (!(await stat(join(bootstrapSource, 'dist', entry))).isFile()) {
+      throw new Error(`镜像缺少程序文件：${entry}`);
+    }
+  }
+  const taskId = randomUUID();
+  const target = `releases/v${bootstrapVersion}`;
+  const targetDir = join(runtime, target);
+  const staging = join(runtime, `.bootstrap-${taskId}`);
+  await cp(bootstrapSource, staging, { recursive: true, errorOnExist: true, force: false });
+  if (await exists(targetDir)) await rename(targetDir, `${targetDir}.before-${taskId}`);
+  await rename(staging, targetDir);
+  const update = {
+    taskId,
+    from: currentTarget,
+    to: target,
+    version: bootstrapVersion,
+    operation: 'update',
+    actor: 'image-rebuild',
+    at: new Date().toISOString(),
+  };
+  const tempPending = join(runtime, `.pending-image-${taskId}.json`);
+  const handle = await open(tempPending, 'wx', 0o600);
+  try {
+    await handle.writeFile(JSON.stringify(update));
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  try {
+    await link(tempPending, pendingFile);
+  } finally {
+    await unlink(tempPending);
+  }
+  await writeFile(attemptMarker, JSON.stringify(update), { flag: 'wx', mode: 0o600 });
+  console.log(`Update launcher: staged image upgrade v${currentVersion} -> v${bootstrapVersion}`);
+}
+
 async function initialize() {
   await mkdir(releases, { recursive: true });
   try { await readlink(current); }
   catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    const source = '/app/bootstrap/release';
-    const packageJson = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
-    if (!versionPattern.test(packageJson.version)) throw new Error('镜像初始版本无效');
-    const target = `releases/v${packageJson.version}`;
+    const bootstrapVersion = await readBootstrapVersion();
+    if (!bootstrapVersion) throw new Error('镜像初始版本缺失');
+    const target = `releases/v${bootstrapVersion}`;
     const staging = join(runtime, `.bootstrap-${randomUUID()}`);
-    await cp(source, staging, { recursive: true, errorOnExist: true, force: false });
+    await cp(bootstrapSource, staging, { recursive: true, errorOnExist: true, force: false });
     await rm(join(runtime, target), { recursive: true, force: true });
     await rename(staging, join(runtime, target));
     await activate(target);
   }
-  await trustedCurrent();
+  const currentTarget = await trustedCurrent();
+  await syncBootstrapRelease(currentTarget);
 }
 
 async function trustedCurrent() {

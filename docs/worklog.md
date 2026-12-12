@@ -2,6 +2,20 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-12 — 容器启动器支持镜像感知自动升级与 Worker 自动补齐
+
+- **背景与目标**：此前 `apps/sync-server/scripts/update-launcher.mjs` 仅在 `/state/runtime/current` 不存在时拷贝镜像内置版本，导致 1Panel / Docker Compose 用户拉取新镜像重建容器后仍停留在旧软链版本，或在线更新后重建同版本镜像仍缺少独立 `dist/materializer-worker.mjs`。
+- **主要改动**：
+  - `apps/sync-server/scripts/update-launcher.mjs`：新增 `syncBootstrapRelease()`，支持通过 `ZICHAN_BOOTSTRAP_RELEASE_DIR`（默认 `/app/bootstrap/release`）读取镜像内置版本并与 `runtime/current` 做语义化比较：
+    - 镜像版本更高：在不覆盖已有 `pending.json` 且该版本过渡未尝试过的前提下，暂存镜像版本、原子写入 `pending.json` 与防死循环标记 `image-upgrade-<from>-to-<to>.json`，直接复用现有停服离线备份、校验、60 秒健康检查与失败回滚事务。
+    - 镜像版本相同：若镜像含 `dist/materializer-worker.mjs` 而当前运行目录缺失，启动前自动原子补齐。
+    - 镜像版本更低：保持当前已安装版本不动，绝不降级。
+  - `tools/release/tests/update-launcher-integration.test.mjs`：补充 Linux 软链端到端集成测试，覆盖更高版本镜像自动升级并验证备份、同版本缺失 Worker 自动补齐、旧镜像不降级、以及失败新镜像自动回滚且二次重启不循环重试。
+  - `docs/deployment/production-deployment.md`、`docs/deployment/production-self-update.md`：同步更新重建容器与镜像升级说明。
+- **验证结果**：
+  - `node --check apps/sync-server/scripts/update-launcher.mjs` 与 `npm run lint`（0 errors / 0 warnings）通过。
+  - Linux 测试机（`192.168.2.167`）运行 `node --test tools/release/tests/update-launcher-integration.test.mjs tools/release/tests/image-upgrade.test.mjs` 全部通过（含新增 4 场景综合测试，测试临时目录已清理）。
+
 ## 2026-12-11 — 准备 1.1.1 发布
 
 - 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.1` / `v1.1.1`，并补充 `docs/release-notes.md` `# 1.1.1` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。
