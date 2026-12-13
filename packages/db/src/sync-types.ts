@@ -57,6 +57,7 @@ export interface SyncGraph {
   revisions: Map<string, SyncRevisionV2>;
   entityHeads: Map<string, string[]>;
   ledgerHeads: string[];
+  commitSeqs?: Map<string, number>;
 }
 
 export function aggregateKey(type: string, id: string): string {

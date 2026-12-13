@@ -2,6 +2,12 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-13 — 统一原生端首次打开快照恢复并按服务端 seq 顺序重放历史提交
+
+- 修复 `packages/db/src/sync-types.ts`、`packages/db/src/repository.ts` 与 `packages/db/src/event-sync.ts`：`syncGraph()` 从既有 `sync_replica_acks` 表读取各提交的 `server_seq`（不改 schema），`applyPendingCommits` 批量重放 `pending` 提交时优先按 `server_seq` 排序（无服务端序号时再回退 `createdAt` + `commitId`），确保新设备从头全量重放的冲突判定顺序与服务端增量构建完全一致，避免因客户端时钟偏移选中相反分支导致后续提交被 `blockedBy` 扣留。
+- 改进 `apps/web/src/ledger-open-snapshot.ts` 与 `apps/web/src/ui/FirstRemoteLedgerRestoreGate.tsx`：新增 `installOpenSnapshotIntoNativeStore()`，使原生端（Android / 桌面端）在托管密钥登录首次恢复远端账本时与浏览器一致，优先直接下载并验证服务端加密打开快照（`/api/v4/ledger-open-snapshot`）再原子导入本机 SQLCipher 数据库；若服务端返回 404/501/503（旧版服务端或快照不可用），自动回退到按 `server_seq` 排序的完整加密提交验证恢复。
+- 补充回归测试：`packages/db/test/event-sync.test.ts`（客户端时钟偏移并发冲突下的全量重放与增量观察者一致性）、`apps/web/test/remote-ledger-join.test.ts`（`installOpenSnapshotIntoNativeStore` 快照导入与同步游标恢复）。
+
 ## 2026-12-12 — 准备 1.1.3 发布
 
 - 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.3` / `v1.1.3`，并补充 `docs/release-notes.md` `# 1.1.3` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。

@@ -1888,7 +1888,13 @@ export class SqlLedgerStore implements LedgerStore {
       entityHeads.set(key, list);
     }
     const ledgerHeads = (await this.driver.all<{ commit_id: string }>('SELECT commit_id FROM sync_ledger_heads ORDER BY commit_id')).map((row) => row.commit_id);
-    return { commits, revisions, entityHeads, ledgerHeads };
+    const commitSeqs = new Map<string, number>();
+    for (const row of await this.driver.all<{ commit_id: string; server_seq: number }>(
+      'SELECT commit_id, MIN(server_seq) AS server_seq FROM sync_replica_acks GROUP BY commit_id',
+    )) {
+      if (Number.isSafeInteger(Number(row.server_seq))) commitSeqs.set(row.commit_id, Number(row.server_seq));
+    }
+    return { commits, revisions, entityHeads, ledgerHeads, commitSeqs };
   }
 
   async setSyncCommitState(commitId: string, state: StoredSyncCommit['state'], error?: string): Promise<void> {

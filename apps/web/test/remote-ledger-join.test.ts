@@ -1,5 +1,6 @@
 import { createLedgerKeyEnvelope, newId, sha256Json,
   type SyncCommitV2 } from '@zichan/core';
+import { createLedgerStore } from '@zichan/db';
 import {
   memoryCommitTransport,
   syncReplicas,
@@ -8,6 +9,8 @@ import {
 import { openLedger } from '@zichan/db/node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initializeEmptyLedger } from '../src/db/ledger-initialization.js';
+import { SqlJsDriver } from '../src/db/sqljs-driver.js';
+import { installOpenSnapshotIntoNativeStore } from '../src/ledger-open-snapshot.js';
 import {
   commitRemoteLedgerJoin,
   stageRemoteLedgerJoin,
@@ -171,4 +174,39 @@ describe('safe remote ledger join', () => {
     await expect(stageRemoteLedgerJoin(ledgerId, transport, key.envelope, key.session))
       .rejects.toThrow('远端提交验证失败');
   }, 120_000);
+
+  it('installs a verified open snapshot into a native store without driver.installSnapshot', async () => {
+    let snapshotBytes: Uint8Array | null = null;
+    const sourceDriver = await SqlJsDriver.open(null, async (bytes) => { snapshotBytes = bytes; });
+    const source = await createLedgerStore(sourceDriver, { deviceId: 'snapshot-source' });
+    const nativeTarget = await openLedger({ deviceId: 'native-target' });
+    try {
+      await initializeEmptyLedger(source, { baseCurrencyCode: 'USD', ledgerMode: 'accounts' });
+      const ledgerId = await source.getLedgerId();
+      await source.saveReplicaState({
+        serverId: 'srv-1',
+        replicaId: 'rep-1',
+        streamEpoch: 'epoch-1',
+        ledgerId,
+      }, 42, 42);
+      await source.close();
+
+      expect(snapshotBytes).not.toBeNull();
+      await installOpenSnapshotIntoNativeStore(nativeTarget, ledgerId, snapshotBytes!);
+
+      expect(await nativeTarget.getLedgerId()).toBe(ledgerId);
+      const setting = (await nativeTarget.settings.list({ limit: 1 }))[0];
+      expect(setting).toMatchObject({ ledgerMode: 'accounts' });
+      const replica = await nativeTarget.getReplicaState({
+        serverId: 'srv-1',
+        replicaId: 'rep-1',
+        streamEpoch: 'epoch-1',
+        ledgerId,
+      });
+      expect(replica.cursor).toBe(42);
+      expect(replica.headSeq).toBe(42);
+    } finally {
+      await nativeTarget.close();
+    }
+  }, 60_000);
 });

@@ -471,7 +471,14 @@ export async function applyPendingCommits(store: SqlLedgerStore): Promise<ApplyC
     progressed = false;
     const pending = [...graph.commits.values()]
       .filter((commit) => commit.state === 'pending')
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.commitId.localeCompare(b.commitId));
+      .sort((a, b) => {
+        const seqA = graph.commitSeqs?.get(a.commitId);
+        const seqB = graph.commitSeqs?.get(b.commitId);
+        if (seqA !== undefined && seqB !== undefined && seqA !== seqB) return seqA - seqB;
+        if (seqA !== undefined && seqB === undefined) return -1;
+        if (seqA === undefined && seqB !== undefined) return 1;
+        return a.createdAt.localeCompare(b.createdAt) || a.commitId.localeCompare(b.commitId);
+      });
     if (!pending.some((commit) => isActionablePendingCommit(graph, commit))) break;
     await store.transaction(async (store) => {
       let batchCount = 0;

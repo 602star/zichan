@@ -1174,4 +1174,48 @@ describe('sync protocol v2', () => {
     expect((await store.listSyncCommits()).length).toBe(commitsBefore);
     await store.close();
   });
+
+  it('replays pending remote commits in server_seq order so fresh replay matches incremental observers even with skewed clocks', async () => {
+    const a = await openPriceLedger('dev-a');
+    const b = await openPriceLedger('dev-b');
+    const incremental = await openPriceLedger('dev-incremental');
+    const fresh = await openPriceLedger('dev-fresh');
+    try {
+      await shareLedgerId(a, b, incremental, fresh);
+      const transport = memoryCommitTransport();
+
+      const seedMark = await a.priceMarks.put(mark('m-clock', '100'));
+      await syncReplica(a, transport);
+      await syncReplica(b, transport);
+      await syncReplica(incremental, transport);
+
+      // Device A edits first and pushes first (seq 2), but its clock is later than Device B's.
+      await a.priceMarks.put({ ...seedMark, price: '200' });
+      const aCommit = (await a.listSyncCommits()).at(-1)!;
+      await a.driver.run('UPDATE sync_commits SET created_at = ? WHERE commit_id = ?', ['2026-12-07T10:00:00.000Z', aCommit.commitId]);
+      await syncReplica(a, transport);
+      await syncReplica(incremental, transport);
+
+      // Device B concurrently edits the same mark with an earlier client clock and pushes second (seq 3).
+      const bSeed = (await b.priceMarks.get('m-clock'))!;
+      await b.priceMarks.put({ ...bSeed, price: '300' });
+      const bCommit = (await b.listSyncCommits()).at(-1)!;
+      await b.driver.run('UPDATE sync_commits SET created_at = ? WHERE commit_id = ?', ['2026-12-07T09:00:00.000Z', bCommit.commitId]);
+      await syncReplica(b, transport);
+      await syncReplica(incremental, transport);
+
+      // Fresh device replays the full stream from seq 0 in one shot.
+      await syncReplica(fresh, transport);
+
+      expect((await incremental.priceMarks.get('m-clock'))?.price).toBe('200');
+      expect((await fresh.priceMarks.get('m-clock'))?.price).toBe('200');
+      expect((await fresh.listSyncCommits({ state: 'conflict' })).map((c) => c.commitId))
+        .toEqual((await incremental.listSyncCommits({ state: 'conflict' })).map((c) => c.commitId));
+    } finally {
+      await a.close();
+      await b.close();
+      await incremental.close();
+      await fresh.close();
+    }
+  });
 });

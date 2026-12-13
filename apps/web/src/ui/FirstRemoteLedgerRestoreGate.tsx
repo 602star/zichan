@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { accountProtection } from '../account-protection.js';
 import { importLedger, type SqlLedgerStore } from '@zichan/db';
+import { HttpRequestError } from '@zichan/db/sync';
 import type { Setting } from '@zichan/core';
 import { adoptUnlockedLedgerKeyEnvelope, requireLedgerCryptoSession } from '../ledger-key-vault.js';
-import { fetchLedgerOpenSnapshot } from '../ledger-open-snapshot.js';
+import { fetchLedgerOpenSnapshot, installOpenSnapshotIntoNativeStore } from '../ledger-open-snapshot.js';
 import { isTauriRuntime } from '../tauri.js';
 import { prepareRemoteLedgerJoin } from '../remote-ledger-join.js';
 import { authenticateSyncProfile } from '../sync-auth.js';
@@ -61,16 +62,38 @@ export function FirstRemoteLedgerRestoreGate(props: {
       return;
     }
     setBusy(true);
-    setMessage(automaticSecret && !isTauriRuntime() ? '正在获取加密账本快照…' : '正在验证服务器身份、密钥封套和全部加密提交…附件在使用时按需下载。');
+    setMessage(automaticSecret ? '正在获取加密账本快照…' : '正在验证服务器身份、密钥封套和全部加密提交…附件在使用时按需下载。');
     try {
-      if (automaticSecret && !isTauriRuntime()) {
-        const bytes = await fetchLedgerOpenSnapshot(props.connection, requireLedgerCryptoSession(ledgerId), setMessage);
-        setMessage('正在保存本机加密账本，随后即可记账…');
-        await measureStartupStage('local.installSnapshot', () => props.store.installInitialSnapshot(bytes));
-        const setting = (await props.store.settings.list({ limit: 1 }))[0];
-        if (!setting) throw new Error('打开快照没有活动账本设置');
-        await props.onRestored(setting, setMessage);
-        return;
+      if (automaticSecret) {
+        let bytes: Uint8Array | null = null;
+        try {
+          bytes = await fetchLedgerOpenSnapshot(props.connection, requireLedgerCryptoSession(ledgerId), setMessage);
+        } catch (snapshotError) {
+          const fallbackAllowed = isTauriRuntime()
+            && snapshotError instanceof HttpRequestError
+            && (snapshotError.status === 404 || snapshotError.status === 501 || snapshotError.status === 503);
+          if (!fallbackAllowed) throw snapshotError;
+          setMessage('服务器暂未提供快速打开快照，正在改用完整加密提交验证恢复…');
+        }
+        if (bytes) {
+          setMessage('正在保存本机加密账本，随后即可记账…');
+          if (isTauriRuntime()) {
+            await measureStartupStage('local.installSnapshot', () => installOpenSnapshotIntoNativeStore(props.store, ledgerId, bytes));
+            const restoredAt = new Date().toISOString();
+            saveSyncConnections(loadSyncConnections().map((connection) => connection.id === props.connection.id ? {
+              ...connection,
+              status: 'online' as const,
+              lastSyncAt: restoredAt,
+              lastError: '已从加密账本快照完成首次恢复',
+            } : connection));
+          } else {
+            await measureStartupStage('local.installSnapshot', () => props.store.installInitialSnapshot(bytes));
+          }
+          const setting = (await props.store.settings.list({ limit: 1 }))[0];
+          if (!setting) throw new Error('打开快照没有活动账本设置');
+          await props.onRestored(setting, setMessage);
+          return;
+        }
       }
       // Authentication always performs an anonymous health identity check first. Cached
       // access/refresh tokens and the password are never sent to an unverified endpoint.
@@ -121,7 +144,7 @@ export function FirstRemoteLedgerRestoreGate(props: {
       <section className="zc-auth-restore-card" style={{ width: 'min(720px, 100%)', margin: '3vh auto 0', padding: 'clamp(22px, 5vw, 36px)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', background: 'var(--surface-2)' }}>
         <div style={{ color: 'var(--accent)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', letterSpacing: '.1em' }}>发现已有远端账本</div>
         <h1 style={{ margin: '10px 0 8px', color: 'var(--text-primary)', fontSize: 'var(--fs-hero)' }}>从 {props.connection.alias} 恢复</h1>
-        <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>账号 {props.connection.username} 已绑定账本。{automaticSecret && !isTauriRuntime()
+        <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>账号 {props.connection.username} 已绑定账本。{automaticSecret
           ? '正在打开服务器准备的加密快照；打开后即可记账，后续变化在后台同步。附件在使用时按需下载。'
           : '系统会先在隔离数据库验证密钥、提交与账本一致性，成功后才写入本机。'}</p>
         {!automaticSecret && <label style={{ display: 'block', marginTop: 20, fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)' }}>

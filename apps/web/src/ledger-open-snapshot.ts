@@ -2,8 +2,11 @@ import { decryptBackupBytes, sha256Bytes, type LedgerCryptoSession } from '@zich
 import {
   assertCurrentSchema,
   CURRENT_SCHEMA_VERSION,
+  exportLedger,
+  importLedger,
   ledgerOpenContext,
   MAX_LEDGER_OPEN_BYTES,
+  SqlLedgerStore,
   type LedgerOpenSnapshot,
 } from '@zichan/db';
 import {
@@ -77,5 +80,31 @@ export async function fetchLedgerOpenSnapshot(profile: SyncConnection, crypto: L
       return measureStartupStage('remote.snapshotDecode', () => decodeLedgerOpenSnapshot(snapshot, profile, crypto));
     }
     throw new Error('服务器尚未准备好账本快照，请稍后重试或让管理员检查快照任务');
+  });
+}
+
+/**
+ * Materialize a verified plaintext SQLite open snapshot into a native SQLCipher
+ * store without touching plaintext files on disk.
+ */
+export async function installOpenSnapshotIntoNativeStore(
+  store: SqlLedgerStore,
+  ledgerId: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  const temp = new SqlLedgerStore(await SqlJsDriver.open(bytes), { deviceId: 'native-snapshot-install' });
+  let ledger: Awaited<ReturnType<typeof exportLedger>>;
+  let deviceState: Awaited<ReturnType<SqlLedgerStore['exportDeviceRecoveryState']>>;
+  try {
+    ledger = await exportLedger(temp);
+    deviceState = await temp.exportDeviceRecoveryState();
+  } finally {
+    await temp.close();
+  }
+  await store.transaction(async (transaction) => {
+    await transaction.resetToLedger(ledgerId);
+    await importLedger(transaction, ledger, {
+      afterImport: (importStore) => importStore.restoreDeviceRecoveryState(deviceState),
+    });
   });
 }
