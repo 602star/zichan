@@ -5434,3 +5434,8 @@ tests; sync is v2.
 - **验证结果**：
   - `npm test -w @zichan/web -- test/picker-dismiss.test.ts`：4/4 通过。
   - `npm run typecheck`：全工作区通过。
+
+## 2026-12-13 发布 1.1.5
+
+- **版本同步**：同步根包、工作区包、Tauri/Cargo 配置、`installed-mode.json`、`compose.yml`、`README.md`、`docs/deployment/production-deployment.md` 与 `docs/release-notes.md` 至 `1.1.5`。
+- **验证**：执行 `scripts/release/check-consistency.mjs --tag v1.1.5` 与工作区类型检查/测试。
