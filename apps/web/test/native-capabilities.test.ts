@@ -14,6 +14,7 @@ import {
   shareJsonFile,
 } from '../src/device-capabilities.js';
 import { appLockResumeAction, authenticateAppLock, recordBackgroundHide, shouldRelockApp } from '../src/ui/AppSecurityGate.js';
+import { nativeStartupRestoreMode } from '../src/ui/NativeAccountGate.js';
 import {
   clearRuntimeLocalPassphrase,
   forgetLocalDevicePassphrase,
@@ -615,5 +616,47 @@ describe('mobile device bridges', () => {
     expect(readDevicePreferences().biometricRelockMs).toBe(0);
     expect(shouldRelockApp(true, 1_000, 1_000, 0)).toBe(true);
     expect(appLockResumeAction(true, 1_000, 1_000, false, false, 0)).toBe('authenticate');
+  });
+
+  it('auto-restores native server login on cold start unless biometric lock or explicit exit requires a prompt', () => {
+    expect(nativeStartupRestoreMode({
+      hasRuntimeSession: false,
+      hasSavedAccount: true,
+      biometricLock: false,
+      explicitExit: false,
+      requireLogin: false,
+    })).toBe('auto');
+
+    expect(nativeStartupRestoreMode({
+      hasRuntimeSession: false,
+      hasSavedAccount: true,
+      biometricLock: true,
+      explicitExit: false,
+      requireLogin: false,
+    })).toBe('biometric');
+
+    expect(nativeStartupRestoreMode({
+      hasRuntimeSession: false,
+      hasSavedAccount: true,
+      biometricLock: false,
+      explicitExit: true,
+      requireLogin: false,
+    })).toBe('none');
+
+    expect(nativeStartupRestoreMode({
+      hasRuntimeSession: false,
+      hasSavedAccount: true,
+      biometricLock: true,
+      explicitExit: false,
+      requireLogin: true,
+    })).toBe('none');
+
+    expect(nativeStartupRestoreMode({
+      hasRuntimeSession: true,
+      hasSavedAccount: true,
+      biometricLock: false,
+      explicitExit: false,
+      requireLogin: false,
+    })).toBe('none');
   });
 });

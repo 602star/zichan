@@ -22,6 +22,9 @@ import { isTauriRuntime } from './tauri.js';
 const OFFLINE_KEY = 'zichan.offline-access.v1';
 const AAD = 'zichan-offline-access-v1';
 const LOCAL_TRUSTED_RECORD_KEY = 'local-access';
+export const TRUSTED_DEVICE_TTL_DAYS = 90;
+export const TRUSTED_DEVICE_TTL_MS = TRUSTED_DEVICE_TTL_DAYS * 86400_000;
+const TRUSTED_DEVICE_RENEW_INTERVAL_MS = 86400_000;
 let runtimeLocalPassphraseValue: string | null = null;
 interface OfflineRecord { envelope: LedgerKeyEnvelope; payload: Encrypted }
 
@@ -114,7 +117,7 @@ export async function rememberDevice(): Promise<void> {
     device: { ...device, cryptoSession: packSession(device.cryptoSession) } satisfies PackedDeviceStorageSession,
     ...(nativePassword ? { nativePassword: packSession(nativePassword) } : {}),
   }));
-  const expiresAt = Date.now() + 7 * 86400_000;
+  const expiresAt = Date.now() + TRUSTED_DEVICE_TTL_MS;
   if (hasNativeSubtle()) {
     const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -159,7 +162,7 @@ export async function rememberLocalDevicePassphrase(passphrase = runtimeLocalPas
     }
     : { v: 1, passphrase };
   const plaintext = new TextEncoder().encode(JSON.stringify(body));
-  const expiresAt = Date.now() + 7 * 86400_000;
+  const expiresAt = Date.now() + TRUSTED_DEVICE_TTL_MS;
   if (hasNativeSubtle()) {
     const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -189,6 +192,7 @@ interface DecryptedLocalDeviceRecord {
   passphrase?: unknown;
   device?: PackedDeviceStorageSession;
   ledger?: PackedLedgerCryptoSession;
+  expiresAt?: number;
 }
 
 async function readLocalDeviceRecord(): Promise<DecryptedLocalDeviceRecord | null> {
@@ -203,7 +207,7 @@ async function readLocalDeviceRecord(): Promise<DecryptedLocalDeviceRecord | nul
   const plaintext = 'kind' in record
     ? await aesGcmDecrypt(record.key, record.iv, record.ciphertext, aad)
     : new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv, additionalData: aad }, record.key, record.ciphertext));
-  return JSON.parse(new TextDecoder().decode(plaintext)) as DecryptedLocalDeviceRecord;
+  return { ...(JSON.parse(new TextDecoder().decode(plaintext)) as DecryptedLocalDeviceRecord), expiresAt: record.expiresAt };
 }
 
 export async function readRememberedLocalDevicePassphrase(): Promise<string | null> {
@@ -235,6 +239,9 @@ export async function unlockRememberedLocalDevice(): Promise<{ kind: 'fast' | 'p
         }
       }
       setRuntimeLocalPassphrase(payload.passphrase);
+      if (payload.expiresAt !== undefined && payload.expiresAt - Date.now() < TRUSTED_DEVICE_TTL_MS - TRUSTED_DEVICE_RENEW_INTERVAL_MS) {
+        void rememberLocalDevicePassphrase(payload.passphrase).catch(() => undefined);
+      }
       return { kind: 'fast', passphrase: payload.passphrase };
     } catch {
       // Fall back to full passphrase unlock if cached native metadata changed.
@@ -299,6 +306,9 @@ export async function unlockRememberedDevice(profile: SyncConnection): Promise<b
       });
     } else {
       adoptBrowserDeviceSession(deviceSession);
+    }
+    if (record.expiresAt - Date.now() < TRUSTED_DEVICE_TTL_MS - TRUSTED_DEVICE_RENEW_INTERVAL_MS) {
+      void rememberDevice().catch(() => undefined);
     }
   } else {
     await restore(profile, state);

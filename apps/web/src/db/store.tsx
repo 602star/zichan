@@ -26,7 +26,7 @@ import './store.css';
 import { FirstUseModeGate } from '../ui/FirstUseModeGate.js';
 import { FirstServerConnectionGate } from '../ui/FirstServerConnectionGate.js';
 import { FirstRemoteLedgerRestoreGate } from '../ui/FirstRemoteLedgerRestoreGate.js';
-import { NativeAccountGate } from '../ui/NativeAccountGate.js';
+import { NATIVE_REQUIRE_LOGIN_KEY, NativeAccountGate } from '../ui/NativeAccountGate.js';
 import { hasNativeLedgerBootstrap } from '../desktop-ledger-profile.js';
 import {
   lockDeviceStorage,
@@ -60,9 +60,9 @@ import {
   setRuntimeLocalPassphrase,
 } from '../offline-access.js';
 import { ACCOUNT_EXIT_KEY, ACCOUNT_LOCK_REQUEST_EVENT, exitBrowserAccount, setAccountCloseHandlerMounted } from '../browser-account-exit.js';
-import { clearSyncConfiguration, hasSavedSyncConnection, loadAutoSync, loadSyncConnections, saveSyncConnections } from '../sync-config.js';
+import { clearSyncConfiguration, hasSavedSyncConnection, loadAutoSync, loadSyncConnections, saveSyncConnections, SYNC_CONFIG_CHANGED_EVENT } from '../sync-config.js';
 import { SYNC_LIFECYCLE_RESULT_EVENT } from '../background-sync.js';
-import { clearCredentialVaultRuntimeState, persistCredential, runtimeCredentialMap, unlockCredentialVault } from '../credential-vault.js';
+import { clearCredentialVaultRuntimeState, credentialVaultState, deleteCredential, persistCredential, runtimeCredentialMap, unlockCredentialVault } from '../credential-vault.js';
 import { loadSharedSyncDirectory, mergeSharedSyncDirectory, saveSharedSyncDirectory } from '../sync-server-directory.js';
 import { STARTUP_READY_EVENT, startupTimingSnapshot, markStartupMilestone, measureStartupStage } from '../startup-timing.js';
 
@@ -177,6 +177,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     persisted: boolean;
     reason: string;
   }>(() => ({ checked: isTauriRuntime(), persisted: isTauriRuntime(), reason: '' }));
+  const [nativeLoginRequired, setNativeLoginRequired] = useState(false);
   const unlockStorageFlight = useRef(createVoidSingleFlight()).current;
   const resetStorageFlight = useRef(createVoidSingleFlight()).current;
   const storageLockFlight = useRef(createVoidSingleFlight()).current;
@@ -199,6 +200,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!isTauriRuntime() || firstUseMode !== 'server') {
+      setNativeLoginRequired(false);
+      return;
+    }
+    const update = () => {
+      const activeProfileId = accountProtection()?.profileId;
+      const connections = loadSyncConnections();
+      const active = activeProfileId
+        ? connections.find((profile) => profile.id === activeProfileId)
+        : connections[0];
+      setNativeLoginRequired(Boolean(active && active.status === 'login_required'));
+    };
+    update();
+    window.addEventListener(SYNC_CONFIG_CHANGED_EVENT, update);
+    return () => window.removeEventListener(SYNC_CONFIG_CHANGED_EVENT, update);
+  }, [firstUseMode, storageProtection?.unlocked]);
 
   useEffect(() => {
     if (isTauriRuntime()) return;
@@ -649,6 +668,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [store, pendingInitialization]);
 
   useEffect(() => {
+    if (!isTauriRuntime() || firstUseMode !== 'server') {
+      setNativeLoginRequired(false);
+      return;
+    }
+    const update = () => {
+      const activeProfileId = accountProtection()?.profileId;
+      const connections = loadSyncConnections();
+      const active = activeProfileId
+        ? connections.find((profile) => profile.id === activeProfileId)
+        : connections[0];
+      setNativeLoginRequired(Boolean(active && active.status === 'login_required'));
+    };
+    update();
+    window.addEventListener(SYNC_CONFIG_CHANGED_EVENT, update);
+    return () => window.removeEventListener(SYNC_CONFIG_CHANGED_EVENT, update);
+  }, [firstUseMode, storageProtection?.unlocked]);
+
+  useEffect(() => {
     if (isTauriRuntime()) return;
     const onExit = (event: StorageEvent) => {
       if (event.key === accountStorageKey(ACCOUNT_EXIT_KEY) && event.newValue === 'pending') {
@@ -862,11 +899,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         firstUseMode,
         browserStoragePersistent: isTauriRuntime() || browserPersistence.persisted,
         resetLocalData: () => resetDevelopmentData(),
-        exitAccount: !isTauriRuntime() && firstUseMode === 'server' ? async () => {
+        exitAccount: firstUseMode === 'server' ? async () => {
+          const profiles = loadSyncConnections();
           await exitBrowserAccount();
+          if (isTauriRuntime() && credentialVaultState().unlocked) {
+            await Promise.all(profiles.map((profile) => deleteCredential(profile.id).catch(() => undefined)));
+          }
           await closeForAccountExit();
         } : undefined,
       }}>
+      {nativeLoginRequired && (
+        <div role="status" style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 10010, padding: 'calc(12px + env(safe-area-inset-top)) 12px 12px', background: 'var(--warn-surface)', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap', pointerEvents: 'none' }}>
+          <span>登录已失效，同步已暂停。本机账本仍可记账，记录将在重新登录后同步。</span>
+          <button
+            type="button"
+            className="zc-btn"
+            style={{ pointerEvents: 'auto' }}
+            onClick={() => {
+              sessionStorage.setItem(NATIVE_REQUIRE_LOGIN_KEY, '1');
+              window.location.reload();
+            }}
+          >
+            重新登录
+          </button>
+        </div>
+      )}
       {ledgerKind === 'demo' && (
         <div
           role="status"

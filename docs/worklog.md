@@ -5410,3 +5410,16 @@ tests; sync is v2.
   - `npm test -w @zichan/core -- test/report-digest.test.ts`：6/6 通过。
   - `npm test -w @zichan/sync-server -- test/user-reports.test.ts test/smtp-client.test.ts test/account-email.test.ts`：14/14 通过。
   - `npm run build:server`（含 `logger`、`core`、`db`、`sync-server` 打包与 `web` 生产构建）通过。
+
+## 2026-12-13 安卓 / 原生端持久保持登录与信任设备滑动续期
+
+- **背景与原因**：原生端（Android / Tauri）连接服务器后，每次退出再打开都会要求重新登录，原因是 `NativeAccountGate` 仅在手动开启生物识别应用锁（默认关闭）时才调用 `unlockRememberedDevice`，且本机信任授权固定 7 天到期且不自动续期。
+- **主要改动**：
+  - `apps/web/src/offline-access.ts`：将本机信任授权有效期从 7 天调整为 90 天（`TRUSTED_DEVICE_TTL_DAYS = 90`），并在 `unlockRememberedDevice` / `unlockRememberedLocalDevice` 成功恢复时按天滑动续期。
+  - `apps/web/src/ui/NativeAccountGate.tsx`：新增 `nativeStartupRestoreMode` 决策逻辑；未开启生物识别锁且未主动退出时，冷启动自动静默恢复本机信任登录并后台解锁 Stronghold 续同步；开启生物识别锁时保留指纹/人脸验证流程；支持 `ACCOUNT_EXIT_KEY` 与 `NATIVE_REQUIRE_LOGIN_KEY` 退出/重登门禁。
+  - `apps/web/src/db/store.tsx`：为原生服务器模式启用 `exitAccount`（撤销远端会话、清理本机信任记录与 Stronghold 凭据后锁定重载），并在服务端会话失效（`login_required`）时展示顶部非阻塞重登提示条。
+  - `apps/web/src/ui/LedgerProtectionPanel.tsx`：同步更新授权天数与持久登录文案。
+  - `apps/web/test/offline-access.test.ts`、`apps/web/test/native-capabilities.test.ts`：补充 90 天滑动续期、超期失效及原生冷启动恢复模式单元测试。
+- **验证结果**：
+  - `npm run typecheck`：全工作区通过。
+  - `npm test -w @zichan/web`：146 个测试文件、1098 个用例全部通过。

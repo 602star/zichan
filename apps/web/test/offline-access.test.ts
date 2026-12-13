@@ -42,7 +42,17 @@ describe('trusted device fast open', () => {
     expect(device.requireDeviceStorageSession().cryptoSession.backupSecret).toEqual(originalDevice.cryptoSession.backupSecret);
     expect(network).not.toHaveBeenCalled();
     await device.lockDeviceStorage(); protection.clearAccountProtection();
-    const now = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(now + 8 * 86400_000);
+    const now = Date.now();
+    // Sliding renewal: unlocking after 10 days extends the 90-day window so 85 days later still unlocks.
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now + 10 * 86400_000);
+    expect(await offline.unlockRememberedDevice(profile)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await device.lockDeviceStorage(); protection.clearAccountProtection();
+    nowSpy.mockReturnValue(now + 95 * 86400_000);
+    expect(await offline.unlockRememberedDevice(profile)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await device.lockDeviceStorage(); protection.clearAccountProtection();
+    nowSpy.mockReturnValue(now + (95 + offline.TRUSTED_DEVICE_TTL_DAYS + 1) * 86400_000);
     expect(await offline.unlockRememberedDevice(profile)).toBe(false);
     vi.restoreAllMocks();
     protection.adoptAccountProtection(profile, info, created.session);
