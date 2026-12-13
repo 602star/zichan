@@ -1,3 +1,11 @@
+# 1.1.4
+
+- 原生端（Android / 桌面端）托管密钥首次恢复远端账本现与浏览器一致，优先直接下载并验证服务端加密打开快照（`/api/v4/ledger-open-snapshot`）后原子导入本机 SQLCipher 数据库，显著加快首次登录速度并保证与网页端状态完全一致；遇到不支持快照的旧版服务端（404/501/503）时自动回退到完整加密提交恢复。
+- 修复 `applyPendingCommits` 批量重放历史提交时的排序规则：优先按服务端接收序号 `server_seq`（来自已有 `sync_replica_acks`）重放，无序号时再回退 `createdAt` 与 `commitId`，避免设备时钟偏移导致新设备从头重放时选中相反的冲突分支。
+- 补充时钟偏移冲突重放一致性测试与原生快照恢复单元测试。
+
+升级说明：本地账本 schema 仍为 134，服务端仍为 27；如旧版手机 App 本地已有历史冲突状态，请清除应用数据或卸载重装 `v1.1.4` 后重新登录即可直接同步服务端最新快照。
+
 # 1.1.3
 
 - 修复原生端（Android / 桌面端）首次从远端服务器恢复账本以及 `.zcbak` 备份导入时的实体写入顺序问题：将 `gameCashflowLinks` 与 `fixedAssetCashflowLinks` 移至 `transactions` 与 `fixedAssetConsumables` 之后导入，将 `dcaPlans` / `dcaExecutions` 移至 `lots` / `lotConsumptions` 之前导入，解决含游戏/物品资金关联的账本恢复时报错「资金流水不存在」的问题。

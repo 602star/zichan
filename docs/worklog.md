@@ -2,6 +2,10 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-13 — 准备 1.1.4 发布
+
+- 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.4` / `v1.1.4`，并补充 `docs/release-notes.md` `# 1.1.4` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。
+
 ## 2026-12-13 — 统一原生端首次打开快照恢复并按服务端 seq 顺序重放历史提交
 
 - 修复 `packages/db/src/sync-types.ts`、`packages/db/src/repository.ts` 与 `packages/db/src/event-sync.ts`：`syncGraph()` 从既有 `sync_replica_acks` 表读取各提交的 `server_seq`（不改 schema），`applyPendingCommits` 批量重放 `pending` 提交时优先按 `server_seq` 排序（无服务端序号时再回退 `createdAt` + `commitId`），确保新设备从头全量重放的冲突判定顺序与服务端增量构建完全一致，避免因客户端时钟偏移选中相反分支导致后续提交被 `blockedBy` 扣留。
