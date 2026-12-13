@@ -5423,3 +5423,14 @@ tests; sync is v2.
 - **验证结果**：
   - `npm run typecheck`：全工作区通过。
   - `npm test -w @zichan/web`：146 个测试文件、1098 个用例全部通过。
+
+## 2026-12-13 修复 Safari 记账选择常用商户 / 常用地点点击失效
+
+- **背景与原因**：macOS / iOS Safari（WebKit）点击 `<button>` 默认不转移焦点，`PayeePicker` 与 `LocationPicker` 外层 `onBlur` 看到 `event.relatedTarget === null` 时会在 `click` 触发前就关闭并卸载下拉面板，导致「常用对象」切换和常用商户/地点点击被吞掉。
+- **主要改动**：
+  - `apps/web/src/ui/picker-dismiss.ts`：新增 `shouldClosePickerOnBlur` 与 `usePickerDismiss`，通过内部 `pointerdown` / `touchstart` 捕获标记、建议面板 `onMouseDown` 阻止失焦以及外部点击监听实现全平台兼容的弹层关闭逻辑。
+  - `apps/web/src/ui/PayeePicker.tsx`、`apps/web/src/ui/LocationPicker.tsx`：统一接入 `usePickerDismiss`。
+  - `apps/web/test/picker-dismiss.test.ts`：补充 Safari 失焦与弹层接入回归测试。
+- **验证结果**：
+  - `npm test -w @zichan/web -- test/picker-dismiss.test.ts`：4/4 通过。
+  - `npm run typecheck`：全工作区通过。

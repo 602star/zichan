@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { EntityIcon } from './EntityIcon.js';
 import { useEffect, useState, useId } from 'react';
 import { DialogShell } from './DialogShell.js';
+import { usePickerDismiss } from './picker-dismiss.js';
 import type { Category, Payee } from '@zichan/core';
 import { useStore } from '../db/store.js';
 import { matchingPayee, normalizedPayeeName, PAYEE_SCENES, PLATFORM_CATALOG, relatedPlatforms, type PlatformEntry } from '../payee-catalog.js';
@@ -44,6 +45,7 @@ export function PayeePicker({ id, payees, categories, payeeId, merchant, categor
     .filter(available).filter((entry) => !query || !ownMatches.some((payee) => matchingPayee([payee], entry.name, entry)))
     .slice(0, query || browse ? 20 : 6);
   const choose = (id: string, name: string) => { onChange(id, name); setOpen(false); };
+  const dismiss = usePickerDismiss(open, () => setOpen(false));
   const listId = `${id}-suggestions`;
   const focusOption = (panel: HTMLElement | null, delta: number) => {
     if (!panel) return;
@@ -53,7 +55,13 @@ export function PayeePicker({ id, payees, categories, payeeId, merchant, categor
     const next = current < 0 ? (delta > 0 ? 0 : buttons.length - 1) : (current + delta + buttons.length) % buttons.length;
     buttons[next]?.focus();
   };
-  return <div className="zc-payee-picker" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+  return <div
+    ref={dismiss.rootRef}
+    className="zc-payee-picker"
+    onPointerDownCapture={dismiss.onPointerDownCapture}
+    onTouchStartCapture={dismiss.onTouchStartCapture}
+    onBlur={dismiss.onBlur}
+  >
     <div style={{ display: 'flex', gap: 6 }}>
       <input id={id} className="zc-input" style={{ minWidth: 0, flex: 1 }} value={value}
         role="combobox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-autocomplete="list" autoComplete="off"
@@ -72,7 +80,7 @@ export function PayeePicker({ id, payees, categories, payeeId, merchant, categor
       {(value || payeeId) && <button type="button" className="zc-btn zc-payee-chip" aria-label="清除交易对象" onClick={() => onChange('', '')}>清除</button>}
     </div>
     {selected && (!selected.isActive || selected.isDeleted) && <p className="zc-meta">历史交易对象已停用；保留原记录，或重新选择。</p>}
-    {open && <div id={listId} className="zc-payee-suggestions" onKeyDown={(event) => {
+    {open && <div id={listId} className="zc-payee-suggestions" onMouseDown={dismiss.onSuggestionsMouseDown} onKeyDown={(event) => {
       if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); document.getElementById(id)?.focus(); }
       else if (event.key === 'ArrowDown') { event.preventDefault(); focusOption(event.currentTarget, 1); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); focusOption(event.currentTarget, -1); }

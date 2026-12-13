@@ -1,5 +1,6 @@
 import { LocateFixed, MapPin, X } from 'lucide-react';
 import { useState } from 'react';
+import { usePickerDismiss } from './picker-dismiss.js';
 
 /** Free text and saved locations share one input; new names are remembered on save. */
 export function LocationPicker({ id, options, locationId, name, onChange, deviceBusy, onLocate }: {
@@ -17,7 +18,14 @@ export function LocationPicker({ id, options, locationId, name, onChange, device
   const query = locationId ? '' : name.trim().toLocaleLowerCase();
   const matches = options.filter((option) => option.label.toLocaleLowerCase().includes(query));
   const choose = (id: string, name: string) => { onChange(id, name); setOpen(false); };
-  return <div className="zc-location-picker" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+  const dismiss = usePickerDismiss(open, () => setOpen(false));
+  return <div
+    ref={dismiss.rootRef}
+    className="zc-location-picker"
+    onPointerDownCapture={dismiss.onPointerDownCapture}
+    onTouchStartCapture={dismiss.onTouchStartCapture}
+    onBlur={dismiss.onBlur}
+  >
     <div className="zc-location-input-row">
       <input id={id} className="zc-input" role="combobox" aria-expanded={open} aria-controls={`${id}-suggestions`} aria-autocomplete="list"
         autoComplete="off" placeholder="搜索或输入地点" value={value}
@@ -31,7 +39,7 @@ export function LocationPicker({ id, options, locationId, name, onChange, device
       {value && <button type="button" className="zc-btn zc-location-action" aria-label="清除地点" onClick={() => choose('', '')}><X size={18} aria-hidden="true" /></button>}
       <button type="button" className="zc-btn zc-location-action" aria-label={deviceBusy ? '正在获取位置' : '获取当前位置'} disabled={deviceBusy} onClick={() => { setOpen(false); onLocate(); }}><LocateFixed size={18} aria-hidden="true" /></button>
     </div>
-    {open && <div className="zc-location-suggestions">
+    {open && <div className="zc-location-suggestions" onMouseDown={dismiss.onSuggestionsMouseDown}>
       <div id={`${id}-suggestions`} role="listbox" aria-label="已有地点">
         {matches.slice(0, 20).map((option, index) => <button id={`${id}-option-${index}`} key={option.value} type="button" role="option" aria-selected={locationId === option.value}
           onClick={() => choose(option.value, option.name ?? option.label)} onKeyDown={(event) => {
