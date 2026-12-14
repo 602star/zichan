@@ -32,7 +32,8 @@ test('development proxy supports owner creation, cookie restore and rejects fore
     expect(foreignSetup.status()).toBe(403);
     await page.route('**/api/health', (route) => route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><html></html>' }));
     await page.goto(`${origin}/e2e-private-entry/admin/`);
-    await expect(page.getByRole('alert')).toContainText('无法确定管理服务器地址');
+    // First Vite cold-transform of the admin bundle can exceed 15s on a busy CI runner.
+    await expect(page.getByRole('alert')).toContainText('无法确定管理服务器地址', { timeout: 30_000 });
     await expect(page.getByRole('button', { name: '重新连接' })).toBeVisible();
     await expect(page.getByRole('button', { name: '创建所有者并进入后台' })).toHaveCount(0);
     await page.unroute('**/api/health');
