@@ -942,9 +942,11 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
       if (countedWrite) writeTracker.end();
     }
   }));
-  server.headersTimeout = 15_000;
+  // Keep idle keep-alive sockets open longer than typical proxy/undici pools
+  // and high-load OPAQUE handshake pauses to avoid read ECONNRESET races.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   server.requestTimeout = 30_000;
-  server.keepAliveTimeout = 5_000;
 
   return {
     server,
