@@ -406,6 +406,47 @@ describe('Stronghold credential vault', () => {
     expect(vault.credentialVaultState()).toMatchObject({ unlocked: false });
     expect(calls).toContain('plugin:stronghold|destroy');
   });
+
+  it('tracks unlocking state across refresh while Stronghold opens in the background', async () => {
+    vi.resetModules();
+    let releaseInit: (() => void) | undefined;
+    let failInit = false;
+    const invoke = async <T>(command: string): Promise<T> => {
+      if (command === 'native_security_status') {
+        return { platform: 'android', mobile: true, strongholdPath: '/app/security/sync-vault.hold', strongholdExists: true } as T;
+      }
+      if (command === 'plugin:stronghold|initialize') {
+        await new Promise<void>((resolve, reject) => {
+          releaseInit = () => (failInit ? reject(new Error('wrong password')) : resolve());
+        });
+      }
+      if (command === 'plugin:stronghold|get_store_record') return null as T;
+      return undefined as T;
+    };
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { __TAURI_INTERNALS__: { invoke } } });
+    const vault = await import('../src/credential-vault.js');
+
+    const firstUnlock = vault.unlockCredentialVault('local-password', ['home']);
+    expect(vault.credentialVaultState()).toMatchObject({ unlocked: false, unlocking: true });
+    await expect(vault.refreshCredentialVaultState()).resolves.toMatchObject({
+      initialized: true,
+      unlocked: false,
+      unlocking: true,
+    });
+    releaseInit?.();
+    await firstUnlock;
+    expect(vault.credentialVaultState()).toMatchObject({ unlocked: true, unlocking: false });
+
+    await vault.lockCredentialVault();
+    failInit = true;
+    const failedUnlock = vault.unlockCredentialVault('local-password', ['home']);
+    expect(vault.credentialVaultState()).toMatchObject({ unlocked: false, unlocking: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    releaseInit?.();
+    await expect(failedUnlock).rejects.toThrow('wrong password');
+    expect(vault.credentialVaultState()).toMatchObject({ unlocked: false, unlocking: false });
+  });
 });
 
 describe('mobile device bridges', () => {

@@ -22,6 +22,7 @@ export interface NativeSecurityStatus {
 export interface CredentialVaultState {
   kind: 'browser-session' | 'native-stronghold';
   unlocked: boolean;
+  unlocking: boolean;
   initialized: boolean;
   platform: string;
   mobile: boolean;
@@ -36,9 +37,10 @@ export function credentialRevision(profileId: string): string {
   return `${credentialEpoch}:${credentialVersions.get(profileId) ?? 0}`;
 }
 let snapshotPath = '';
+let pendingUnlocks = 0;
 let vaultState: CredentialVaultState = isTauriRuntime()
-  ? { kind: 'native-stronghold', unlocked: false, initialized: false, platform: 'native', mobile: false, message: '安全密码库尚未解锁' }
-  : { kind: 'browser-session', unlocked: true, initialized: true, platform: 'web', mobile: false, message: '账号密码不写入浏览器存储；同站登录使用安全会话 Cookie' };
+  ? { kind: 'native-stronghold', unlocked: false, unlocking: false, initialized: false, platform: 'native', mobile: false, message: '安全密码库尚未解锁' }
+  : { kind: 'browser-session', unlocked: true, unlocking: false, initialized: true, platform: 'web', mobile: false, message: '账号密码不写入浏览器存储；同站登录使用安全会话 Cookie' };
 
 function emit(name: string): void {
   globalThis.dispatchEvent?.(new CustomEvent(name));
@@ -121,6 +123,7 @@ export async function refreshCredentialVaultState(): Promise<CredentialVaultStat
   vaultState = {
     ...vaultState,
     kind: 'native-stronghold',
+    unlocking: pendingUnlocks > 0,
     initialized: status.strongholdExists,
     platform: status.platform,
     mobile: status.mobile,
@@ -135,10 +138,20 @@ export async function refreshCredentialVaultState(): Promise<CredentialVaultStat
 export async function unlockCredentialVault(password: string, profileIds: string[]): Promise<Record<string, ServerCredential>> {
   if (!isTauriRuntime()) return runtimeCredentialMap();
   if (password.length < 8) throw new Error('本机密码至少需要 8 个字符');
-  const status = await requiredInvoke<NativeSecurityStatus>('native_security_status');
-  snapshotPath = status.strongholdPath;
+  pendingUnlocks += 1;
+  let counted = true;
+  const releaseUnlock = () => {
+    if (!counted) return;
+    counted = false;
+    pendingUnlocks = Math.max(0, pendingUnlocks - 1);
+  };
+  vaultState = { ...vaultState, unlocking: true };
+  emit(VAULT_STATE_CHANGED_EVENT);
   let strongholdLoaded = false;
+  let status: NativeSecurityStatus | undefined;
   try {
+    status = await requiredInvoke<NativeSecurityStatus>('native_security_status');
+    snapshotPath = status.strongholdPath;
     await requiredInvoke('plugin:stronghold|initialize', { snapshotPath, password });
     strongholdLoaded = true;
     try {
@@ -174,9 +187,11 @@ export async function unlockCredentialVault(password: string, profileIds: string
     }
     runtimeCredentials = loaded;
     credentialEpoch += 1;
+    releaseUnlock();
     vaultState = {
       kind: 'native-stronghold',
       unlocked: true,
+      unlocking: pendingUnlocks > 0,
       initialized: true,
       platform: status.platform,
       mobile: status.mobile,
@@ -191,20 +206,26 @@ export async function unlockCredentialVault(password: string, profileIds: string
     }
     return runtimeCredentialMap();
   } catch (error) {
+    releaseUnlock();
     if (strongholdLoaded) {
       await requiredInvoke('plugin:stronghold|destroy', { snapshotPath }).catch(() => undefined);
       runtimeCredentials = {};
       credentialEpoch += 1;
+      const initialized = status?.strongholdExists ?? vaultState.initialized;
       vaultState = {
         kind: 'native-stronghold',
         unlocked: false,
-        initialized: status.strongholdExists,
-        platform: status.platform,
-        mobile: status.mobile,
-        message: status.strongholdExists ? 'Stronghold 解锁失败，请重试' : 'Stronghold 创建失败，请重试',
+        unlocking: pendingUnlocks > 0,
+        initialized,
+        platform: status?.platform ?? vaultState.platform,
+        mobile: status?.mobile ?? vaultState.mobile,
+        message: initialized ? 'Stronghold 解锁失败，请重试' : 'Stronghold 创建失败，请重试',
       };
       emit(VAULT_STATE_CHANGED_EVENT);
       emit(CREDENTIALS_CHANGED_EVENT);
+    } else {
+      vaultState = { ...vaultState, unlocking: pendingUnlocks > 0 };
+      emit(VAULT_STATE_CHANGED_EVENT);
     }
     throw error;
   }
@@ -325,6 +346,7 @@ export function clearCredentialVaultRuntimeState(): void {
     vaultState = {
       kind: 'browser-session',
       unlocked: true,
+      unlocking: false,
       initialized: true,
       platform: 'web',
       mobile: false,

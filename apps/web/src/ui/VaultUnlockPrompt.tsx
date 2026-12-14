@@ -23,6 +23,19 @@ export function runSynchronousFlight<T>(
   return flight;
 }
 
+export function shouldShowVaultUnlockPrompt(params: {
+  dismissed: boolean;
+  autoSyncEnabled: boolean;
+  vault: CredentialVaultState;
+  busy: boolean;
+}): boolean {
+  const { dismissed, autoSyncEnabled, vault, busy } = params;
+  if (dismissed || !autoSyncEnabled || vault.kind !== 'native-stronghold' || !vault.initialized || vault.unlocked) {
+    return false;
+  }
+  return !(vault.unlocking && !busy);
+}
+
 export function VaultUnlockPrompt() {
   const [vault, setVault] = useState<CredentialVaultState>(credentialVaultState);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(() => loadAutoSync().enabled);
@@ -63,7 +76,7 @@ export function VaultUnlockPrompt() {
     });
   }
 
-  if (dismissed || !autoSyncEnabled || vault.kind !== 'native-stronghold' || !vault.initialized || vault.unlocked) return null;
+  if (!shouldShowVaultUnlockPrompt({ dismissed, autoSyncEnabled, vault, busy })) return null;
   return (
     <ConfirmDialog
       title="解锁同步密码库"

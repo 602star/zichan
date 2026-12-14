@@ -367,7 +367,6 @@ export function adoptNativeDeviceSession(
   const generation = ++sessionGeneration;
   runtimeSession = session;
   nativePasswordSession = options?.nativePassword;
-  emit();
   const vaultPassword = options?.vaultPassword
     ?? (options?.nativePassword ? hex(options.nativePassword.dataKeys.get(options.nativePassword.activeKeyId)!) : undefined);
   if (vaultPassword && vaultPassword.length >= 8 && !credentialVaultState().unlocked) {
@@ -378,6 +377,7 @@ export function adoptNativeDeviceSession(
       })
       .catch(() => undefined);
   }
+  emit();
 }
 
 export async function lockDeviceStorage(): Promise<void> {
