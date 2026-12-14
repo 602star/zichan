@@ -672,6 +672,7 @@ export async function handleLedgerSyncRoutes(request: AuthRouteRequest, ctx: Syn
         const result = await store.pushCommits(user.username, incoming, capabilities as string[], requiredCapabilities as string[],
           'account', session.replicaId);
         openSnapshots.schedule(user.username);
+        if (result.assigned.length > 0) void nodeReplication.run().catch(() => undefined);
         const transferBytes = Buffer.byteLength(JSON.stringify({ commits, capabilities, requiredCapabilities }));
         await store.recordAccountTransfer(user.username, 'commit-push', transferBytes);
         if (result.assigned.length) await log('info', 'commits_pushed', 'Received encrypted commits', { ip, username: user.username, detail: { count: result.assigned.length, requestId } });
