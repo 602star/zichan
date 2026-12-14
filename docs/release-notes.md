@@ -1,3 +1,9 @@
+# 1.1.7
+
+- 修复同步服务器（`sync-server`）将 HTTP `keepAliveTimeout` 设为 5 秒导致在高负载或反向代理场景下，OPAQUE 两次握手 POST 之间复用到已关闭空闲连接并触发 `read ECONNRESET` 的偶发问题：将 `keepAliveTimeout` 提升至 65 秒、`headersTimeout` 提升至 66 秒。
+
+升级说明：本地账本 schema 仍为 134，服务端仍为 27；升级到 `v1.1.7` 无需迁移数据或重新登录。
+
 # 1.1.6
 
 - 修复安卓 / 桌面原生端（Tauri）连接服务器登录后，冷启动后台异步解锁 Stronghold 期间下方闪现「解锁同步密码库」弹窗的问题；保留手动提交解锁时的正常加载状态。
