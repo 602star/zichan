@@ -50,7 +50,7 @@ Debug 模式只写仓库内被忽略的 `.runtime/desktop/`；自动化测试可
 ## 发布验收清单
 
 - 应用名：`有本`；窗口标题：`有本 · 收支与资产账本`。
-- 版本号：与根 `package.json`、`apps/desktop/package.json` 和 `src-tauri/tauri.conf.json` 保持一致，使用 `npm run release:check` 核对。
+- 版本号：使用 `npm run release:bump -- <版本号>` 一次性同步根 `package.json`、各工作区、`package-lock.json`、`src-tauri/tauri.conf.json`、`installed-mode.json`、`Cargo.toml`/`Cargo.lock` 与 `docs/release-notes.md`，并使用 `npm run release:check` 核对。
 - Bundle ID：`com.zichan.ledger`；图标来自 `src-tauri/icons/icon.png`，改图后运行 `npm run icon -w @zichan/desktop`。
 - 便携版根目录来自 `zichan.exe` 所在位置；缺少/损坏 `portable-mode.json`、路径不可写或处于网络盘时，启动失败且不回退 AppData。安装版用 `installed-mode.json` 标记，并将用户数据写入 `%LOCALAPPDATA%\com.zichan.ledger`。
 - 主库：`data/ledger/ledger.sqlite`；附件：`data/attachments/{staging,objects,trash,quarantine}`；加密 `.zcbak`：`data/backups`。

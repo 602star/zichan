@@ -44,6 +44,8 @@ OpenCV 4.10 的四处 Emscripten 包装函数在构建前转换为普通闭包�
 | `npm start -- --check` | 只检查依赖、端口和数据目录占用，不构建或创建数据目录 |
 | `npm stop` | 请求本仓库启动器停止自己创建的进程；不按端口杀进程 |
 | `npm run test:scripts` | 验证启动配置、端口冲突、控制鉴权、正常停止和失败退出 |
+| `npm run release:bump -- <版本号>` | 一键同步根与各工作区 `package.json`、`package-lock.json`、Tauri/Cargo 版本和 `docs/release-notes.md` 标题，并自动运行 `release:check`（支持 `--dry-run`、`--no-notes`、`--skip-check`） |
+| `npm run release:check` | 校验所有发布版本号、锁文件、Tauri/SDK 主次版本与 schema 文档一致性 |
 
 启动前明确安装依赖：`npm ci`。启动器不会静默安装，也不会抢占端口。可通过 `PORT`、`WEB_PORT`、`DATA_DIR`、`BASE_PATH`、`HOST` 配置入口；终端打印解析后的地址与数据目录。PowerShell/Bash 包装与 CMD 共用 Node 编排器，支持 `--check` 和 `--no-build`（PowerShell 对应 `-Check`、`-NoBuild`）。
 

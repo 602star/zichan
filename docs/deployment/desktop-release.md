@@ -33,7 +33,13 @@ apps/desktop/src-tauri/target/release/portable/
 
 ## 版本与一致性
 
-发布前同步根目录及各 workspace `package.json`、`package-lock.json`、Tauri/Cargo 版本和 `docs/release-notes.md` 一级标题。版本使用 SemVer，稳定标签若启用必须严格为 `v<版本号>`。
+发布前统一运行以下命令同步所有版本号（覆盖根目录及各 workspace `package.json`、`package-lock.json`、`tauri.conf.json`、`installed-mode.json`、`Cargo.toml`、`Cargo.lock`，并在 `docs/release-notes.md` 顶部补充新版本一级标题占位后自动执行一致性校验）：
+
+```bash
+npm run release:bump -- <版本号>
+```
+
+支持可选参数：`--dry-run`（仅预览将修改的文件）、`--no-notes`（不修改 `docs/release-notes.md`）、`--skip-check`（跳过末尾自动校验）。版本使用 SemVer，稳定标签若启用必须严格为 `v<版本号>`。
 
 `npm run release:check` 同时校验：
 
