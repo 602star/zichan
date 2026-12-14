@@ -24,6 +24,11 @@
 .zc-sync-status-dot.is-positive { background: var(--positive); }
 .zc-sync-status-dot.is-negative { background: var(--negative); }
 .zc-sync-status-auto { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.zc-sync-activity-bar { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: var(--fs-caption); }
+.zc-sync-activity-item { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.zc-sync-activity-key { color: var(--text-tertiary); flex: 0 0 auto; }
+.zc-sync-activity-value { color: var(--text-secondary); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.zc-sync-activity-value.is-warning { color: var(--accent); font-weight: var(--fw-semibold, 600); }
 .zc-sync-replica-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .zc-sync-replica-strip-copy { display: flex; align-items: baseline; gap: 8px 12px; flex-wrap: wrap; min-width: 0; }
 .zc-sync-replica-strip-title { font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text-primary); }

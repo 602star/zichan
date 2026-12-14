@@ -218,4 +218,166 @@ describe('background sync lifecycle', () => {
     expect(transaction).not.toHaveBeenCalled();
     expect(putBlob).not.toHaveBeenCalled();
   });
+
+  it('persists last sync summary and tracks next scheduled sync time', async () => {
+    const localStorage = new MemoryStorage();
+    const sessionStorage = new MemoryStorage();
+    localStorage.setItem('zichan.sync.auto.v1', JSON.stringify({ enabled: true, minutes: 5 }));
+    localStorage.setItem('zichan.sync.connections.v1', JSON.stringify({
+      version: 1,
+      servers: [{ id: 'cloud', alias: '公网同步', sharedUrls: ['https://sync.example.com'] }],
+      connections: [{
+        serverRef: 'cloud',
+        activeUrl: 'https://sync.example.com',
+        deviceUrls: [],
+        username: 'owner',
+        enabled: true,
+        status: 'online',
+      }],
+    }));
+    sessionStorage.setItem('zichan.sync.connectionCredentials.v1', JSON.stringify({
+      cloud: { password: '', inviteCode: '', accessToken: 'token-1', accessExpiresAt: '2099-01-01T00:00:00.000Z' },
+    }));
+    const fakeWindow = Object.assign(new EventTarget(), {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+    });
+    const fakeDocument = new EventTarget() as EventTarget & { visibilityState: string };
+    fakeDocument.visibilityState = 'visible';
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: fakeWindow });
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: fakeDocument });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage });
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: sessionStorage });
+    vi.doMock('../src/sync-orchestrator.js', () => ({
+      syncConfiguredServers: vi.fn().mockResolvedValue({
+        pulled: 2,
+        pushed: 1,
+        applied: 2,
+        conflicts: 0,
+        skipped: 0,
+        invalid: 0,
+        pending: 0,
+        rounds: 1,
+        converged: true,
+        endpoints: [{ id: 'cloud', alias: '公网同步' }],
+        finishedAt: '2026-12-14T12:30:00.000Z',
+      }),
+    }));
+    const { initializeLedgerKey } = await import('../src/ledger-key-vault.js');
+    const ledgerId = 'ledger_summary_test_01';
+    await initializeLedgerKey(ledgerId, 'ledger-passphrase');
+    const { getNextScheduledSyncAt, installSyncLifecycle, runLifecycleSync } = await import('../src/background-sync.js');
+    const { clearSyncConfiguration, loadLastSyncSummary } = await import('../src/sync-config.js');
+
+    await runLifecycleSync({} as never, 'write');
+    expect(loadLastSyncSummary()).toEqual({
+      reason: 'write',
+      pulled: 2,
+      pushed: 1,
+      applied: 2,
+      conflicts: 0,
+      rounds: 1,
+      converged: true,
+      errors: [],
+      finishedAt: '2026-12-14T12:30:00.000Z',
+    });
+
+    const before = Date.now();
+    const cleanup = installSyncLifecycle({ getLedgerId: async () => ledgerId } as never, () => undefined, async () => null);
+    try {
+      const next = getNextScheduledSyncAt();
+      expect(next).not.toBeNull();
+      const nextMs = Date.parse(next!);
+      expect(nextMs).toBeGreaterThanOrEqual(before + 5 * 60_000 - 1_000);
+      expect(nextMs).toBeLessThanOrEqual(before + 5 * 60_000 + 5_000);
+    } finally {
+      cleanup();
+    }
+    expect(getNextScheduledSyncAt()).toBeNull();
+
+    clearSyncConfiguration();
+    expect(loadLastSyncSummary()).toBeNull();
+  });
+
+  it('formats sync trigger labels, transfer summaries, and resolves latest recorded sync time', async () => {
+    const { formatSyncTransferSummary, latestRecordedSyncIso, syncTriggerLabel } = await import('../src/screens/sync/sync-activity.js');
+
+    expect(syncTriggerLabel('write')).toBe('记账写入自动同步');
+    expect(syncTriggerLabel('manual')).toBe('手动同步');
+    expect(formatSyncTransferSummary({
+      reason: 'write',
+      pulled: 0,
+      pushed: 0,
+      applied: 0,
+      conflicts: 0,
+      rounds: 1,
+      converged: true,
+      errors: [],
+      finishedAt: '2026-12-14T12:00:00.000Z',
+    })).toBe('无新增拉取或推送');
+    expect(formatSyncTransferSummary({
+      reason: 'interval',
+      pulled: 3,
+      pushed: 1,
+      applied: 2,
+      conflicts: 1,
+      rounds: 2,
+      converged: false,
+      errors: ['超时'],
+      finishedAt: '2026-12-14T12:05:00.000Z',
+    })).toBe('拉取 3 条 · 推送 1 条 · 应用 2 条 · 冲突 1 条 · 1 项错误');
+
+    const latest = latestRecordedSyncIso(
+      {
+        reason: 'write',
+        pulled: 0,
+        pushed: 1,
+        applied: 0,
+        conflicts: 0,
+        rounds: 1,
+        converged: true,
+        errors: [],
+        finishedAt: '2026-12-14T12:00:00.000Z',
+      },
+      [
+        {
+          id: 'p1', alias: 'A', baseUrl: 'https://a.example.com', alternateUrls: [],
+          username: 'u', enabled: true, status: 'online', lastSyncAt: '2026-12-14T12:10:00.000Z',
+        },
+        {
+          id: 'p2', alias: 'B', baseUrl: 'https://b.example.com', alternateUrls: [],
+          username: 'u', enabled: false, status: 'online', lastSyncAt: '2026-12-14T12:20:00.000Z',
+        },
+      ],
+    );
+    expect(latest).toBe('2026-12-14T12:10:00.000Z');
+  });
+
+  it('counts unique pending push commits across enabled bound profiles', async () => {
+    const { countPendingPushCommits } = await import('../src/screens/sync/sync-activity.js');
+    const store = {
+      commitsPendingForReplica: vi.fn(async (key: string) => (
+        key.includes('srv-1')
+          ? [{ commitId: 'c1' }, { commitId: 'c2' }]
+          : [{ commitId: 'c2' }, { commitId: 'c3' }]
+      )),
+    };
+
+    expect(await countPendingPushCommits(store as never, [])).toBeNull();
+    expect(await countPendingPushCommits(store as never, [
+      {
+        id: 'p1', alias: 'A', baseUrl: 'https://a.example.com', alternateUrls: [],
+        username: 'u', enabled: true, status: 'online',
+        serverId: 'srv-1', replicaId: 'rep-1', streamEpoch: 'ep-1', ledgerId: 'ledger-1',
+      },
+      {
+        id: 'p2', alias: 'B', baseUrl: 'https://b.example.com', alternateUrls: [],
+        username: 'u', enabled: true, status: 'online',
+        serverId: 'srv-2', replicaId: 'rep-2', streamEpoch: 'ep-2', ledgerId: 'ledger-1',
+      },
+    ])).toBe(3);
+  });
 });

@@ -44,4 +44,24 @@ describe('writes during lifecycle synchronization', () => {
     expect(f.runner).toHaveBeenCalledTimes(1);
     expect(f.applied).not.toHaveBeenCalled();
   });
+
+  it('flushes a pending debounced write immediately when the app hides', async () => {
+    const f = await fixture();
+    try {
+      f.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.runner).toHaveBeenCalledTimes(1);
+
+      f.write();
+      expect(f.runner).toHaveBeenCalledTimes(1);
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(f.runner).toHaveBeenCalledTimes(2);
+      expect(f.runner.mock.calls[1]?.[1]).toBe('write');
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(f.runner).toHaveBeenCalledTimes(2);
+    } finally { f.dispose(); }
+  });
 });

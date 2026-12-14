@@ -6,7 +6,9 @@ import {
   loadAutoSync,
   loadSyncConnections,
   patchSavedSyncConnection,
+  saveLastSyncSummary,
   SYNC_CONFIG_CHANGED_EVENT,
+  type SyncActivitySummary,
 } from './sync-config.js';
 import { syncConfiguredServers } from './sync-orchestrator.js';
 import { runtimeLedgerCryptoSession } from './ledger-key-vault.js';
@@ -31,7 +33,26 @@ export interface LifecycleSyncResult {
 }
 
 export const SYNC_LIFECYCLE_RESULT_EVENT = 'zichan:sync-lifecycle-result';
+export const SYNC_SCHEDULE_CHANGED_EVENT = 'zichan:sync-schedule-changed';
 export const ATTACHMENT_SYNC_REQUEST_EVENT = 'zichan:attachment-sync-request';
+
+let nextScheduledSyncAt: string | null = null;
+
+export function getNextScheduledSyncAt(): string | null {
+  return nextScheduledSyncAt;
+}
+
+function setNextScheduledSyncAt(value: string | null): void {
+  if (nextScheduledSyncAt === value) return;
+  nextScheduledSyncAt = value;
+  globalThis.dispatchEvent?.(new CustomEvent(SYNC_SCHEDULE_CHANGED_EVENT, { detail: { nextScheduledSyncAt: value } }));
+}
+
+export function recordManualSyncSummary(summary: Omit<SyncActivitySummary, 'reason'>): SyncActivitySummary {
+  const full: SyncActivitySummary = { ...summary, reason: 'manual' };
+  saveLastSyncSummary(full);
+  return full;
+}
 
 export function requestBackgroundAttachmentSync(): void {
   globalThis.dispatchEvent?.(new CustomEvent(ATTACHMENT_SYNC_REQUEST_EVENT));
@@ -77,6 +98,17 @@ export function runLifecycleSync(store: SqlLedgerStore, reason: SyncLifecycleRea
       return messages.map((message) => `${row.alias}：${message}`);
     });
     result.finishedAt = synced.finishedAt;
+    saveLastSyncSummary({
+      reason: result.reason,
+      pulled: result.pulled,
+      pushed: result.pushed,
+      applied: result.applied,
+      conflicts: result.conflicts,
+      rounds: result.rounds,
+      converged: result.converged,
+      errors: result.errors,
+      finishedAt: result.finishedAt,
+    });
     if (result.converged && result.errors.length === 0) markStartupMilestone('background.syncCaughtUp');
     const deviceId = getDeviceId();
     registerSync(deviceId, deviceId, result.applied);
@@ -114,6 +146,13 @@ export function installSyncLifecycle(
   ]).sort((left, right) => String(left[0]).localeCompare(String(right[0]))));
   let lastAttachmentConfigSignature = attachmentConfigSignature();
   let pendingWrite = false;
+  let writeTimerPending = false;
+  const flushPendingWrite = () => {
+    if (!writeTimerPending) return;
+    writeTimerPending = false;
+    window.clearTimeout(writeTimer);
+    run('write');
+  };
   const scheduleAttachments = (delay: number) => {
     if (disposed || runner !== runLifecycleSync) return;
     window.clearTimeout(attachmentTimer);
@@ -215,14 +254,29 @@ export function installSyncLifecycle(
   const configureTimer = () => {
     window.clearInterval(timer);
     const config = loadAutoSync();
-    if (config.enabled) timer = window.setInterval(() => {
-      attachmentComplete.clear();
-      run('interval');
-    }, config.minutes * 60_000);
+    if (config.enabled) {
+      const intervalMs = config.minutes * 60_000;
+      setNextScheduledSyncAt(new Date(Date.now() + intervalMs).toISOString());
+      timer = window.setInterval(() => {
+        setNextScheduledSyncAt(new Date(Date.now() + intervalMs).toISOString());
+        attachmentComplete.clear();
+        run('interval');
+      }, intervalMs);
+    } else {
+      setNextScheduledSyncAt(null);
+    }
   };
   const onOnline = () => { attachmentComplete.clear(); run('online'); };
   const onVisibility = () => {
-    if (document.visibilityState === 'visible') { attachmentComplete.clear(); run('foreground'); }
+    if (document.visibilityState === 'visible') {
+      attachmentComplete.clear();
+      run('foreground');
+    } else if (document.visibilityState === 'hidden') {
+      flushPendingWrite();
+    }
+  };
+  const onPageHide = () => {
+    flushPendingWrite();
   };
   const onCredentials = () => {
     attachmentComplete.clear();
@@ -238,7 +292,11 @@ export function installSyncLifecycle(
       attachmentRescanNeeded = true;
       if (running) { pendingWrite = true; return; }
       window.clearTimeout(writeTimer);
-      writeTimer = window.setTimeout(() => run('write'), 1_500);
+      writeTimerPending = true;
+      writeTimer = window.setTimeout(() => {
+        writeTimerPending = false;
+        run('write');
+      }, 500);
     })
     : () => undefined;
   const onConfig = (event: Event) => {
@@ -259,6 +317,7 @@ export function installSyncLifecycle(
   configureTimer();
   queueMicrotask(() => run('startup'));
   window.addEventListener('online', onOnline);
+  window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener(CREDENTIALS_CHANGED_EVENT, onCredentials);
   window.addEventListener(SYNC_CONFIG_CHANGED_EVENT, onConfig);
@@ -266,12 +325,15 @@ export function installSyncLifecycle(
   return () => {
     disposed = true;
     pendingWrite = false;
+    writeTimerPending = false;
+    setNextScheduledSyncAt(null);
     window.clearInterval(timer);
     window.clearTimeout(credentialTimer);
     window.clearTimeout(writeTimer);
     window.clearTimeout(attachmentTimer);
     unsubscribeWrites();
     window.removeEventListener('online', onOnline);
+    window.removeEventListener('pagehide', onPageHide);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener(CREDENTIALS_CHANGED_EVENT, onCredentials);
     window.removeEventListener(SYNC_CONFIG_CHANGED_EVENT, onConfig);

@@ -82,6 +82,28 @@ export interface AutoSyncConfig {
   minutes: number;
 }
 
+export type SyncTriggerReason =
+  | 'startup'
+  | 'interval'
+  | 'online'
+  | 'foreground'
+  | 'credentials'
+  | 'write'
+  | 'attachment-catalog'
+  | 'manual';
+
+export interface SyncActivitySummary {
+  reason: SyncTriggerReason;
+  pulled: number;
+  pushed: number;
+  applied: number;
+  conflicts: number;
+  rounds: number;
+  converged: boolean;
+  errors: string[];
+  finishedAt: string;
+}
+
 interface SyncConnectionDocument {
   version: 1;
   servers: SharedSyncServer[];
@@ -91,6 +113,7 @@ interface SyncConnectionDocument {
 export const SYNC_CONNECTIONS_KEY = 'zichan.sync.connections.v1';
 export const SESSION_CREDENTIALS_KEY = 'zichan.sync.connectionCredentials.v1';
 export const AUTO_SYNC_KEY = 'zichan.sync.auto.v1';
+export const LAST_SYNC_SUMMARY_KEY = 'zichan.sync.lastSummary.v1';
 export const SYNC_CONFIG_CHANGED_EVENT = 'zichan:sync-config-changed';
 
 function newId(): string {
@@ -448,10 +471,46 @@ export function saveAutoSync(config: AutoSyncConfig): void {
   globalThis.dispatchEvent?.(new CustomEvent(SYNC_CONFIG_CHANGED_EVENT, { detail: { kind: 'auto' } }));
 }
 
+const VALID_SYNC_TRIGGER_REASONS = new Set<SyncTriggerReason>([
+  'startup', 'interval', 'online', 'foreground', 'credentials', 'write', 'attachment-catalog', 'manual',
+]);
+
+export function loadLastSyncSummary(): SyncActivitySummary | null {
+  try {
+    const raw = accountLocalStorage?.getItem(LAST_SYNC_SUMMARY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SyncActivitySummary>;
+    if (!parsed || typeof parsed.finishedAt !== 'string' || !parsed.finishedAt.trim()) return null;
+    if (!parsed.reason || !VALID_SYNC_TRIGGER_REASONS.has(parsed.reason)) return null;
+    return {
+      reason: parsed.reason,
+      pulled: Number.isFinite(parsed.pulled) ? Number(parsed.pulled) : 0,
+      pushed: Number.isFinite(parsed.pushed) ? Number(parsed.pushed) : 0,
+      applied: Number.isFinite(parsed.applied) ? Number(parsed.applied) : 0,
+      conflicts: Number.isFinite(parsed.conflicts) ? Number(parsed.conflicts) : 0,
+      rounds: Number.isFinite(parsed.rounds) ? Number(parsed.rounds) : 0,
+      converged: Boolean(parsed.converged),
+      errors: Array.isArray(parsed.errors) ? parsed.errors.filter((item): item is string => typeof item === 'string') : [],
+      finishedAt: parsed.finishedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastSyncSummary(summary: SyncActivitySummary): void {
+  try {
+    accountLocalStorage?.setItem(LAST_SYNC_SUMMARY_KEY, JSON.stringify(summary));
+  } catch {
+    // Best-effort status cache; never block sync completion on localStorage quota.
+  }
+}
+
 /** Clear all ledger-bound synchronization settings and ephemeral sessions. */
 export function clearSyncConfiguration(): void {
   accountLocalStorage?.removeItem(SYNC_CONNECTIONS_KEY);
   accountLocalStorage?.removeItem(AUTO_SYNC_KEY);
+  accountLocalStorage?.removeItem(LAST_SYNC_SUMMARY_KEY);
   accountSessionStorage?.removeItem(SESSION_CREDENTIALS_KEY);
   globalThis.dispatchEvent?.(new CustomEvent(SYNC_CONFIG_CHANGED_EVENT, { detail: { kind: 'reset' } }));
 }

@@ -49,10 +49,17 @@ import { InvalidCommitsCard } from './sync/InvalidCommitsCard.js';
 import { SyncSection } from './sync/SyncSection.js';
 import { SyncWizardPanel, WIZARD_MODES, wizardPatch, type WizardMode } from './sync/SyncWizardPanel.js';
 import {
+  countPendingPushCommits,
+  formatSyncTransferSummary,
+  latestRecordedSyncIso,
+  syncTriggerLabel,
+} from './sync/sync-activity.js';
+import {
   buildSyncBaseUrl as buildBaseUrl,
   buildSyncUrlFromParts,
   isDeviceLocalSyncUrl,
   loadAutoSync,
+  loadLastSyncSummary,
   loadSyncConnections,
   mergeSyncUrlScopes,
   newSyncConnection as newProfile,
@@ -62,6 +69,7 @@ import {
   saveSyncConnections,
   syncAddressPresetUrl,
   type ServerCredential,
+  type SyncActivitySummary,
   type SyncConnection,
   type SyncProtocol as Protocol,
   type SyncUrlParts,
@@ -78,7 +86,14 @@ import {
   unlockCredentialVault,
   type CredentialVaultState,
 } from '../credential-vault.js';
-import { requestBackgroundAttachmentSync, SYNC_LIFECYCLE_RESULT_EVENT, type LifecycleSyncResult } from '../background-sync.js';
+import {
+  getNextScheduledSyncAt,
+  recordManualSyncSummary,
+  requestBackgroundAttachmentSync,
+  SYNC_LIFECYCLE_RESULT_EVENT,
+  SYNC_SCHEDULE_CHANGED_EVENT,
+  type LifecycleSyncResult,
+} from '../background-sync.js';
 import { syncConfiguredServers, type ConfiguredSyncEndpoint, type ConfiguredSyncResult } from '../sync-orchestrator.js';
 import { ATTACHMENT_BATCH_EVENT, ATTACHMENT_TRANSFER_PROGRESS_EVENT,
   type AttachmentBatchResult, type AttachmentTransferProgress } from '../attachment-sync.js';
@@ -185,7 +200,13 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
   const [removeTarget, setRemoveTarget] = useState<string>();
   const [removeWarning, setRemoveWarning] = useState('');
   useEffect(() => () => { loginFeedbackGeneration.current++; operations.current.cancelAll(); }, []);
-  const [lastSyncAt, setLastSyncAt] = useState('');
+  const [lastSyncSummary, setLastSyncSummary] = useState<SyncActivitySummary | null>(() => loadLastSyncSummary());
+  const [lastSyncAt, setLastSyncAt] = useState(() => {
+    const iso = latestRecordedSyncIso(lastSyncSummary, profiles);
+    return iso ? formatDateTime(iso) : '';
+  });
+  const [nextSyncAt, setNextSyncAt] = useState<string | null>(() => getNextScheduledSyncAt());
+  const [pendingPushCount, setPendingPushCount] = useState<number | null>(null);
   const [syncNotice, setSyncNotice] = useState('');
   const [mergeNotice, setMergeNotice] = useState('');
   const [endpointRows, setEndpointRows] = useState<ConfiguredSyncEndpoint[]>([]);
@@ -1001,6 +1022,19 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       const mergedProfiles = mergeSharedSyncDirectory(loadSyncConnections(), sharedServers);
       lastSavedDirectorySignature.current = JSON.stringify(sharedDirectoryFromConnections(mergedProfiles));
       setProfiles(mergedProfiles);
+      const manualErrors = res.endpoints.flatMap((row) => [row.error, row.attachments?.error, row.verificationIssue]
+        .filter((value): value is string => Boolean(value))
+        .map((value) => `${row.alias}：${value}`));
+      setLastSyncSummary(recordManualSyncSummary({
+        pulled: res.pulled,
+        pushed: res.pushed,
+        applied: res.applied,
+        conflicts: res.conflicts,
+        rounds: res.rounds,
+        converged: res.converged,
+        errors: manualErrors,
+        finishedAt: res.finishedAt,
+      }));
       setLastSyncAt(formatDateTime(res.finishedAt));
       if (!isBrowserBridge) requestBackgroundAttachmentSync();
       if (res.endpoints.some((row) => row.error || row.attachments?.error || row.verificationIssue)) {
@@ -1122,8 +1156,18 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
   }
 
   useEffect(() => {
+    const onSchedule = () => setNextSyncAt(getNextScheduledSyncAt());
+    onSchedule();
+    window.addEventListener(SYNC_SCHEDULE_CHANGED_EVENT, onSchedule);
+    return () => {
+      window.removeEventListener(SYNC_SCHEDULE_CHANGED_EVENT, onSchedule);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!autoSyncEnabled) {
       setAutoSyncStatus('未启用');
+      setNextSyncAt(null);
       return;
     }
     const ready = ledgerKey.unlocked && profiles.some((profile) => profile.enabled && profile.username.trim() && hasAccountSession(credentials[profile.id]));
@@ -1142,6 +1186,17 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       setAutoSyncStatus(detail.errors.length
         ? `自动同步部分失败 · ${detail.finishedAt ? new Date(detail.finishedAt).toLocaleTimeString() : ''}`
         : `上次自动同步 ${new Date(detail.finishedAt).toLocaleTimeString()}`);
+      setLastSyncSummary({
+        reason: detail.reason,
+        pulled: detail.pulled,
+        pushed: detail.pushed,
+        applied: detail.applied,
+        conflicts: detail.conflicts,
+        rounds: detail.rounds,
+        converged: detail.converged,
+        errors: detail.errors,
+        finishedAt: detail.finishedAt,
+      });
       setLastSyncAt(formatDateTime(detail.finishedAt));
       setDevices(listDevices());
       void Promise.all([
@@ -1169,6 +1224,28 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
       window.removeEventListener(ATTACHMENT_TRANSFER_PROGRESS_EVENT, onAttachmentTransfer);
     };
   }, [autoSyncEnabled, autoSyncMinutes, credentials, ledgerKey.unlocked, profiles, store, vault.kind, vault.unlocked]);
+
+  useEffect(() => {
+    const iso = latestRecordedSyncIso(lastSyncSummary, profiles);
+    if (iso && !lastSyncAt) setLastSyncAt(formatDateTime(iso));
+  }, [lastSyncAt, lastSyncSummary, profiles]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refreshPendingPush = () => {
+      void countPendingPushCommits(store, profiles)
+        .then((count) => { if (!cancelled) setPendingPushCount(count); })
+        .catch(() => undefined);
+    };
+    refreshPendingPush();
+    const unsubscribe = typeof store.subscribe === 'function' ? store.subscribe(refreshPendingPush) : () => undefined;
+    window.addEventListener(SYNC_LIFECYCLE_RESULT_EVENT, refreshPendingPush);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      window.removeEventListener(SYNC_LIFECYCLE_RESULT_EVENT, refreshPendingPush);
+    };
+  }, [profiles, store, lastSyncSummary]);
 
   async function checkAfterConflictResolution() {
     const first = await checkConsistency(store);
@@ -1876,6 +1953,40 @@ export function Sync({ theme, mode, resolvedMode, setTheme, setMode, section, on
                 </div>
               )}
             </div>
+            {enabledProfiles.length > 0 && (
+              <div className="zc-sync-activity-bar">
+                <div className="zc-sync-activity-item">
+                  <span className="zc-sync-activity-key">本机待推送</span>
+                  <span className={`zc-sync-activity-value${pendingPushCount && pendingPushCount > 0 ? ' is-warning' : ''}`}>
+                    {pendingPushCount === null
+                      ? '—'
+                      : pendingPushCount > 0
+                        ? `${pendingPushCount} 条（尚未推送到服务器）`
+                        : '0 条（已全部推送）'}
+                  </span>
+                </div>
+                <div className="zc-sync-activity-item">
+                  <span className="zc-sync-activity-key">上次同步</span>
+                  <span className="zc-sync-activity-value">{lastSyncAt || '尚未同步'}</span>
+                </div>
+                <div className="zc-sync-activity-item">
+                  <span className="zc-sync-activity-key">最近传输</span>
+                  <span className="zc-sync-activity-value">
+                    {lastSyncSummary
+                      ? `${syncTriggerLabel(lastSyncSummary.reason)} · ${formatSyncTransferSummary(lastSyncSummary)}`
+                      : lastSyncAt ? '已与服务器核对' : '暂无同步记录'}
+                  </span>
+                </div>
+                <div className="zc-sync-activity-item">
+                  <span className="zc-sync-activity-key">下次定时同步</span>
+                  <span className="zc-sync-activity-value">
+                    {autoSyncEnabled
+                      ? (nextSyncAt ? `${formatDateTime(nextSyncAt)}（记账后约 0.5 秒自动推送，切后台立即补推）` : `每 ${autoSyncMinutes} 分钟（记账后约 0.5 秒自动推送，切后台立即补推）`)
+                      : '已关闭'}
+                  </span>
+                </div>
+              </div>
+            )}
             {syncNotice && (
               <div className={`zc-sync-notice${syncNotice.includes('没有启用') || syncNotice.includes('失败') ? ' is-negative' : ''}`}>
                 {syncNotice}
