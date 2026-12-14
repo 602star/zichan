@@ -918,8 +918,8 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
       {section !== 'ledger' && section !== 'appearance' && (
         <>
           {section === 'device' && <section aria-label="当前设备" className="zc-settings-stack">
-            <MobileDisclosure title="当前设备与权限">
             <ClientUpdatePanel />
+            <MobileDisclosure title="当前设备与权限">
             <div>
               <h2 className="zc-section-title">当前设备</h2>
               <p className="zc-caption">这里是当前浏览器或桌面应用正在使用的账本，以及保存在本机的备份。</p>

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { formatDateTime } from '../format.js';
 import { Channel } from '@tauri-apps/api/core';
+import { clientVersion } from '../client-identity.js';
 import { isTauriRuntime, tauriInvoke } from '../tauri.js';
+import { assessWebVersion, compareSemver, fetchServerHealthVersion, readShellVersion } from '../version-check.js';
 interface ClientUpdateInfo {
   enabled: boolean;
   mode: string;
@@ -54,8 +56,83 @@ function reconcileHistory(currentVersion: string): UpdateAttempt[] {
   return changed;
 }
 
+function WebVersionPanel() {
+  const currentVersion = clientVersion();
+  const shellVersion = readShellVersion();
+  const [serverVersion, setServerVersion] = useState<string | null>(null);
+  const [swWaiting, setSwWaiting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState('');
+
+  const checkWeb = async () => {
+    setChecking(true);
+    try {
+      const [health, registration] = await Promise.all([
+        fetchServerHealthVersion(),
+        'serviceWorker' in navigator
+          ? navigator.serviceWorker.getRegistration().then(async (reg) => {
+            if (reg) await reg.update().catch(() => undefined);
+            return reg;
+          }).catch(() => undefined)
+          : Promise.resolve(undefined),
+      ]);
+      setServerVersion(health?.version ?? null);
+      setSwWaiting(Boolean(registration?.waiting));
+      setCheckedAt(formatDateTime(new Date()));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => { void checkWeb(); }, []);
+
+  const applyWebUpdate = async () => {
+    try {
+      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'ZICHAN_SKIP_WAITING' });
+        window.setTimeout(() => window.location.reload(), 250);
+        return;
+      }
+    } catch {
+      // Fall back to direct reload below.
+    }
+    window.location.reload();
+  };
+
+  const assessment = assessWebVersion({ currentVersion, serverVersion, swWaiting });
+  return <section className="zc-card" aria-label="应用版本更新">
+    <h2 className="zc-section-title">应用版本与更新</h2>
+    <p className="zc-caption">
+      当前版本 {currentVersion} · 网页版
+      {shellVersion ? ` · 离线壳 ${shellVersion.slice(0, 8)}` : ''}
+      {serverVersion ? ` · 服务器最新版本 ${serverVersion}` : ''}
+      {checkedAt ? ` · 检查于 ${checkedAt}` : ''}
+    </p>
+    <p style={assessment.status === 'update' ? { color: 'var(--accent)', fontWeight: 'var(--fw-medium)' } : undefined}>
+      {assessment.label}
+    </p>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
+      <button type="button" className="zc-btn" disabled={checking} onClick={() => { void checkWeb(); }}>
+        {checking ? '正在检查…' : '检查更新'}
+      </button>
+      {assessment.status === 'update' ? (
+        <button type="button" className="zc-btn zc-btn--primary" disabled={checking} onClick={() => { void applyWebUpdate(); }}>
+          立即刷新更新
+        </button>
+      ) : null}
+    </div>
+  </section>;
+}
+
 export function ClientUpdatePanel() {
+  if (!isTauriRuntime()) return <WebVersionPanel />;
+  return <NativeClientUpdatePanel />;
+}
+
+function NativeClientUpdatePanel() {
   const [info, setInfo] = useState<ClientUpdateInfo>();
+  const [serverVersion, setServerVersion] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState<{ received: number; total?: number; stage: string }>({ received: 0, stage: '' });
@@ -65,17 +142,19 @@ export function ClientUpdatePanel() {
   const check = async () => {
     setChecking(true); setError(''); setOutcome(''); setInfo(undefined);
     try {
-      const request = tauriInvoke<ClientUpdateInfo>('client_update_check');
-      if (request) {
-        const next = await request;
+      const [next, health] = await Promise.all([
+        tauriInvoke<ClientUpdateInfo>('client_update_check') ?? Promise.resolve(undefined),
+        fetchServerHealthVersion().catch(() => null),
+      ]);
+      setServerVersion(health?.version ?? null);
+      if (next) {
         setInfo(next);
         setHistory(reconcileHistory(next.currentVersion));
       }
     } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
     finally { setChecking(false); }
   };
-  useEffect(() => { if (isTauriRuntime()) void check(); }, []);
-  if (!isTauriRuntime()) return null;
+  useEffect(() => { void check(); }, []);
   const install = async () => {
     if (!info?.targetVersion) return;
     setInstalling(true); setError(''); setOutcome(''); setProgress({ received: 0, stage: '准备下载' });
@@ -106,11 +185,23 @@ export function ClientUpdatePanel() {
     }
     finally { setInstalling(false); }
   };
+  const currentVersion = info?.currentVersion || clientVersion();
+  const latestKnownVersion = info?.targetVersion ?? serverVersion;
+  const serverAhead = Boolean(
+    !info?.targetVersion && serverVersion && compareSemver(currentVersion, serverVersion) === -1,
+  );
   return <section className="zc-card" aria-label="应用版本更新" >
-    <h2 className="zc-section-title">应用版本更新</h2>
-    <p className="zc-caption">当前版本 {info?.currentVersion ?? '读取中'} · {info?.mode === 'portable' ? 'Windows 便携版' : info?.mode === 'installed' ? 'Windows 安装版' : info?.mode === 'android' ? 'Android' : info?.mode === 'ios' ? 'iOS' : 'Linux 原生版'}</p>
+    <h2 className="zc-section-title">应用版本与更新</h2>
+    <p className="zc-caption">
+      当前版本 {currentVersion} · {info?.mode === 'portable' ? 'Windows 便携版' : info?.mode === 'installed' ? 'Windows 安装版' : info?.mode === 'android' ? 'Android' : info?.mode === 'ios' ? 'iOS' : '原生版'}
+      {latestKnownVersion ? ` · 最新版本 ${latestKnownVersion}` : ''}
+    </p>
     {info?.reason ? <p className="zc-caption">{info.reason}</p> : null}
-    {info?.targetVersion ? <p>发现新版本 {info.targetVersion}{info.notes ? ` · ${info.notes}` : ''}</p> : info?.enabled && !error ? <p>当前已是最新的可用版本。</p> : null}
+    {info?.targetVersion
+      ? <p style={{ color: 'var(--accent)', fontWeight: 'var(--fw-medium)' }}>发现新版本 {info.targetVersion}{info.notes ? ` · ${info.notes}` : ''}</p>
+      : serverAhead
+        ? <p style={{ color: 'var(--accent)', fontWeight: 'var(--fw-medium)' }}>当前服务器版本为 {serverVersion}，高于本机应用版本（{currentVersion}），建议获取新版安装包升级。</p>
+        : info?.enabled && !error ? <p>当前已是最新的可用版本。</p> : null}
     {error ? <p role="alert" style={{ color: 'var(--negative)' }}>{error}</p> : null}
     {outcome ? <p role="status">{outcome}</p> : null}
     {installing ? <div role="status" style={{ marginBottom: 'var(--sp-3)' }}>
