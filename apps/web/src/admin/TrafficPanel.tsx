@@ -1,3 +1,4 @@
+import { useEffect, type ReactNode } from 'react';
 import type { AdminClient } from './client.js';
 import { MetricLineChart } from './chart.js';
 import { Badge, Button, DataTable, InfoDisclosure, Loading, Panel, Stat, usePolling, useResource, when } from './ui.js';
@@ -20,23 +21,25 @@ function countryName(code: string | null): string {
 
 const shortTime = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集';
 
-export function TrafficPanel({ client, range, windowQuery = `range=${range}`, paused = false, country = '', onCountry }: { client: AdminClient; range: string; windowQuery?: string; paused?: boolean; country?: string; onCountry?: (country: string) => void }) {
+export function TrafficPanel({ client, range, windowQuery = `range=${range}`, paused = false, refreshTick = 0, onHeaderMeta, country = '', onCountry }: { client: AdminClient; range: string; windowQuery?: string; paused?: boolean; refreshTick?: number; onHeaderMeta?: (meta: ReactNode) => void; country?: string; onCountry?: (country: string) => void }) {
   const resource = useResource(() => client.request<Traffic>(`/traffic?${windowQuery}&country=${encodeURIComponent(country)}`), [windowQuery, country]);
   usePolling(resource.reload, 30000, !paused);
+  useEffect(() => { if (refreshTick > 0) resource.reload(); }, [refreshTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = resource.data;
-  return <section className="zc-admin-monitor-section">
-    <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
-    <div className="zc-admin-ops-provenance" role="status">
-      <Badge tone={resource.stale ? 'warn' : 'muted'}>{resource.stale ? '数据过期' : data?.dataAsOf ? '采样已更新' : '未采集'}</Badge>
-      <span>最近页面事件：{shortTime(data?.dataAsOf)}</span>
-      {country ? <Button onClick={() => onCountry?.('')}>清除地区：{countryName(country === 'unknown' ? null : country)}</Button> : null}
+  useEffect(() => {
+    onHeaderMeta?.(<>
+      <Badge tone={resource.stale ? 'warn' : 'muted'}>{resource.stale ? '数据过期' : data?.dataAsOf ? '已更新' : '未采集'}</Badge>
+      <span>{shortTime(data?.dataAsOf)}</span>
       <InfoDisclosure label="口径与来源">
         <p>数据源：{data?.source ?? '等待采集'} · 窗口：{data ? `${when(data.from)} 至 ${when(data.until)}` : '等待统计'} · 响应：{when(data?.generatedAt)}</p>
         <p>统计本站网页入口和管理页面切换；UV 按浏览器标识去重（清除存储或跨设备会重新计数），活跃基于页面浏览估算，不等于实时在线人数。已排除常见 Bot User-Agent 和健康探针。</p>
         {data?.note ? <p>{data.note}</p> : null}
       </InfoDisclosure>
-    </div>
-    <Panel title="页面访问" action={<Button onClick={resource.reload}>刷新</Button>}>
+    </>);
+  }, [resource.data, resource.stale, onHeaderMeta]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <section className="zc-admin-monitor-section">
+    <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
+    <Panel title="页面访问" action={country ? <Button onClick={() => onCountry?.('')}>清除地区：{countryName(country === 'unknown' ? null : country)}</Button> : undefined}>
       <div className="zc-admin-ops-band">
         <Stat label="PV · 页面访问" value={data ? String(data.pv) : '暂无数据'} />
         <Stat label="UV · 去重浏览器" value={data ? String(data.uv) : '暂无数据'} />

@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-20 — 统一管理后台页头刷新控件、靠左标签对齐与搜索焦点间距
+
+- **背景**：日志页搜索框与下方时间条间距为 0，聚焦外框容易压住下方控件；日志 6 标签被旧 CSS 拉成等分全宽，与运维页靠左紧凑标签不一致；各页面的「刷新」「暂停自动刷新」与状态胶囊分散在页头左侧、时间条下方和子面板内部。
+- **改动**：
+  - 样式统一：`apps/web/src/admin/admin.css` 为 `.zc-admin-log-quick-query` 增加 `12px` 底部间距，将输入/选择控件焦点态改为贴边朱色边框 + 2px 浅朱光晕（不外溢压住相邻控件）；移除桌面端 `.zc-admin-log-nav` 的 6 等分网格覆盖，使全后台标签统一靠左紧凑对齐（窄屏保持网格适配），并清理已废弃的 `.zc-admin-log-provenance` 等死样式。
+  - 页头与刷新控件统一：`apps/web/src/admin/ui.tsx` 新增共用 `RefreshControls`（`[刷新]` + 可选 `[自动刷新：30s / 已暂停]`）；`OperationsPage`、`TrafficPanel`、`StartupTimingPanel`、`DatabaseDiagnostics`、`MonitorPage`、`OverviewPage` 统一将状态胶囊、最近时间与「口径与来源」折叠收进页头左侧，将刷新与自动刷新开关统一收进页头右侧，移除时间条下方和子面板中散落的重复刷新按钮。
+  - 其余列表页：`UsersPage`、`SessionsPage`、`InvitesPage`、`JobsPage`、`SyncPage`、`StoragePage`、`AlertsPage` 统一去掉冗长页头副标题与操作指南提示，并将 `[刷新]` 统一置于页头右侧操作区首位。
+- **验证**：`npm run typecheck -w @zichan/web` 与 `npm test -w @zichan/web` 全部通过。
+
 ## 2026-12-20 — 管理后台全列表与日志支持总页数展示及手动跳页
 
 - **背景**：后台所有 7 个分页列表（用户、会话、邀请码、任务、同步事件、备份记录、6 类日志工作区）此前仅使用纯游标分页，无法查看总条数/总页数，也不能手动跳转页码。

@@ -252,6 +252,28 @@ export function InfoDisclosure({ label = '口径与来源', children }: { label?
   return <details className="zc-admin-disclosure"><summary>{label}</summary><div>{children}</div></details>;
 }
 
+export function RefreshControls({ onRefresh, paused, onTogglePause, intervalLabel = '30s' }: {
+  onRefresh: () => void;
+  paused?: boolean;
+  onTogglePause?: () => void;
+  intervalLabel?: string;
+}) {
+  return (
+    <>
+      <Button onClick={onRefresh}>刷新</Button>
+      {onTogglePause ? (
+        <Button
+          aria-pressed={Boolean(paused)}
+          onClick={onTogglePause}
+          title={paused ? '点击恢复自动刷新' : `每 ${intervalLabel} 自动刷新，点击暂停`}
+        >
+          {paused ? '自动刷新：已暂停' : `自动刷新：${intervalLabel}`}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 export function FilterBar({ children, note }: { children: ReactNode; note?: string }) {
   return <section id={sectionId('筛选')} className="zc-admin-filterbar" aria-label="筛选">
     {children}

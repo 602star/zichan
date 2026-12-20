@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AdminClient } from './client.js';
 import { MetricLineChart } from './chart.js';
 import { MetricTile } from './MetricTile.js';
@@ -7,7 +7,7 @@ import { TrafficPanel } from './TrafficPanel.js';
 import { DatabaseDiagnostics } from './DatabaseDiagnostics.js';
 import { TrendTimeRange, trendQuery } from './TrendTimeRange.js';
 import { WorkspaceTabs } from './WorkspaceTabs.js';
-import { Badge, Button, DataTable, InfoDisclosure, Loading, Notice, PageHeader, Panel, Stat, bytes, usePolling, useResource, when } from './ui.js';
+import { Badge, Button, DataTable, InfoDisclosure, Loading, Notice, PageHeader, Panel, RefreshControls, Stat, bytes, usePolling, useResource, when } from './ui.js';
 
 interface Envelope<T> {
   data: T;
@@ -40,8 +40,22 @@ const ms = (value: number | null | undefined) => value == null ? '未采集' : `
 const percent = (value: number | null | undefined) => value == null ? '—' : `${(value * 100).toFixed(2)}%`;
 const shortTime = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集';
 
+function samplingHeaderMeta(meta?: Envelope<unknown>['meta'], stale = false, details?: ReactNode): ReactNode {
+  return <>
+    <Badge tone={!meta || meta.stale || stale ? 'warn' : 'muted'}>{!meta?.dataAsOf ? '未采集' : meta.stale || stale ? '数据过期' : '已更新'}</Badge>
+    <span>{shortTime(meta?.dataAsOf)}</span>
+    <InfoDisclosure label="口径与来源">
+      <p>数据源：{meta?.source ?? '等待连接'} · 时区：{Intl.DateTimeFormat().resolvedOptions().timeZone} · 采样：{when(meta?.dataAsOf)} · 响应：{when(meta?.generatedAt)}</p>
+      {details}
+    </InfoDisclosure>
+  </>;
+}
+
 export function OperationsPage({ client, view, query, navigate, role }: { client: AdminClient; view: View; query: URLSearchParams; navigate: (to: string) => void; role: string }) {
   const [paused, setPaused] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [headerMeta, setHeaderMeta] = useState<ReactNode>(null);
+  useEffect(() => { setHeaderMeta(null); }, [view]);
   const presets = view === 'startup' ? ['7d', '30d', '90d'] : view === 'requests' ? ['15m', '1h', '24h', '7d', '30d', '90d'] : ['1h', '24h', '7d', '30d', '90d'];
   const windowQuery = trendQuery(query, presets);
   const range = new URLSearchParams(windowQuery).get('range')!;
@@ -53,8 +67,11 @@ export function OperationsPage({ client, view, query, navigate, role }: { client
   return <>
     <PageHeader
       title={TITLES[view]}
-      meta={<span>{paused ? '自动刷新已暂停' : '每 30 秒刷新'}</span>}
-      actions={<Button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? '恢复自动刷新' : '暂停自动刷新'}</Button>}
+      meta={headerMeta}
+      actions={<>
+        <RefreshControls onRefresh={() => setRefreshTick((tick) => tick + 1)} paused={paused} onTogglePause={() => setPaused(!paused)} />
+        {view === 'database' ? <Button onClick={() => navigate('/storage')}>存储与备份</Button> : null}
+      </>}
     />
     {view !== 'database' && <WorkspaceTabs path={`/${view}`} query={query} navigate={navigate} />}
     {view === 'requests' || view === 'traffic' || view === 'startup' ? (
@@ -62,35 +79,27 @@ export function OperationsPage({ client, view, query, navigate, role }: { client
         <TrendTimeRange label="统计时间范围" query={query} presets={presets} maxDays={90} onChange={update} />
       </div>
     ) : null}
-    {view === 'requests' ? <RequestsPanel client={client} range={range} windowQuery={windowQuery} route={query.get('route') ?? ''} paused={paused} update={update} navigate={navigate} /> : null}
-    {view === 'traffic' ? <TrafficPanel client={client} range={range} windowQuery={windowQuery} paused={paused} country={query.get('country') ?? ''} onCountry={(country) => update({ country })} /> : null}
-    {view === 'startup' ? <StartupTimingPanel client={client} range={range === '30d' || range === '90d' ? range : '7d'} windowQuery={windowQuery} paused={paused} /> : null}
-    {view === 'database' ? <><DatabaseDiagnostics client={client} paused={paused} role={role} onJob={(id) => navigate(`/jobs?job=${encodeURIComponent(id)}`)} /><div style={{ marginTop: 12 }}><Button onClick={() => navigate('/storage')}>存储与备份</Button></div></> : null}
-    {view === 'collectors' ? <CollectorsPanel client={client} paused={paused} /> : null}
-    {view === 'host' ? <HostPanel client={client} paused={paused} /> : null}
+    {view === 'requests' ? <RequestsPanel client={client} range={range} windowQuery={windowQuery} route={query.get('route') ?? ''} paused={paused} refreshTick={refreshTick} onHeaderMeta={setHeaderMeta} update={update} navigate={navigate} /> : null}
+    {view === 'traffic' ? <TrafficPanel client={client} range={range} windowQuery={windowQuery} paused={paused} refreshTick={refreshTick} onHeaderMeta={setHeaderMeta} country={query.get('country') ?? ''} onCountry={(country) => update({ country })} /> : null}
+    {view === 'startup' ? <StartupTimingPanel client={client} range={range === '30d' || range === '90d' ? range : '7d'} windowQuery={windowQuery} paused={paused} refreshTick={refreshTick} onHeaderMeta={setHeaderMeta} /> : null}
+    {view === 'database' ? <DatabaseDiagnostics client={client} paused={paused} refreshTick={refreshTick} onHeaderMeta={setHeaderMeta} role={role} onJob={(id) => navigate(`/jobs?job=${encodeURIComponent(id)}`)} /> : null}
+    {view === 'collectors' ? <CollectorsPanel client={client} paused={paused} refreshTick={refreshTick} onHeaderMeta={setHeaderMeta} /> : null}
+    {view === 'host' ? <HostPanel client={client} paused={paused} refreshTick={refreshTick} onHeaderMeta={setHeaderMeta} /> : null}
   </>;
 }
 
-function Sampling({ meta, stale = false, details }: { meta?: Envelope<unknown>['meta']; stale?: boolean; details?: ReactNode }) {
-  return <div className="zc-admin-ops-provenance" role="status">
-    <Badge tone={!meta || meta.stale || stale ? 'warn' : 'muted'}>{!meta?.dataAsOf ? '未采集' : meta.stale || stale ? '数据过期' : '采样已更新'}</Badge>
-    <span>最近采样：{shortTime(meta?.dataAsOf)}</span>
-    <InfoDisclosure label="口径与来源">
-      <p>数据源：{meta?.source ?? '等待连接'} · 时区：{Intl.DateTimeFormat().resolvedOptions().timeZone} · 采样：{when(meta?.dataAsOf)} · 响应：{when(meta?.generatedAt)}</p>
-      {details}
-    </InfoDisclosure>
-  </div>;
-}
-
-function HostPanel({ client, paused }: { client: AdminClient; paused: boolean }) {
+function HostPanel({ client, paused, refreshTick = 0, onHeaderMeta }: { client: AdminClient; paused: boolean; refreshTick?: number; onHeaderMeta?: (meta: ReactNode) => void }) {
   const resource = useResource(() => client.request<Envelope<null | { active: boolean; targetStatus: string; failures: string[]; disk: null | { availableBytes: number; totalBytes: number; inodeAvailable: number; inodeTotal: number }; containers: { name: string; running: boolean; health: string; oomKilled: boolean; restartCount: number }[]; delivery: { status: string; code: string } }>>('/ops/host'), []);
   usePolling(resource.reload, 30000, !paused);
+  useEffect(() => { if (refreshTick > 0) resource.reload(); }, [refreshTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onHeaderMeta?.(samplingHeaderMeta(resource.data?.meta, resource.stale, <p>当前状态快照，不提供历史区间。探活来自独立宿主机进程；整台服务器宕机或断网仍需异机探测，Bark 受理不等于手机已展示通知。</p>));
+  }, [resource.data, resource.stale, onHeaderMeta]);
   const data = resource.data?.data;
   return <>
     <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
-    <Sampling meta={resource.data?.meta} stale={resource.stale} details={<p>当前状态快照，不提供历史区间。探活来自独立宿主机进程；整台服务器宕机或断网仍需异机探测，Bark 受理不等于手机已展示通知。</p>} />
     {!data ? <Notice tone="warn">未采集。请在 Linux 宿主机启用独立探活 timer，并将状态文件写入应用数据目录的 host-observability.json。未安装前无法报告容器停止、OOM 或进程退出告警。</Notice> : <>
-      <Panel title="宿主机探测" action={<Button onClick={resource.reload}>刷新探测</Button>}>
+      <Panel title="宿主机探测">
         <div className="zc-admin-ops-band">
           <Stat label="应用探活" value={resource.stale || resource.data?.meta.stale ? '数据过期' : data.targetStatus === 'healthy' ? '可应答' : '不可用'} tone={data.targetStatus === 'healthy' ? undefined : 'bad'} />
           <Stat label="磁盘可用空间" value={data.disk ? bytes(data.disk.availableBytes) : '未采集'} />
@@ -110,10 +119,18 @@ function HostPanel({ client, paused }: { client: AdminClient; paused: boolean })
   </>;
 }
 
-export function RequestsPanel({ client, range, windowQuery = `range=${range}`, route = '', paused = false, update, navigate }: { client: AdminClient; range: string; windowQuery?: string; route?: string; paused?: boolean; update?: (patch: Record<string, string>) => void; navigate: (to: string) => void }) {
+export function RequestsPanel({ client, range, windowQuery = `range=${range}`, route = '', paused = false, refreshTick = 0, onHeaderMeta, update, navigate }: { client: AdminClient; range: string; windowQuery?: string; route?: string; paused?: boolean; refreshTick?: number; onHeaderMeta?: (meta: ReactNode) => void; update?: (patch: Record<string, string>) => void; navigate: (to: string) => void }) {
   const resource = useResource(() => client.request<Envelope<Requests>>(`/ops/requests/summary?${windowQuery}&route=${encodeURIComponent(route)}`), [windowQuery, route]);
   usePolling(resource.reload, 30000, !paused);
+  useEffect(() => { if (refreshTick > 0) resource.reload(); }, [refreshTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = resource.data?.data;
+  useEffect(() => {
+    onHeaderMeta?.(samplingHeaderMeta(resource.data?.meta, resource.stale, <>
+      {data ? <p>统计窗口：{when(data.windowStart)} 至 {when(data.windowEnd)}（按完整 UTC {data.sourceResolution === 'hour' ? '小时' : '分钟'}桶覆盖边界；无请求时延迟与错误率为空）。</p> : null}
+      <p>显示与保存按本地时间，查询转为 UTC，最多 90 天。分钟数据保留 7 天，更早转为小时汇总保留 90 天；升级前已清理的数据无法恢复。{data?.observedSince ? `本区间最早保留样本：${when(data.observedSince)}。` : ''}</p>
+      {data?.note ? <p>{data.note}</p> : null}
+    </>));
+  }, [resource.data, resource.stale, onHeaderMeta]); // eslint-disable-line react-hooks/exhaustive-deps
   const available = data && resource.data?.meta.dataAsOf;
   const bucketMs = data?.bucketMs ?? (range === '15m' || range === '1h' ? 60000 : 3600000);
   const buckets = data?.buckets ?? [];
@@ -123,16 +140,7 @@ export function RequestsPanel({ client, range, windowQuery = `range=${range}`, r
   const msAxis = (n: number) => `${n.toFixed(0)} ms`;
   return <>
     <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
-    <Sampling
-      meta={resource.data?.meta}
-      stale={resource.stale}
-      details={<>
-        {data ? <p>统计窗口：{when(data.windowStart)} 至 {when(data.windowEnd)}（按完整 UTC {data.sourceResolution === 'hour' ? '小时' : '分钟'}桶覆盖边界；无请求时延迟与错误率为空）。</p> : null}
-        <p>显示与保存按本地时间，查询转为 UTC，最多 90 天。分钟数据保留 7 天，更早转为小时汇总保留 90 天；升级前已清理的数据无法恢复。{data?.observedSince ? `本区间最早保留样本：${when(data.observedSince)}。` : ''}</p>
-        {data?.note ? <p>{data.note}</p> : null}
-      </>}
-    />
-    <Panel title={route ? `${route} · 请求表现` : 'API 请求表现'} action={<><Button onClick={resource.reload}>刷新</Button>{route ? <Button onClick={() => update?.({ route: '' })}>全部路由</Button> : null}</>}>
+    <Panel title={route ? `${route} · 请求表现` : 'API 请求表现'} action={route ? <Button onClick={() => update?.({ route: '' })}>全部路由</Button> : undefined}>
       <div className="zc-admin-ops-band">
         <MetricTile
           label="有效响应"
@@ -204,15 +212,18 @@ export function RequestsPanel({ client, range, windowQuery = `range=${range}`, r
   </>;
 }
 
-function CollectorsPanel({ client, paused }: { client: AdminClient; paused: boolean }) {
+function CollectorsPanel({ client, paused, refreshTick = 0, onHeaderMeta }: { client: AdminClient; paused: boolean; refreshTick?: number; onHeaderMeta?: (meta: ReactNode) => void }) {
   const resource = useResource(() => client.request<Envelope<Collectors>>('/ops/jobs/heartbeats'), []);
   usePolling(resource.reload, 30000, !paused);
+  useEffect(() => { if (refreshTick > 0) resource.reload(); }, [refreshTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = resource.data?.data;
+  useEffect(() => {
+    onHeaderMeta?.(samplingHeaderMeta(resource.data?.meta, resource.stale, <p>当前状态快照。超时优先于失败，失败优先于过期；当前实例：{data?.http.instanceId ?? '等待采集'}。宿主机探活独立于此进程。</p>));
+  }, [resource.data, resource.stale, onHeaderMeta]); // eslint-disable-line react-hooks/exhaustive-deps
   const names: Record<string, string> = { running: '采集中', timeout: '执行超时', failed: '最近采集失败', stale: '数据过期', healthy: '正常', unknown: '未采集' };
   return <>
     <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
-    <Sampling meta={resource.data?.meta} stale={resource.stale} details={<p>当前状态快照。超时优先于失败，失败优先于过期；当前实例：{data?.http.instanceId ?? '等待采集'}。宿主机探活独立于此进程。</p>} />
-    <Panel title="采集器健康" action={<Button onClick={resource.reload}>刷新</Button>}>
+    <Panel title="采集器健康">
       <div className="zc-admin-ops-band">
         <Stat label="待写入维度" value={data?.http.queueDepth ?? '未采集'} hint="最多 2,000 个维度桶" />
         <Stat label="丢弃请求样本" value={data?.http.dropped ?? '未采集'} tone={data?.http.dropped ? 'warn' : undefined} />

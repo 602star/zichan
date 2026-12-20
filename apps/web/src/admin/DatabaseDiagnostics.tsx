@@ -1,5 +1,5 @@
 /** Single database diagnostics surface; process readings live in MonitorPage. */
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AdminClient } from './client.js';
 import type { Overview, ResourcesPayload } from './types.js';
 import { adminIdempotencyKey } from './idempotency.js';
@@ -9,7 +9,7 @@ import { Badge, Button, DataTable, InfoDisclosure, Loading, Notice, Panel, Stat,
 
 const ratioOf = (used: number | null | undefined, total: number | null | undefined) => used == null || !total ? null : used / total;
 
-export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { client: AdminClient; role: string; onJob: (id: string) => void; paused?: boolean }) {
+export function DatabaseDiagnostics({ client, role, onJob, paused = false, refreshTick = 0, onHeaderMeta }: { client: AdminClient; role: string; onJob: (id: string) => void; paused?: boolean; refreshTick?: number; onHeaderMeta?: (meta: ReactNode) => void }) {
   const writable = canWrite(role);
   const [tables, setTables] = useState<ResourcesPayload['tables']>();
   const [scanning, setScanning] = useState(false);
@@ -18,6 +18,18 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
   const resources = useResource(() => client.request<ResourcesPayload>('/resources'), []);
   const overview = useResource(() => client.request<Overview>('/overview'), []);
   usePolling(() => { resources.reload(); overview.reload(); }, 30000, !paused);
+  useEffect(() => { if (refreshTick > 0) { resources.reload(); overview.reload(); } }, [refreshTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onHeaderMeta?.(<>
+      <Badge tone={resources.stale ? 'warn' : 'muted'}>{resources.stale ? '数据过期' : resources.data ? '已更新' : '未采集'}</Badge>
+      <span>{resources.data?.sampledAt ? new Date(resources.data.sampledAt).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集'}</span>
+      <InfoDisclosure label="口径与说明">
+        <p>数据来自 SQLite 常量时间 PRAGMA 与数据卷文件统计，完整采样时间：{when(resources.data?.sampledAt)}。</p>
+        <p>查询 P95、慢 SQL 和 BUSY / LOCKED 次数未接入统一 SQL 包装层，不用零代替未知。备份与恢复统一在“存储与备份”管理。</p>
+        <p>「可回收空间」是 SQLite 已释放但未归还给操作系统的页，回收需停服后执行 VACUUM；监控日志库已开启 auto_vacuum=incremental 会在清理后自动渐进回收。</p>
+      </InfoDisclosure>
+    </>);
+  }, [resources.data, resources.stale, onHeaderMeta]);
   const database = resources.data?.database;
   const obsDb = resources.data?.observabilityDatabase ?? null;
   const obsStorage = resources.data?.observabilityStorage;
@@ -40,16 +52,6 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
   const totalScannedBytes = tables?.tables.reduce((sum, entry) => sum + entry.bytes, 0) ?? 0;
   return (<>
     <Loading loading={resources.loading} error={resources.error} stale={resources.stale} />
-    <div className="zc-admin-ops-provenance" role="status">
-      <Badge tone={resources.stale ? 'warn' : 'muted'}>{resources.stale ? '数据过期' : resources.data ? 'PRAGMA 已更新' : '未采集'}</Badge>
-      <span>最近采样：{resources.data?.sampledAt ? new Date(resources.data.sampledAt).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集'}</span>
-      <Button onClick={resources.reload}>刷新</Button>
-      <InfoDisclosure label="口径与说明">
-        <p>数据来自 SQLite 常量时间 PRAGMA 与数据卷文件统计，完整采样时间：{when(resources.data?.sampledAt)}。</p>
-        <p>查询 P95、慢 SQL 和 BUSY / LOCKED 次数未接入统一 SQL 包装层，不用零代替未知。备份与恢复统一在“存储与备份”管理。</p>
-        <p>「可回收空间」是 SQLite 已释放但未归还给操作系统的页，回收需停服后执行 VACUUM；监控日志库已开启 auto_vacuum=incremental 会在清理后自动渐进回收。</p>
-      </InfoDisclosure>
-    </div>
     {actionError.error ? <Notice tone="bad">{actionError.error}</Notice> : null}
     <div className="zc-admin-resource-workspace">
       <Panel title="主库状态（server.sqlite）"

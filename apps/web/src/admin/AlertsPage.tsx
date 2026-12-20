@@ -30,7 +30,8 @@ export function AlertsPage({ client, role, navigate, query }: { client: AdminCli
 
   return (
     <>
-      <PageHeader title="告警中心" description="在当前记录上处理告警；知晓与暂停通知都不代表问题恢复。" actions={<>
+      <PageHeader title="告警中心" actions={<>
+        <Button onClick={() => { list.reload(); deliveries.reload(); }}>刷新</Button>
         {role === 'owner' ? <><Button onClick={() => navigate('/settings?group=advanced')}>配置规则阈值</Button><Button onClick={() => navigate('/settings?group=notifications')}>通知渠道</Button>
           <Button disabled={testing} onClick={() => {
             setTesting(true); setTestResult('');
@@ -39,7 +40,6 @@ export function AlertsPage({ client, role, navigate, query }: { client: AdminCli
               .catch((error) => setTestResult(error instanceof Error ? error.message : String(error)))
               .finally(() => setTesting(false));
           }}>测试通知</Button></> : null}
-        <Button onClick={() => { list.reload(); deliveries.reload(); }}>刷新</Button>
       </>} />
       {testResult ? <Notice tone={testResult.includes('失败') ? 'bad' : 'info'}>{testResult}</Notice> : null}
       <Loading loading={list.loading} error={list.error} stale={list.stale} loadedAt={list.loadedAt} />

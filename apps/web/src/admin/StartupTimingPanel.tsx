@@ -1,5 +1,6 @@
+import { useEffect, type ReactNode } from 'react';
 import type { AdminClient } from './client.js';
-import { InfoDisclosure, Loading, Panel, Stat, muted, usePolling, useResource } from './ui.js';
+import { Badge, InfoDisclosure, Loading, Panel, Stat, muted, usePolling, useResource } from './ui.js';
 
 const LIMITS = [100, 250, 500, 1_000, 2_000, 5_000, 10_000, 30_000, 60_000, 120_000, 300_000, 600_000];
 const LABELS: Record<string, string> = {
@@ -35,9 +36,19 @@ const LABELS: Record<string, string> = {
 interface Bucket { stage: string; latencyBucket: number; samples: number; durationSumMs: number }
 const elapsed = (ms: number) => ms >= 1_000 ? `${(ms / 1_000).toFixed(1)} 秒` : `${Math.round(ms)} 毫秒`;
 
-export function StartupTimingPanel({ client, range, windowQuery = `range=${range}`, paused = false }: { client: AdminClient; range: '7d' | '30d' | '90d'; windowQuery?: string; paused?: boolean }) {
+export function StartupTimingPanel({ client, range, windowQuery = `range=${range}`, paused = false, refreshTick = 0, onHeaderMeta }: { client: AdminClient; range: '7d' | '30d' | '90d'; windowQuery?: string; paused?: boolean; refreshTick?: number; onHeaderMeta?: (meta: ReactNode) => void }) {
   const resource = useResource(() => client.request<{ buckets: Bucket[]; fromDay: string; untilDay: string }>(`/startup-timing?${windowQuery}`), [windowQuery]);
   usePolling(resource.reload, 30_000, !paused);
+  useEffect(() => { if (refreshTick > 0) resource.reload(); }, [refreshTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onHeaderMeta?.(<>
+      <Badge tone={resource.stale ? 'warn' : 'muted'}>{resource.stale ? '数据过期' : resource.data ? '已更新' : '未采集'}</Badge>
+      <span>{resource.data ? `${resource.data.fromDay} 至 ${resource.data.untilDay}` : '未采集'}</span>
+      <InfoDisclosure label="口径与来源">
+        <p>按 UTC 整天匿名汇总（结束日不含）。新版总耗时从访问页面到界面可记账，包含登录页停留时间；旧版样本起点不同。失败样本在后续登录后补报，离线及未返回的访问可能缺失。P50/P95 为分桶上界近似值；阶段重叠，不能相加。</p>
+      </InfoDisclosure>
+    </>);
+  }, [resource.data, resource.stale, onHeaderMeta]);
   const grouped = new Map<string, Bucket[]>();
   for (const bucket of resource.data?.buckets ?? []) grouped.set(bucket.stage, [...(grouped.get(bucket.stage) ?? []), bucket]);
   const rows = [...grouped].map(([stage, buckets]) => {
@@ -56,7 +67,7 @@ export function StartupTimingPanel({ client, range, windowQuery = `range=${range
       p95: p95 >= LIMITS.length ? '超过 10 分钟' : `≤ ${elapsed(LIMITS[p95]!)}` };
   }).sort((a, b) => a.stage === 'total' ? -1 : b.stage === 'total' ? 1
     : a.stage === 'first_restore_total' ? -1 : b.stage === 'first_restore_total' ? 1 : b.average - a.average);
-  return <Panel title="浏览器账本打开耗时" action={<InfoDisclosure label="口径说明"><p>按 UTC 整天匿名汇总。新版总耗时从访问页面到界面可记账，包含登录页停留时间；旧版样本起点不同。失败样本在后续登录后补报，离线及未返回的访问可能缺失。P50/P95 为分桶上界近似值；阶段重叠，不能相加。</p></InfoDisclosure>} note={resource.data ? `${resource.data.fromDay} 至 ${resource.data.untilDay}（UTC 整天匿名汇总，结束日不含）` : '正在读取日期范围'}>
+  return <Panel title="浏览器账本打开耗时">
     <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
     <div className="zc-admin-monitor-mini-stats">
       <Stat label="成功打开样本" value={String(grouped.get('total')?.reduce((sum, item) => sum + item.samples, 0) ?? 0)} />

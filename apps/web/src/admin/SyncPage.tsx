@@ -54,10 +54,10 @@ export function SyncPage({ client, query, navigate }: { client: AdminClient; que
 
   return (
     <>
-      <PageHeader title="同步诊断" description="先看请求结果，再按错误原因处理；无记录不代表故障。" actions={<><Button onClick={() => update({ outcome: 'error' })}>只看失败</Button><Button onClick={() => update({ category: 'session-invalid' })}>只看会话失效</Button><Button onClick={list.reload}>刷新</Button></>} />
+      <PageHeader title="同步诊断" actions={<><Button onClick={list.reload}>刷新</Button><Button onClick={() => update({ outcome: 'error' })}>只看失败</Button><Button onClick={() => update({ category: 'session-invalid' })}>只看会话失效</Button></>} />
 
 
-      <FilterBar note="从用户详情页进来时会带着该账号的时间范围无关筛选，可直接看到这个用户的同步结果。">
+      <FilterBar>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
           <AccountFilter client={client} accountId={accountId} username={username} onApply={(next) => update({ accountId: next.accountId, username: next.username })} />
           <Field label="错误分类">

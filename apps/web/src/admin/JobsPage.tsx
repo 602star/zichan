@@ -140,7 +140,7 @@ export function JobsPage({ client, query, navigate, role }: { client: AdminClien
 
   return (
     <>
-      <PageHeader title="任务中心" description="执行维护、查看进度与结果，失败后核对是否需要重试。" actions={<><Button onClick={list.reload}>刷新列表</Button><Button onClick={() => navigate('/storage')}>查看备份记录</Button></>} />
+      <PageHeader title="任务中心" actions={<><Button onClick={list.reload}>刷新</Button><Button onClick={() => navigate('/storage')}>查看备份记录</Button></>} />
       {jobId ? <Loading loading={detail.loading} error={detail.error} stale={detail.stale} loadedAt={detail.loadedAt} /> : null}
       {jobId && detail.data ? (
         <Panel title={`任务详情 · ${detail.data.job.jobId}`} action={<Button onClick={() => update({ job: undefined, cursor })}>关闭</Button>}>

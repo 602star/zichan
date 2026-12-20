@@ -80,7 +80,7 @@ export function InvitesPage({ client, role, query, navigate }: { client: AdminCl
 
   return (
     <>
-      <PageHeader title="注册与邀请" description="管理注册策略与邀请码，查看邀请使用情况。" actions={<><Button onClick={reloadAll}>刷新</Button></>} />
+      <PageHeader title="注册与邀请" actions={<Button onClick={reloadAll}>刷新</Button>} />
       <div className="zc-admin-two-column">
       <Panel title="注册策略" note="新服务器默认仅邀请注册。关闭注册时，邀请码也不能注册。">
         <Loading loading={mode.loading} error={mode.error} />

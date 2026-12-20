@@ -114,7 +114,7 @@ export function SessionsPage({ client, query, navigate, role, selfAccountId }: {
 
   return (
     <>
-      <PageHeader title="设备与会话" description="查看登录设备，按账号和状态筛选并撤销会话。" actions={<><Button variant="danger" disabled={busy || revocableCount === 0} onClick={() => setConfirmRevokeAll(true)}>撤销当前页可撤销的会话</Button><Button onClick={list.reload}>刷新</Button></>} />
+      <PageHeader title="设备与会话" actions={<><Button onClick={list.reload}>刷新</Button><Button variant="danger" disabled={busy || revocableCount === 0} onClick={() => setConfirmRevokeAll(true)}>撤销当前页可撤销的会话</Button></>} />
       {confirmRevokeAll ? (
         <Notice tone="warn">
           <div style={{ display: 'grid', gap: 8 }}>

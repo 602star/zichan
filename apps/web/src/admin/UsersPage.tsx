@@ -131,8 +131,8 @@ export function UsersPage({ client, query, navigate, role }: {
 
   return (
     <>
-      <PageHeader title="用户管理" description="查找账号，查看容量和近期活动，或处理访问权限与配额。" actions={<><Button variant="primary" onClick={() => navigate('/invites')}>邀请新用户</Button><Button onClick={list.reload}>刷新</Button></>} />
-      <FilterBar note="筛选条件会写入地址栏；分享或刷新链接会保留当前视图。">
+      <PageHeader title="用户管理" actions={<><Button onClick={list.reload}>刷新</Button><Button variant="primary" onClick={() => navigate('/invites')}>邀请新用户</Button></>} />
+      <FilterBar>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
           <Field label="登录账号、昵称或账号 ID">
             <TextInput value={searchDraft} maxLength={128} onChange={(event) => setSearchDraft(event.target.value)}

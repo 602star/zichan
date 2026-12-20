@@ -2,7 +2,7 @@
 import { pendingAlerts, overviewStatus } from './operations.js';
 import { useState, type MouseEvent } from 'react';
 import type { AdminClient } from './client.js';
-import { PageHeader, Badge, Button, DataTable, Loading, Notice, Panel, Select, Stat, TextInput, bytes, canWrite, isPlainPrimaryClick, message, muted, roleLabel, row, usePolling, useResource, when } from './ui.js';
+import { PageHeader, Badge, Button, DataTable, Loading, Notice, Panel, RefreshControls, Select, Stat, TextInput, bytes, canWrite, isPlainPrimaryClick, message, muted, roleLabel, row, usePolling, useResource, when } from './ui.js';
 import { alertNextStep, alertStateLabel, acknowledgeAlert, describeAlert, isSilenced, silenceAlert, unsilenceAlert, SILENCE_HOURS } from './alerts.js';
 
 import { MaintenancePanel } from './MaintenancePanel.js';
@@ -44,9 +44,11 @@ export function OverviewPage({ client, navigate, role }: {
   // Alert actions report in place instead of a blocking dialog that cannot carry a request id.
   const [actionError, setActionError] = useState('');
   const [resolvingFailure, setResolvingFailure] = useState<number | 'all' | null>(null);
+  const [paused, setPaused] = useState(false);
   const overview = useResource(() => client.request<Overview>('/overview'), []);
   const requests = useResource(() => client.request<{ data: { totalRequests: number; errorRate5xx: number | null; latencyMs: { p95: number | null } }; meta: { dataAsOf: string | null; stale: boolean } }>('/ops/requests/summary?range=15m'), []);
-  usePolling(() => { overview.reload(); requests.reload(); }, 30000);
+  const refresh = () => { overview.reload(); requests.reload(); };
+  usePolling(refresh, 30000, !paused);
   const snapshot = overview.data?.snapshot;
   const backup = snapshot?.backup ?? null;
   const alerts = pendingAlerts(overview.data?.alerts ?? []);
@@ -72,7 +74,17 @@ export function OverviewPage({ client, navigate, role }: {
 
   return (
     <>
-      <PageHeader title="运行概览" description="服务运行、异常处理与维护操作。" actions={<Button onClick={() => navigate('/startup?range=7d')}>查看账本打开性能</Button>} />
+      <PageHeader
+        title="运行概览"
+        meta={<>
+          <Badge tone={unknown || overview.stale ? 'warn' : 'muted'}>{unknown || overview.stale ? '数据过期' : snapshot ? '已更新' : '未采集'}</Badge>
+          <span>{snapshot ? new Date(snapshot.sampledAt).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集'}</span>
+        </>}
+        actions={<>
+          <RefreshControls onRefresh={refresh} paused={paused} onTogglePause={() => setPaused(!paused)} />
+          <Button onClick={() => navigate('/startup?range=7d')}>查看账本打开性能</Button>
+        </>}
+      />
       <nav className="zc-admin-overview-jumps" aria-label="总览分区">
         <a href="#section-待处理事项" onClick={jumpToSection}>处理异常</a>
         <a href="#section-核心指标" onClick={jumpToSection}>请求趋势</a>

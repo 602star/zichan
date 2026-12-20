@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { AdminClient } from './client.js';
 import { MetricLineChart } from './chart.js';
 import { MetricCatalog } from './MetricCatalog.js';
@@ -6,7 +7,7 @@ import { toneForRatio } from './metric-series.js';
 import { TrendTimeRange, trendQuery } from './TrendTimeRange.js';
 import { WorkspaceTabs } from './WorkspaceTabs.js';
 import type { Metrics, Overview, SystemMetrics, SystemMonitorReading } from './types.js';
-import { Badge, Button, DataTable, InfoDisclosure, Loading, Notice, PageHeader, Panel, bytes, usePolling, useResource, when } from './ui.js';
+import { Badge, Button, DataTable, InfoDisclosure, Loading, Notice, PageHeader, Panel, RefreshControls, bytes, usePolling, useResource, when } from './ui.js';
 
 const RANGES = ['1h','24h','7d','30d','90d'] as const;
 const ratioOf = (used: number | null | undefined, total: number | null | undefined) => used == null || !total ? null : used / total;
@@ -25,12 +26,13 @@ export function MonitorPage({ client, query, navigate }: { client: AdminClient; 
   const range = new URLSearchParams(windowQuery).get('range')!;
   const view = query.get('view') === 'system' ? 'system' : query.get('view') === 'metrics' ? 'metrics' : 'application';
   const update = (patch: Record<string, string>) => { const next = new URLSearchParams(query); for (const [key, value] of Object.entries(patch)) { if (value) next.set(key, value); else next.delete(key); } navigate(`/monitor?${next}`); };
+  const [paused, setPaused] = useState(false);
   const overview = useResource(() => client.request<Overview>('/overview'), []);
   const system = useResource(() => client.request<SystemMonitorReading>('/system'), []);
   const metrics = useResource(() => client.request<Metrics>(`/metrics?${windowQuery}`), [windowQuery]);
   const history = useResource(() => client.request<SystemMetrics>(`/system/metrics?${windowQuery}`), [windowQuery]);
   const refresh = () => { overview.reload(); system.reload(); metrics.reload(); history.reload(); };
-  usePolling(refresh, 30000);
+  usePolling(refresh, 30000, !paused);
   const current = overview.data?.snapshot.process;
   const reading = system.data;
   const scope = reading?.scope === 'container' ? '容器' : '主机';
@@ -53,12 +55,16 @@ export function MonitorPage({ client, query, navigate }: { client: AdminClient; 
   return <>
     <PageHeader
       title="运行监控"
-      meta={<><Badge tone={stale ? 'warn' : 'muted'}>{stale ? '数据过期' : overview.data ? '采样已更新' : '未采集'}</Badge><span>{shortTime(overview.data?.snapshot.sampledAt)}</span></>}
-      actions={<Button onClick={refresh}>刷新</Button>}
+      meta={<>
+        <Badge tone={stale ? 'warn' : 'muted'}>{stale ? '数据过期' : overview.data ? '已更新' : '未采集'}</Badge>
+        <span>{shortTime(overview.data?.snapshot.sampledAt)}</span>
+        {provenanceDetails}
+      </>}
+      actions={<RefreshControls onRefresh={refresh} paused={paused} onTogglePause={() => setPaused(!paused)} />}
     />
     <WorkspaceTabs path="/monitor" query={query} navigate={navigate} />
     <div className="zc-admin-ops-toolbar">
-      <TrendTimeRange label="历史趋势时间范围" query={query} presets={[...RANGES]} maxDays={90} onChange={update} extra={provenanceDetails} />
+      <TrendTimeRange label="历史趋势时间范围" query={query} presets={[...RANGES]} maxDays={90} onChange={update} />
     </div>
     <Loading loading={overview.loading || system.loading || metrics.loading || history.loading} error={overview.error || system.error || metrics.error || history.error} stale={Boolean(stale)} />
     {view === 'metrics' ? <MetricCatalog metrics={metrics.data} system={history.data} reading={reading} range={range} /> : view === 'application' ? <>

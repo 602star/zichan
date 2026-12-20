@@ -85,7 +85,7 @@ export function StoragePage({ client, role, query, navigate, onJob }: {
 
   return (
     <>
-      <PageHeader title="存储与备份" />
+      <PageHeader title="存储与备份" actions={<Button onClick={() => { storage.reload(); backups.reload(); settings.reload(); }}>刷新</Button>} />
       <Loading loading={storage.loading} error={storage.error} stale={storage.stale} loadedAt={storage.loadedAt} />
       {actionError.error ? <Notice tone="bad">{actionError.error}</Notice> : null}
 
@@ -111,7 +111,7 @@ export function StoragePage({ client, role, query, navigate, onJob }: {
         </p>
       </Panel>
 
-      <Panel title="备份记录" action={<Button onClick={backups.reload}>刷新</Button>} note={backups.data?.note}>
+      <Panel title="备份记录" note={backups.data?.note}>
         <Loading loading={backups.loading} error={backups.error} stale={backups.stale} />
         <Notice tone="warn">
           备份与恢复必须在服务停止时执行，由部署侧维护程序完成（停止服务 → 备份 → 校验 → 恢复启动）。
@@ -189,7 +189,7 @@ export function StoragePage({ client, role, query, navigate, onJob }: {
         <p style={muted}>备份目录不在 Web 静态服务范围内；保留策略只清理校验成功的历史备份，未通过校验的一律保留并列出，且始终至少保留最近一个有效备份。</p>
       </Panel>
 
-      <Panel title="维护计划" action={<Button onClick={settings.reload}>刷新</Button>}
+      <Panel title="维护计划"
         note="自动备份默认关闭。启用后，执行器在服务器本地时区的维护窗口内自动停服、备份校验并重启；期间同步与后台短暂不可用。失败不会在同一窗口内反复重试。">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <Stat label="自动备份计划" tone={planIncomplete ? 'bad' : undefined} value={!settings.data ? '状态未知' : planIncomplete ? '配置不完整' : autoEnabled ? '已配置启用' : '未启用'}
@@ -241,7 +241,6 @@ export function StoragePage({ client, role, query, navigate, onJob }: {
         />
         <div style={{ ...row, marginTop: 10 }}>
           <Button disabled={!writable} onClick={() => startJob('storage.cleanup')}>立即清理回收站与暂存上传</Button>
-          <Button onClick={storage.reload}>刷新</Button>
         </div>
       </Panel>
 
