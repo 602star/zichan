@@ -54,9 +54,9 @@ export function SessionsPage({ client, query, navigate, role, selfAccountId }: {
   const [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
   const actionError = useActionError();
 
-  const list = useResource(() => client.request<{ sessions: SessionRow[]; nextCursor?: string; paginationUnit: string; note: string; sort?: { key: string; direction: string } }>(
-    `/sessions?${listParamsQuery(listParams)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}${accountId ? `&accountId=${encodeURIComponent(accountId)}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}${state ? `&state=${state}` : ''}${kind ? `&kind=${kind}` : ''}`,
-  ), [cursor, accountId, search, state, kind, listParams.sort, listParams.direction, listParams.limit]);
+  const list = useResource(() => client.request<{ sessions: SessionRow[]; nextCursor?: string; total?: number; totalPages?: number; paginationUnit: string; note: string; sort?: { key: string; direction: string } }>(
+    `/sessions?${listParamsQuery(listParams)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : pager.page > 1 ? `&page=${pager.page}` : ''}${accountId ? `&accountId=${encodeURIComponent(accountId)}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}${state ? `&state=${state}` : ''}${kind ? `&kind=${kind}` : ''}`,
+  ), [cursor, pager.page, accountId, search, state, kind, listParams.sort, listParams.direction, listParams.limit]);
 
   const update = pager.apply;
   // The sort the server actually used, which is not always the one that was asked for: a page
@@ -191,10 +191,13 @@ export function SessionsPage({ client, query, navigate, role, selfAccountId }: {
         />
         <Pager
           page={pager.page}
+          total={list.data?.total}
+          totalPages={list.data?.totalPages}
           hasNext={Boolean(list.data?.nextCursor)}
           hasPrevious={pager.hasPrevious}
           onNext={() => { if (list.data?.nextCursor) pager.next(list.data.nextCursor); }}
           onPrevious={pager.previous}
+          onGoToPage={pager.goToPage}
         />
         <p style={muted}>{list.data?.note ?? ''}</p>
         <p style={muted}>所有者与管理员可以撤销自己账号的其他会话；当前会话请通过顶部「退出管理后台」结束，避免出现不清楚的登录状态。其他账号的管理员或所有者会话受保护。</p>

@@ -920,11 +920,21 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
    * holds an ordering key plus an integer identity, never the credential. The list is paged by the
    * ordering the operator asked for, and the cursor follows that ordering.
    */
-  async listInvitesPage(cursor = '', limit = 25, state = '', sort?: ResolvedSort): Promise<{ invites: Invite[]; nextCursor?: string }> {
+  async listInvitesPage(cursor = '', limit = 25, state = '', sort?: ResolvedSort, pageParam?: number): Promise<{ invites: Invite[]; nextCursor?: string; total: number; page: number; totalPages: number }> {
     await this.ready;
     const resolved = sort ?? resolveSort(INVITE_SORT_OPTIONS, null, 'created', null);
     const parsed = readCursor(cursor);
     const cursorClause = parsed ? resolved.cursor(resolved.value(parsed.value), parsed.id) : undefined;
+    const pageNumber = !cursorClause && pageParam && pageParam > 1 ? Math.floor(pageParam) : 1;
+    const offset = cursorClause ? 0 : (pageNumber - 1) * limit;
+    const totalRow = await this.driver.get<{ total: number }>(
+      `SELECT COUNT(*) AS total
+       FROM registration_invites i
+       LEFT JOIN registration_invite_policy p ON p.code = i.code
+       WHERE (? = '' OR ${INVITE_STATE_SQL} = ?)`,
+      [state, state],
+    );
+    const total = Number(totalRow?.total ?? 0);
     const rows = await this.driver.all<Record<string, unknown>>(
       // `expires_at` lives on the policy row, so the join supplies it for both the state and the page.
       `SELECT i.*, i.rowid AS cursor_id, p.expires_at, ${INVITE_STATE_SQL} AS invite_state
@@ -932,8 +942,8 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
        LEFT JOIN registration_invite_policy p ON p.code = i.code
        WHERE (? = '' OR ${INVITE_STATE_SQL} = ?)
          ${cursorClause ? `AND ${cursorClause.sql}` : ''}
-       ORDER BY ${resolved.orderBy} LIMIT ?`,
-      [state, state, ...(cursorClause ? cursorClause.params : []), limit + 1],
+       ORDER BY ${resolved.orderBy} LIMIT ? OFFSET ?`,
+      [state, state, ...(cursorClause ? cursorClause.params : []), limit + 1, offset],
     );
     const page = rows.slice(0, limit);
     const last = page.at(-1);
@@ -943,6 +953,9 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
       ...(rows.length > limit && last
         ? { nextCursor: resolved.write(cursorValue(last, resolved), String(last['cursor_id'])) }
         : {}),
+      total,
+      page: pageNumber,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     };
   }
 

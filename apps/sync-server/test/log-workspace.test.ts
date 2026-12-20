@@ -138,4 +138,30 @@ describe('shared log workspace records', () => {
       expect(secondPage.logs[0]?.id).not.toBe(firstPage.logs[0]?.id);
     } finally { await store.close(); rmSync(dir, { recursive: true, force: true }); }
   });
+
+  it('reports total count and supports direct page jumps alongside cursors', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zichan-log-pages-'));
+    const store = new SyncServerStore(join(dir, 'server.sqlite'), 'invite', 'srv-pages');
+    try {
+      await store.ready;
+      const base = Date.now() - 10_000;
+      for (let i = 1; i <= 5; i += 1) {
+        await store.appendLog({ id: `p-${i}`, at: new Date(base + i * 1000).toISOString(), level: 'info', action: 'page_probe', message: `row ${i}` });
+      }
+      const p1 = await store.logWorkspace.query(parseLogQuery('system', new URLSearchParams({ action: 'page_probe', limit: '2', page: '1' })));
+      expect(p1).toMatchObject({ total: 5, page: 1, totalPages: 3, hasMore: true });
+      expect(p1.entries.map((row) => row.id)).toEqual(['p-5', 'p-4']);
+
+      const p2 = await store.logWorkspace.query(parseLogQuery('system', new URLSearchParams({ action: 'page_probe', limit: '2', page: '2' })));
+      expect(p2).toMatchObject({ total: 5, page: 2, totalPages: 3, hasMore: true });
+      expect(p2.entries.map((row) => row.id)).toEqual(['p-3', 'p-2']);
+
+      const p3 = await store.logWorkspace.query(parseLogQuery('system', new URLSearchParams({ action: 'page_probe', limit: '2', page: '3' })));
+      expect(p3).toMatchObject({ total: 5, page: 3, totalPages: 3, hasMore: false });
+      expect(p3.entries.map((row) => row.id)).toEqual(['p-1']);
+
+      expect(() => parseLogQuery('system', new URLSearchParams({ page: '0' }))).toThrow('页码');
+      expect(() => parseLogQuery('system', new URLSearchParams({ page: 'abc' }))).toThrow('页码');
+    } finally { await store.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
 });

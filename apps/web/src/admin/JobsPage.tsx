@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import type { AdminClient } from './client.js';
 import { adminIdempotencyKey } from './idempotency.js';
-import { PageHeader, Badge, Button, ColumnPicker, DataTable, Field, Loading, Notice, Panel, Select, TextInput, bytes, message, muted, row, useActionError, useCursorPager, useHiddenColumns, usePolling, useResource, when, canWrite } from './ui.js';
+import { PageHeader, Badge, Button, ColumnPicker, DataTable, Field, Loading, Notice, Pager, Panel, Select, TextInput, bytes, message, muted, row, useActionError, useCursorPager, useHiddenColumns, usePolling, useResource, when, canWrite } from './ui.js';
 import { PageSizeSelect, listParamsQuery, readListParams, sortableHeader, type SortChoice } from './list-controls.js';
 import { JOB_TYPES, type Job, type JobEvent } from './types.js';
 
@@ -99,9 +99,9 @@ export function JobsPage({ client, query, navigate, role }: { client: AdminClien
   const submitting = useRef(false);
   const actionError = useActionError();
 
-  const list = useResource(() => client.request<{ jobs: Job[]; nextCursor?: string; sort?: { key: string; direction: string } }>(
-    `/jobs?${listParamsQuery(listParams)}${status ? `&status=${status}` : ''}${type ? `&type=${type}` : ''}${accountFilter ? `&accountId=${encodeURIComponent(accountFilter)}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-  ), [status, type, accountFilter, cursor, listParams.sort, listParams.direction, listParams.limit]);
+  const list = useResource(() => client.request<{ jobs: Job[]; nextCursor?: string; total?: number; totalPages?: number; sort?: { key: string; direction: string } }>(
+    `/jobs?${listParamsQuery(listParams)}${status ? `&status=${status}` : ''}${type ? `&type=${type}` : ''}${accountFilter ? `&accountId=${encodeURIComponent(accountFilter)}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : pager.page > 1 ? `&page=${pager.page}` : ''}`,
+  ), [status, type, accountFilter, cursor, pager.page, listParams.sort, listParams.direction, listParams.limit]);
   const detail = useResource(
     () => jobId ? client.request<{ job: Job; events: JobEvent[] }>(`/jobs/${jobId}`) : Promise.resolve(undefined),
     [jobId],
@@ -249,11 +249,16 @@ export function JobsPage({ client, query, navigate, role }: { client: AdminClien
           empty="还没有维护任务。"
           activeKey={jobId || undefined}
         />
-        <div style={{ ...row, marginTop: 10, justifyContent: 'flex-end' }}>
-          {list.data?.nextCursor ? <span style={muted}>第 {pager.page} 页</span> : null}
-          <Button disabled={!pager.hasPrevious} onClick={pager.previous}>上一页</Button>
-          <Button disabled={!list.data?.nextCursor} onClick={() => { if (list.data?.nextCursor) pager.next(list.data.nextCursor); }}>下一页</Button>
-        </div>
+        <Pager
+          page={pager.page}
+          total={list.data?.total}
+          totalPages={list.data?.totalPages}
+          hasNext={Boolean(list.data?.nextCursor)}
+          hasPrevious={pager.hasPrevious}
+          onNext={() => { if (list.data?.nextCursor) pager.next(list.data.nextCursor); }}
+          onPrevious={pager.previous}
+          onGoToPage={pager.goToPage}
+        />
         {actionError.error ? <Notice tone="bad">{actionError.error}</Notice> : null}
       </Panel>
 

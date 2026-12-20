@@ -2,6 +2,14 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-20 — 管理后台全列表与日志支持总页数展示及手动跳页
+
+- **背景**：后台所有 7 个分页列表（用户、会话、邀请码、任务、同步事件、备份记录、6 类日志工作区）此前仅使用纯游标分页，无法查看总条数/总页数，也不能手动跳转页码。
+- **改动**：
+  - 后端存储与路由：`accounts-sessions.ts`（`listUsers`）、`replicas.ts`（`listInvitesPage`）、`admin-ops.ts`（`listSyncEvents`、`listSessionsPage`、`listJobs`、`listBackupRecords`）、`log-workspace.ts` 与 `container-log-source.ts` 统一按当前筛选条件统计并返回 `total`、`page`、`totalPages`，同时支持 `?page=N` 偏移跳转与原有 `?cursor=` 游标分页（向后兼容）。
+  - 前端共用分页：`apps/web/src/admin/ui.tsx` 的 `Pager` 新增总条数、总页数、首页/末页按钮和页码跳转表单；`useCursorPager` 优先使用干净的 `?page=N` 查询参数并兼容旧 `?cursor=` 链接；全部 7 个列表页（含 `JobsPage`、`SyncPage`、`StoragePage`、`LogWorkspacePage`）统一接入共用 `Pager`。
+- **验证**：`npm run typecheck`（全工作区）、`@zichan/web` 测试与 `@zichan/sync-server` 分页测试（含新增日志页码跳转回归测试）全部通过。
+
 ## 2026-12-20 — 精简管理后台顶部结构与口径说明（渐进披露）
 
 - **背景**：运维中心（请求分析、访问分析、打开性能、数据库、主机与采集任务）、运行监控与日志工作区在数据上方堆叠了 7 层元素（含双行标签副标题、时间范围长篇说明、重复的最后读取/响应/采样时间以及面板底部多段解释文字），导致首屏噪点过多。

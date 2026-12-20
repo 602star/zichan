@@ -1,7 +1,7 @@
 /** Sync diagnostics: every server-visible failure with a reason and a next step. */
 import { AccountFilter, TimeRangeFilter } from './filters.js';
 import type { AdminClient } from './client.js';
-import { PageHeader, FilterBar, Badge, Button, ColumnPicker, DataTable, Field, Loading, Notice, Panel, Select, bytes, muted, row, useCursorPager, useHiddenColumns, useResource, when } from './ui.js';
+import { PageHeader, FilterBar, Badge, Button, ColumnPicker, DataTable, Field, Loading, Notice, Pager, Panel, Select, bytes, muted, row, useCursorPager, useHiddenColumns, useResource, when } from './ui.js';
 import { PageSizeSelect, listParamsQuery, readListParams, sortableHeader, type SortChoice } from './list-controls.js';
 import { SYNC_CATEGORIES, type SyncEvent } from './types.js';
 
@@ -36,9 +36,9 @@ export function SyncPage({ client, query, navigate }: { client: AdminClient; que
   const listParams = readListParams(query, { sort: 'at', dir: 'desc', limit: 50 });
   const { hidden, toggle, reset } = useHiddenColumns('sync', OPTIONAL_COLUMNS);
 
-  const list = useResource(() => client.request<{ events: SyncEvent[]; nextCursor?: string; coverage: string; sort?: { key: string; direction: string } }>(
-    `/sync-events?${listParamsQuery(listParams)}${category ? `&category=${category}` : ''}${outcome ? `&outcome=${outcome}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}${from ? `&from=${encodeURIComponent(from)}` : ''}${until ? `&until=${encodeURIComponent(until)}` : ''}${accountId ? `&accountId=${encodeURIComponent(accountId)}` : ''}`,
-  ), [category, outcome, cursor, from, until, accountId, listParams.sort, listParams.direction, listParams.limit]);
+  const list = useResource(() => client.request<{ events: SyncEvent[]; nextCursor?: string; total?: number; totalPages?: number; coverage: string; sort?: { key: string; direction: string } }>(
+    `/sync-events?${listParamsQuery(listParams)}${category ? `&category=${category}` : ''}${outcome ? `&outcome=${outcome}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : pager.page > 1 ? `&page=${pager.page}` : ''}${from ? `&from=${encodeURIComponent(from)}` : ''}${until ? `&until=${encodeURIComponent(until)}` : ''}${accountId ? `&accountId=${encodeURIComponent(accountId)}` : ''}`,
+  ), [category, outcome, cursor, pager.page, from, until, accountId, listParams.sort, listParams.direction, listParams.limit]);
 
   const update = pager.apply;
   // The sort the server actually used, which is not always the one that was asked for.
@@ -127,11 +127,16 @@ export function SyncPage({ client, query, navigate }: { client: AdminClient; que
           hiddenColumns={hidden}
           empty={accountId ? '该账号在这个范围内没有服务端可见的同步记录：可能当前离线或没有新操作，这不等于故障。' : '没有符合条件的诊断记录。'}
         />
-        <div style={{ ...row, marginTop: 10, justifyContent: 'flex-end' }}>
-          <span style={muted}>第 {pager.page} 页</span>
-          <Button disabled={!pager.hasPrevious} onClick={pager.previous}>较新记录</Button>
-          <Button disabled={!list.data?.nextCursor} onClick={() => { if (list.data?.nextCursor) pager.next(list.data.nextCursor); }}>更早记录</Button>
-        </div>
+        <Pager
+          page={pager.page}
+          total={list.data?.total}
+          totalPages={list.data?.totalPages}
+          hasNext={Boolean(list.data?.nextCursor)}
+          hasPrevious={pager.hasPrevious}
+          onNext={() => { if (list.data?.nextCursor) pager.next(list.data.nextCursor); }}
+          onPrevious={pager.previous}
+          onGoToPage={pager.goToPage}
+        />
         <Notice>
           客户端信息由客户端自报，服务端不据此改变任何行为：它只用来判断“这个设备是不是旧版本”，不构成身份证明。
           早于该字段的记录显示“未知”，那是当时没有上报，不等于客户端旧。

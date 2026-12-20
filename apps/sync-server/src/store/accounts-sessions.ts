@@ -1074,12 +1074,48 @@ export class SyncServerAccountStore extends SyncServerStoreCore {
     /** Capacity state is derived from the encrypted-commit quota, which is the billed one. */
     quota?: string;
     sort?: ResolvedSort;
-  } = {}): Promise<{ users: JsonRecord[]; nextCursor?: string }> {
+    page?: number;
+  } = {}): Promise<{ users: JsonRecord[]; nextCursor?: string; total: number; page: number; totalPages: number }> {
     await this.ready;
     const sort = filters.sort ?? resolveSort(USER_SORT_OPTIONS, null, 'created', null);
     // The cursor is compared against the ordering expression, so the two are built together.
     const cursor = readCursor(after);
     const cursorClause = cursor ? sort.cursor(sort.value(cursor.value), cursor.id) : undefined;
+    const pageNumber = !cursorClause && filters.page && filters.page > 1 ? Math.floor(filters.page) : 1;
+    const offset = cursorClause ? 0 : (pageNumber - 1) * limit;
+    const filterWhere = `WHERE (? = '' OR instr(lower(u.username), lower(?)) > 0 OR instr(lower(COALESCE(u.display_name, '')), lower(?)) > 0 OR i.account_id = ?)
+         AND (? = '' OR ${ROLE_SQL} = ?)
+         AND (? = '' OR u.disabled = ?)
+         AND (? = '' OR COALESCE(k.mode, 'none') = ?)`;
+    const filterHaving = `HAVING (? = ''
+         OR (? = 'over' AND ${ROLE_SQL} NOT IN ('owner', 'admin') AND COALESCE(SUM(c.cipher_bytes), 0) >= COALESCE(q.commit_quota_bytes, ?))
+         OR (? = 'warning' AND ${ROLE_SQL} NOT IN ('owner', 'admin') AND COALESCE(SUM(c.cipher_bytes), 0) >= COALESCE(q.commit_quota_bytes, ?) * 0.9
+             AND COALESCE(SUM(c.cipher_bytes), 0) < COALESCE(q.commit_quota_bytes, ?))
+         OR (? = 'ok' AND (${ROLE_SQL} IN ('owner', 'admin') OR COALESCE(SUM(c.cipher_bytes), 0) < COALESCE(q.commit_quota_bytes, ?) * 0.9)))`;
+    const filterParams = [
+      filters.search ?? '', filters.search ?? '', filters.search ?? '', filters.search ?? '',
+      filters.role ?? '', filters.role ?? '',
+      filters.state ?? '', filters.state === 'disabled' ? 1 : 0,
+      filters.protection ?? '', filters.protection ?? '',
+    ];
+    const havingParams = [
+      filters.quota ?? '', filters.quota ?? '', this.defaultCommitQuotaBytes,
+      filters.quota ?? '', this.defaultCommitQuotaBytes, this.defaultCommitQuotaBytes,
+      filters.quota ?? '', this.defaultCommitQuotaBytes,
+    ];
+    const fromJoins = `FROM sync_users u
+       JOIN sync_account_identities i ON i.username = u.username
+       LEFT JOIN server_administrators a ON a.username = u.username
+       LEFT JOIN server_ownership o ON o.username = u.username
+       LEFT JOIN sync_replicas r ON r.username = u.username
+       LEFT JOIN ledger_replica_commits c ON c.replica_id = r.replica_id
+       LEFT JOIN sync_user_quotas q ON q.username = u.username
+       LEFT JOIN sync_key_custody k ON k.username = u.username`;
+    const totalRow = await this.driver.get<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM (SELECT u.username ${fromJoins} ${filterWhere} GROUP BY u.username ${filterHaving})`,
+      [...filterParams, ...havingParams],
+    );
+    const total = Number(totalRow?.total ?? 0);
     const rows = await this.driver.all<Record<string, unknown>>(
       `SELECT u.username, u.display_name, i.account_id, u.disabled, u.created_at, u.updated_at, u.last_login_at,
               ${ROLE_SQL} AS role,
@@ -1091,39 +1127,20 @@ export class SyncServerAccountStore extends SyncServerStoreCore {
               u.last_sync_at AS last_sync_at,
               (SELECT COUNT(*) FROM sync_sessions s
                WHERE s.username = u.username AND s.revoked_at IS NULL AND s.expires_at > ?) AS active_device_count
-       FROM sync_users u
-       JOIN sync_account_identities i ON i.username = u.username
-       LEFT JOIN server_administrators a ON a.username = u.username
-       LEFT JOIN server_ownership o ON o.username = u.username
-       LEFT JOIN sync_replicas r ON r.username = u.username
-       LEFT JOIN ledger_replica_commits c ON c.replica_id = r.replica_id
-       LEFT JOIN sync_user_quotas q ON q.username = u.username
-       LEFT JOIN sync_key_custody k ON k.username = u.username
-       WHERE (? = '' OR instr(lower(u.username), lower(?)) > 0 OR instr(lower(COALESCE(u.display_name, '')), lower(?)) > 0 OR i.account_id = ?)
-         AND (? = '' OR ${ROLE_SQL} = ?)
-         AND (? = '' OR u.disabled = ?)
-         AND (? = '' OR COALESCE(k.mode, 'none') = ?)
+       ${fromJoins}
+       ${filterWhere}
          ${cursorClause ? `AND ${cursorClause.sql}` : ''}
        GROUP BY u.username
-       HAVING (? = ''
-         OR (? = 'over' AND ${ROLE_SQL} NOT IN ('owner', 'admin') AND COALESCE(SUM(c.cipher_bytes), 0) >= COALESCE(q.commit_quota_bytes, ?))
-         OR (? = 'warning' AND ${ROLE_SQL} NOT IN ('owner', 'admin') AND COALESCE(SUM(c.cipher_bytes), 0) >= COALESCE(q.commit_quota_bytes, ?) * 0.9
-             AND COALESCE(SUM(c.cipher_bytes), 0) < COALESCE(q.commit_quota_bytes, ?))
-         OR (? = 'ok' AND (${ROLE_SQL} IN ('owner', 'admin') OR COALESCE(SUM(c.cipher_bytes), 0) < COALESCE(q.commit_quota_bytes, ?) * 0.9)))
+       ${filterHaving}
        ORDER BY ${sort.orderBy}
-       LIMIT ?`,
+       LIMIT ? OFFSET ?`,
       [
         this.defaultCommitQuotaBytes, nowIso(),
-        filters.search ?? '', filters.search ?? '', filters.search ?? '', filters.search ?? '',
-        filters.role ?? '', filters.role ?? '',
-        filters.state ?? '', filters.state === 'disabled' ? 1 : 0,
-        filters.protection ?? '', filters.protection ?? '',
-        // Bound here, not at the end: the cursor lives in WHERE and the quota rules in HAVING.
+        ...filterParams,
         ...(cursorClause ? cursorClause.params : []),
-        filters.quota ?? '', filters.quota ?? '', this.defaultCommitQuotaBytes,
-        filters.quota ?? '', this.defaultCommitQuotaBytes, this.defaultCommitQuotaBytes,
-        filters.quota ?? '', this.defaultCommitQuotaBytes,
+        ...havingParams,
         limit + 1,
+        offset,
       ],
     );
     const page = rows.slice(0, limit).map((row) => ({
@@ -1146,6 +1163,9 @@ export class SyncServerAccountStore extends SyncServerStoreCore {
     return {
       users: page,
       ...(last ? { nextCursor: sort.write(cursorValue(last, sort), String(last['username'] ?? '')) } : {}),
+      total,
+      page: pageNumber,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     };
   }
 

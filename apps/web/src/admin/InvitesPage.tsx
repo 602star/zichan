@@ -44,9 +44,9 @@ export function InvitesPage({ client, role, query, navigate }: { client: AdminCl
 
   const mode = useResource(() => client.request<{ mode: string; sourceNodeId: string | null }>('/registration'), []);
   const growth = useResource(() => client.request<RegistrationGrowth>(`/registration/growth?range=${range}`), [range]);
-  const invites = useResource(() => client.request<{ invites: Invite[]; nextCursor?: string; sort?: { key: string; direction: string } }>(
-    `/invites?${listParamsQuery(listParams)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}${state ? `&state=${state}` : ''}`,
-  ), [cursor, state, listParams.sort, listParams.direction, listParams.limit]);
+  const invites = useResource(() => client.request<{ invites: Invite[]; nextCursor?: string; total?: number; totalPages?: number; sort?: { key: string; direction: string } }>(
+    `/invites?${listParamsQuery(listParams)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : pager.page > 1 ? `&page=${pager.page}` : ''}${state ? `&state=${state}` : ''}`,
+  ), [cursor, pager.page, state, listParams.sort, listParams.direction, listParams.limit]);
 
   const update = pager.apply;
   // The sort the server actually used, which is not always the one that was asked for.
@@ -175,10 +175,13 @@ export function InvitesPage({ client, role, query, navigate }: { client: AdminCl
         />
         <Pager
           page={pager.page}
+          total={invites.data?.total}
+          totalPages={invites.data?.totalPages}
           hasNext={Boolean(invites.data?.nextCursor)}
           hasPrevious={pager.hasPrevious}
           onNext={() => { if (invites.data?.nextCursor) pager.next(invites.data.nextCursor); }}
           onPrevious={pager.previous}
+          onGoToPage={pager.goToPage}
         />
       </Panel>
       <Panel

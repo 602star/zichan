@@ -21,7 +21,7 @@ export async function handleAdminOpsRoutes(request: AdminRouteRequest, ctx: Admi
       try {
         if (operation && operation !== 'export') return send(res, 404, { error: 'unknown log operation' });
         const exportQuery = new URLSearchParams(search);
-        if (operation === 'export') { exportQuery.delete('cursor'); exportQuery.delete('id'); }
+        if (operation === 'export') { exportQuery.delete('cursor'); exportQuery.delete('page'); exportQuery.delete('id'); }
         const query = parseLogQuery(category ?? '', operation === 'export' ? exportQuery : search);
         const page = query.category === 'containers' ? await readContainerLogs(deps.dataDir, query, operation === 'export' ? 5000 : undefined)
           : await store.logWorkspace.query(query, operation === 'export' ? 5000 : undefined);

@@ -781,6 +781,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
   async listSyncEvents(options: {
     limit: number;
     cursor?: string;
+    page?: number;
     username?: string;
     accountId?: string;
     category?: string;
@@ -788,7 +789,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
     from?: string;
     until?: string;
     sort?: ResolvedSort;
-  }): Promise<{ events: SyncEvent[]; nextCursor?: string }> {
+  }): Promise<{ events: SyncEvent[]; nextCursor?: string; total: number; page: number; totalPages: number }> {
     await this.ready;
     const sort = options.sort ?? resolveSort(SYNC_EVENT_SORT_OPTIONS, null, 'at', null);
     const clauses: string[] = [];
@@ -799,15 +800,21 @@ export class SyncServerStore extends SyncServerReplicaStore {
     if (options.outcome) { clauses.push('outcome = ?'); params.push(options.outcome); }
     if (options.from) { clauses.push('at >= ?'); params.push(options.from); }
     if (options.until) { clauses.push('at < ?'); params.push(options.until); }
+    const totalRow = await this.obsDriver.get<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM sync_events${clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''}`,
+      params,
+    );
+    const total = Number(totalRow?.total ?? 0);
     // The cursor is compared against the ordering expression, so the two are built together.
     const cursor = readCursor(options.cursor);
     const cursorClause = cursor ? sort.cursor(sort.value(cursor.value), cursor.id) : undefined;
-    if (cursorClause) clauses.push(cursorClause.sql);
+    const pageNumber = !cursorClause && options.page && options.page > 1 ? Math.floor(options.page) : 1;
+    const offset = cursorClause ? 0 : (pageNumber - 1) * options.limit;
+    const queryClauses = cursorClause ? [...clauses, cursorClause.sql] : clauses;
     let sql = 'SELECT * FROM sync_events';
-    if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
-    sql += ` ORDER BY ${sort.orderBy} LIMIT ?`;
-    params.push(...(cursorClause ? cursorClause.params : []), options.limit + 1);
-    const rows = await this.obsDriver.all<Record<string, unknown>>(sql, params);
+    if (queryClauses.length) sql += ` WHERE ${queryClauses.join(' AND ')}`;
+    sql += ` ORDER BY ${sort.orderBy} LIMIT ? OFFSET ?`;
+    const rows = await this.obsDriver.all<Record<string, unknown>>(sql, [...params, ...(cursorClause ? cursorClause.params : []), options.limit + 1, offset]);
     const events = rows.slice(0, options.limit).map((row): SyncEvent => ({
       id: String(row['id']),
       at: String(row['at']),
@@ -832,6 +839,9 @@ export class SyncServerStore extends SyncServerReplicaStore {
     return {
       events,
       ...(lastRow && last ? { nextCursor: sort.write(cursorValue(lastRow, sort), last.id) } : {}),
+      total,
+      page: pageNumber,
+      totalPages: Math.max(1, Math.ceil(total / options.limit)),
     };
   }
 
@@ -944,8 +954,9 @@ export class SyncServerStore extends SyncServerReplicaStore {
     state?: string;
     kind?: string;
     memberOnly?: boolean;
+    page?: number;
     sort?: ResolvedSort;
-  }): Promise<{ sessions: AccountSessionSummary[]; nextCursor?: string }> {
+  }): Promise<{ sessions: AccountSessionSummary[]; nextCursor?: string; total: number; page: number; totalPages: number }> {
     const sort = options.sort ?? resolveSort(SESSION_SORT_OPTIONS, null, 'lastSeen', null);
     await this.ready;
     const at = nowIso();
@@ -966,20 +977,27 @@ export class SyncServerStore extends SyncServerReplicaStore {
     else if (options.state === 'revoked') clauses.push('s.revoked_at IS NOT NULL');
     else if (options.state === 'expired') { clauses.push('s.revoked_at IS NULL AND s.expires_at <= ?'); params.push(at); }
     if (options.kind) { clauses.push('s.kind = ?'); params.push(options.kind); }
-    // The cursor is compared against the ordering expression, so the two are built together.
-    const cursor = readCursor(options.cursor);
-    const cursorClause = cursor ? sort.cursor(sort.value(cursor.value), cursor.id) : undefined;
-    let sql = `SELECT s.*, i.account_id,
-        ${ROLE_SQL} AS role
-      FROM sync_sessions s
+    const fromClause = `FROM sync_sessions s
       JOIN sync_account_identities i ON i.username = s.username
       LEFT JOIN server_administrators a ON a.username = s.username
       LEFT JOIN server_ownership o ON o.username = s.username`;
-    if (cursorClause) { clauses.push(cursorClause.sql); params.push(...cursorClause.params); }
-    if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
-    sql += ` ORDER BY ${sort.orderBy} LIMIT ?`;
-    params.push(options.limit + 1);
-    const rows = await this.driver.all<Record<string, unknown>>(sql, params);
+    const totalRow = await this.driver.get<{ total: number }>(
+      `SELECT COUNT(*) AS total ${fromClause}${clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''}`,
+      params,
+    );
+    const total = Number(totalRow?.total ?? 0);
+    // The cursor is compared against the ordering expression, so the two are built together.
+    const cursor = readCursor(options.cursor);
+    const cursorClause = cursor ? sort.cursor(sort.value(cursor.value), cursor.id) : undefined;
+    const pageNumber = !cursorClause && options.page && options.page > 1 ? Math.floor(options.page) : 1;
+    const offset = cursorClause ? 0 : (pageNumber - 1) * options.limit;
+    const queryClauses = cursorClause ? [...clauses, cursorClause.sql] : clauses;
+    let sql = `SELECT s.*, i.account_id,
+        ${ROLE_SQL} AS role
+      ${fromClause}`;
+    if (queryClauses.length) sql += ` WHERE ${queryClauses.join(' AND ')}`;
+    sql += ` ORDER BY ${sort.orderBy} LIMIT ? OFFSET ?`;
+    const rows = await this.driver.all<Record<string, unknown>>(sql, [...params, ...(cursorClause ? cursorClause.params : []), options.limit + 1, offset]);
     const sessions = rows.slice(0, options.limit).map((row): AccountSessionSummary => ({
       id: String(row['session_id']),
       username: String(row['username']),
@@ -1001,6 +1019,9 @@ export class SyncServerStore extends SyncServerReplicaStore {
     return {
       sessions,
       ...(lastRow && last ? { nextCursor: sort.write(cursorValue(lastRow, sort), last.id) } : {}),
+      total,
+      page: pageNumber,
+      totalPages: Math.max(1, Math.ceil(total / options.limit)),
     };
   }
 
@@ -1215,7 +1236,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
     return row ? this.mapJob(row) : undefined;
   }
 
-  async listJobs(options: { limit: number; status?: string; type?: string; cursor?: string; accountId?: string; sort?: ResolvedSort }): Promise<{ jobs: AdminJob[]; nextCursor?: string }> {
+  async listJobs(options: { limit: number; status?: string; type?: string; cursor?: string; page?: number; accountId?: string; sort?: ResolvedSort }): Promise<{ jobs: AdminJob[]; nextCursor?: string; total: number; page: number; totalPages: number }> {
     const sort = options.sort ?? resolveSort(JOB_SORT_OPTIONS, null, 'created', null);
     await this.ready;
     const clauses: string[] = [];
@@ -1225,15 +1246,21 @@ export class SyncServerStore extends SyncServerReplicaStore {
     // Targeted account: the field is only ever set for account-scoped task types, so this
     // filter is exactly "tasks that name this account".
     if (options.accountId) { clauses.push('target_account_id = ?'); params.push(options.accountId); }
+    const totalRow = await this.driver.get<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM admin_jobs${clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''}`,
+      params,
+    );
+    const total = Number(totalRow?.total ?? 0);
     // The cursor is compared against the ordering expression, so the two are built together.
     const cursor = readCursor(options.cursor);
     const cursorClause = cursor ? sort.cursor(sort.value(cursor.value), cursor.id) : undefined;
-    if (cursorClause) clauses.push(cursorClause.sql);
+    const pageNumber = !cursorClause && options.page && options.page > 1 ? Math.floor(options.page) : 1;
+    const offset = cursorClause ? 0 : (pageNumber - 1) * options.limit;
+    const queryClauses = cursorClause ? [...clauses, cursorClause.sql] : clauses;
     let sql = 'SELECT * FROM admin_jobs';
-    if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
-    sql += ` ORDER BY ${sort.orderBy} LIMIT ?`;
-    params.push(...(cursorClause ? cursorClause.params : []), options.limit + 1);
-    const rows = await this.driver.all<Record<string, unknown>>(sql, params);
+    if (queryClauses.length) sql += ` WHERE ${queryClauses.join(' AND ')}`;
+    sql += ` ORDER BY ${sort.orderBy} LIMIT ? OFFSET ?`;
+    const rows = await this.driver.all<Record<string, unknown>>(sql, [...params, ...(cursorClause ? cursorClause.params : []), options.limit + 1, offset]);
     const jobs = rows.slice(0, options.limit).map((row) => this.mapJob(row));
     // The cursor carries the sort it belongs to, so it cannot be reused under another ordering.
     const lastRow = rows.length > options.limit ? rows[options.limit - 1] : undefined;
@@ -1241,6 +1268,9 @@ export class SyncServerStore extends SyncServerReplicaStore {
     return {
       jobs,
       ...(lastRow && last ? { nextCursor: sort.write(cursorValue(lastRow, sort), last.jobId) } : {}),
+      total,
+      page: pageNumber,
+      totalPages: Math.max(1, Math.ceil(total / options.limit)),
     };
   }
 
@@ -1816,43 +1846,42 @@ export class SyncServerStore extends SyncServerReplicaStore {
    */
   async listBackupRecords(limit = 50, options: {
     cursor?: string;
+    page?: number;
     status?: string;
     kind?: string;
     sort?: ResolvedSort;
-  } = {}): Promise<{ backups: ServerBackupRecord[]; nextCursor?: string; total: number }> {
+  } = {}): Promise<{ backups: ServerBackupRecord[]; nextCursor?: string; total: number; page: number; totalPages: number }> {
     await this.ready;
     const sort = options.sort ?? resolveSort(BACKUP_SORT_OPTIONS, null, 'created', null);
     const clauses: string[] = [];
     const params: (string | number)[] = [];
     if (options.status) { clauses.push('status = ?'); params.push(options.status); }
     if (options.kind) { clauses.push('kind = ?'); params.push(options.kind); }
+    const totalRow = await this.driver.get<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM server_backup_records${clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''}`,
+      params,
+    );
+    const total = Number(totalRow?.total ?? 0);
     // The cursor is applied after the filters so paging stays consistent within a filtered view.
     const cursor = readCursor(options.cursor);
     const cursorClause = cursor ? sort.cursor(sort.value(cursor.value), cursor.id) : undefined;
-    if (cursorClause) clauses.push(cursorClause.sql);
-    let sql = 'SELECT * FROM server_backup_records';
-    if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
-    sql += ` ORDER BY ${sort.orderBy} LIMIT ?`;
     const pageSize = Math.max(1, Math.min(200, limit));
-    const rows = await this.driver.all<Record<string, unknown>>(sql, [...params, ...(cursorClause ? cursorClause.params : []), pageSize + 1]);
+    const pageNumber = !cursorClause && options.page && options.page > 1 ? Math.floor(options.page) : 1;
+    const offset = cursorClause ? 0 : (pageNumber - 1) * pageSize;
+    const queryClauses = cursorClause ? [...clauses, cursorClause.sql] : clauses;
+    let sql = 'SELECT * FROM server_backup_records';
+    if (queryClauses.length) sql += ` WHERE ${queryClauses.join(' AND ')}`;
+    sql += ` ORDER BY ${sort.orderBy} LIMIT ? OFFSET ?`;
+    const rows = await this.driver.all<Record<string, unknown>>(sql, [...params, ...(cursorClause ? cursorClause.params : []), pageSize + 1, offset]);
     const page = rows.slice(0, pageSize).map((row) => this.mapBackupRecord(row));
     const lastRow = rows.length > pageSize ? rows[pageSize - 1] : undefined;
-
-    // The total counts the filtered set, not the page: "how many failed backups are retained"
-    // is a question about the whole set.
-    const totalClauses: string[] = [];
-    const totalParams: (string | number)[] = [];
-    if (options.status) { totalClauses.push('status = ?'); totalParams.push(options.status); }
-    if (options.kind) { totalClauses.push('kind = ?'); totalParams.push(options.kind); }
-    const totalRow = await this.driver.get<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM server_backup_records${totalClauses.length ? ` WHERE ${totalClauses.join(' AND ')}` : ''}`,
-      totalParams,
-    );
 
     return {
       backups: page,
       ...(lastRow ? { nextCursor: sort.write(cursorValue(lastRow, sort), String(lastRow['record_id'])) } : {}),
-      total: Number(totalRow?.total ?? 0),
+      total,
+      page: pageNumber,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
     };
   }
 

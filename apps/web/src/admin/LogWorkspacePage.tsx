@@ -6,11 +6,12 @@ import { TrendTimeRange } from './TrendTimeRange.js';
 import { useFocusBoundary } from './focus-boundary.js';
 import { useBodyScrollLock } from '../ui/body-scroll-lock.js';
 import { SecurityEventsPage } from './SecurityEventsPage.js';
-import { Badge, Button, CopyValue, Field, FilterBar, InfoDisclosure, Loading, Notice, PageHeader, Panel, Select, TextInput, usePolling, useResource, when } from './ui.js';
+import { Badge, Button, CopyValue, Field, FilterBar, InfoDisclosure, Loading, Notice, PageHeader, Pager, Panel, Select, TextInput, usePolling, useResource, when } from './ui.js';
 
 interface LogRecord { id: string; at: string; [key: string]: unknown }
 interface LogPage {
   entries: LogRecord[]; nextCursor: string | null; hasMore: boolean;
+  total?: number; page?: number; totalPages?: number;
   meta: { source: string; sourceState: string; dataAsOf: string | null; generatedAt: string; from: string; until: string; warnings: string[]; containers: string[] };
 }
 const navType = { system: 'logs', access: 'access-logs', login: 'security-events', operations: 'audit', tasks: 'task-logs', containers: 'container-logs' } as const;
@@ -22,9 +23,9 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [following, setFollowing] = useState(false);
   const [selected, setSelected] = useState<LogRecord>();
-  const [trail, setTrail] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState('');
+  const currentPage = Math.max(1, Number.parseInt(query.get('page') ?? '', 10) || 1);
   const activeFilterCount = filterFields.filter((field) => Boolean(query.get(field.key))).length;
   const defaultRange = (query.get('requestId')?.trim() || query.get('jobId')?.trim() || /^req-[a-f0-9]{8,}$/i.test((query.get('search') ?? '').trim())) ? '90d' : '24h';
   const [filtersOpen, setFiltersOpen] = useState(activeFilterCount > 0);
@@ -32,10 +33,10 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
     setDraft(Object.fromEntries([...filterFields.map((field) => [field.key, query.get(field.key) ?? '']), ['search', query.get('search') ?? '']]));
     setSelected(undefined);
     if (activeFilterCount > 0) setFiltersOpen(true);
-    if (query.get('cursor') || query.get('until')) setFollowing(false);
+    if (query.get('cursor') || query.get('until') || currentPage > 1) setFollowing(false);
   }, [category, signature]); // eslint-disable-line react-hooks/exhaustive-deps
   const resource = useResource(() => client.request<LogPage>(`/log-workspace/${category}?${query}`), [category, signature]);
-  usePolling(resource.reload, 5000, following && !query.get('cursor') && !query.get('until') && !selected);
+  usePolling(resource.reload, 5000, following && !query.get('cursor') && !query.get('until') && currentPage === 1 && !selected);
   const rows = resource.data?.entries ?? [];
   const meta = resource.data?.meta;
   const columns = definition.fields.filter((field) => field.column);
@@ -48,8 +49,13 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
     const next = new URLSearchParams(query);
     if (!paging) for (const [key, value] of Object.entries(draft)) { const trimmed = value.trim(); if (trimmed) next.set(key, trimmed); else next.delete(key); }
     for (const [key, value] of Object.entries(patch)) { const trimmed = value.trim(); if (trimmed) next.set(key, trimmed); else next.delete(key); }
-    if (!paging) { next.delete('cursor'); setTrail([]); }
+    if (!paging) { next.delete('cursor'); next.delete('page'); }
     navigate(`${definition.path}${next.size ? `?${next}` : ''}`);
+  };
+  const goToPage = (target: number) => {
+    const clamped = Math.max(1, Math.floor(target));
+    if (clamped > 1) setFollowing(false);
+    update({ cursor: '', page: clamped <= 1 ? '' : String(clamped) }, true);
   };
   async function download(format: 'csv' | 'json') {
     setExporting(true); setNotice('');
@@ -95,8 +101,8 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
         <TrendTimeRange label="日志时间范围" query={query} presets={['1h', '24h', '7d', '30d', '90d']} maxDays={90} defaultRange={defaultRange} onChange={patch => update({ ...patch, ...(patch.range === 'custom' ? { range: defaultRange } : {}) })} />
         <details className="zc-admin-log-extra-filters" open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}><summary>筛选条件{activeFilterCount ? ` · ${activeFilterCount} 项已启用` : ' · 按字段'}</summary>
           <div className="zc-admin-log-filters">{filterFields.map(filterControl)}</div>
-          <div className="zc-admin-ops-toolbar" style={{ alignItems: 'flex-end' }}><Button variant="primary" type="submit">应用筛选</Button><Button onClick={() => { setTrail([]); navigate(definition.path); }}>清除筛选</Button>
-            <Button aria-pressed={following} disabled={Boolean(query.get('cursor') || query.get('until'))} onClick={() => setFollowing(!following)}>{following ? '暂停追踪' : '追踪新日志'}</Button>
+          <div className="zc-admin-ops-toolbar" style={{ alignItems: 'flex-end' }}><Button variant="primary" type="submit">应用筛选</Button><Button onClick={() => { navigate(definition.path); }}>清除筛选</Button>
+            <Button aria-pressed={following} disabled={Boolean(query.get('cursor') || query.get('until') || currentPage > 1)} onClick={() => setFollowing(!following)}>{following ? '暂停追踪' : '追踪新日志'}</Button>
             <Field label="每页条数"><Select value={query.get('limit') ?? '50'} onChange={(event) => update({ limit: event.target.value })}>{[25,50,100,200].map((n) => <option key={n} value={n}>{n} 条</option>)}</Select></Field>
           </div>
           <p className="zc-admin-log-source-note">筛选在服务端执行；时间范围最多 90 天。导出遵循当前筛选，最多 5,000 条，并进行脱敏和 CSV 公式保护。</p>
@@ -111,10 +117,16 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
           {!rows.length ? <tr><td colSpan={columns.length + 1}>{resource.loading ? '正在读取日志…' : resource.error ? '读取失败，请点击刷新重试。' : query.get('requestId') ? '当前日志分类与时间范围内没有该请求 ID 的记录。可切换顶部其他日志分类（如操作日志、登录日志、访问日志）或扩大时间范围。' : '当前筛选范围内没有记录。可清除筛选或扩大时间范围。'}</td></tr> : null}
         </tbody>
       </table></div>
-      <div className="zc-admin-log-pager"><span>本页 {rows.length} 条</span>
-        <Button disabled={!query.get('cursor')} onClick={() => { const previous = [...trail]; const cursor = previous.pop() ?? ''; setTrail(previous); update({ cursor }, true); }}>上一页</Button>
-        <Button disabled={!resource.data?.nextCursor} onClick={() => { setTrail([...trail, query.get('cursor') ?? '']); setFollowing(false); update({ cursor: resource.data!.nextCursor! }, true); }}>下一页</Button>
-      </div>
+      <Pager
+        page={resource.data?.page ?? currentPage}
+        total={resource.data?.total}
+        totalPages={resource.data?.totalPages}
+        hasPrevious={currentPage > 1 || Boolean(query.get('cursor'))}
+        hasNext={Boolean(resource.data?.hasMore || resource.data?.nextCursor)}
+        onPrevious={() => goToPage(currentPage - 1)}
+        onNext={() => goToPage(currentPage + 1)}
+        onGoToPage={goToPage}
+      />
     </Panel>
     {category === 'login' ? <details className="zc-admin-log-security-summary"><summary>失败来源与限流汇总</summary><SecurityEventsPage client={client} query={query} navigate={navigate} embedded /></details> : null}
     {selected ? <LogDetailDrawer client={client} category={category} entry={selected} query={query} navigate={navigate} onClose={() => setSelected(undefined)} /> : null}

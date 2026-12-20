@@ -18,6 +18,7 @@ import {
   cursorGuard,
   optionalIso,
   readListSort,
+  readPageNumber,
   type AdminRouteContext,
   type AdminRouteRequest,
 } from './helpers.js';
@@ -284,12 +285,15 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
       if (searchTerm.length > 128) return send(res, 400, { error: 'search must not exceed 128 characters' });
       const { sort, error } = readListSort(search, SESSION_SORT_OPTIONS, 'lastSeen');
       if (error) return send(res, 400, { error });
+      const { page: pageParam, error: pageError } = readPageNumber(search);
+      if (pageError) return send(res, 400, { error: pageError });
       const guard = cursorGuard(search, sort);
       if (!guard.ok) return send(res, 400, { code: guard.code, error: guard.error });
       const page = await store.listSessionsPage({
         limit,
         ...(accountId ? { accountId } : {}),
         ...(search.get('cursor') ? { cursor: search.get('cursor')! } : {}),
+        ...(pageParam ? { page: pageParam } : {}),
         ...(searchTerm ? { search: searchTerm } : {}),
         ...(state ? { state } : {}),
         ...(kind ? { kind } : {}),
@@ -335,12 +339,15 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
       const accountId = search.get('accountId') ?? undefined;
       const { sort, error } = readListSort(search, SYNC_EVENT_SORT_OPTIONS, 'at');
       if (error) return send(res, 400, { error });
+      const { page: pageParam, error: pageError } = readPageNumber(search);
+      if (pageError) return send(res, 400, { error: pageError });
       const guard = cursorGuard(search, sort);
       if (!guard.ok) return send(res, 400, { code: guard.code, error: guard.error });
       const page = await store.listSyncEvents({
         limit,
         sort,
         ...(search.get('cursor') ? { cursor: search.get('cursor')! } : {}),
+        ...(pageParam ? { page: pageParam } : {}),
         ...(accountId ? { accountId } : {}),
         ...(search.get('username') ? { username: search.get('username')! } : {}),
         ...(category ? { category } : {}),
@@ -362,6 +369,8 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
       if (status && !['queued', 'running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(status)) return send(res, 400, { error: 'invalid status' });
       const { sort, error } = readListSort(search, JOB_SORT_OPTIONS, 'created');
       if (error) return send(res, 400, { error });
+      const { page: pageParam, error: pageError } = readPageNumber(search);
+      if (pageError) return send(res, 400, { error: pageError });
       const guard = cursorGuard(search, sort);
       if (!guard.ok) return send(res, 400, { code: guard.code, error: guard.error });
       const page = await store.listJobs({
@@ -370,6 +379,7 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
         ...(search.get('type') ? { type: search.get('type')! } : {}),
         ...(search.get('accountId') ? { accountId: search.get('accountId')! } : {}),
         ...(search.get('cursor') ? { cursor: search.get('cursor')! } : {}),
+        ...(pageParam ? { page: pageParam } : {}),
         sort,
       });
       return send(res, 200, { ...page, jobs: page.jobs.map(withOutcome), sort: { key: sort.key, direction: sort.direction } });
@@ -446,11 +456,14 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
       if (kind && !['manual', 'scheduled', 'drill'].includes(kind)) return send(res, 400, { error: 'invalid kind' });
       const { sort, error } = readListSort(search, BACKUP_SORT_OPTIONS, 'created');
       if (error) return send(res, 400, { error });
+      const { page: pageParam, error: pageError } = readPageNumber(search);
+      if (pageError) return send(res, 400, { error: pageError });
       const guard = cursorGuard(search, sort);
       if (!guard.ok) return send(res, 400, { code: guard.code, error: guard.error });
       const page = await store.listBackupRecords(limit, {
         sort,
         ...(search.get('cursor') ? { cursor: search.get('cursor')! } : {}),
+        ...(pageParam ? { page: pageParam } : {}),
         ...(status ? { status } : {}),
         ...(kind ? { kind } : {}),
       });

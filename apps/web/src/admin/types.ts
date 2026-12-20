@@ -321,6 +321,8 @@ export interface BackupsPayload {
   };
   backups: BackupRecord[];
   nextCursor?: string;
+  page?: number;
+  totalPages?: number;
   /** Size of the filtered set, not of this page. */
   total: number;
   summary: {

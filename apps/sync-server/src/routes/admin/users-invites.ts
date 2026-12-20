@@ -10,6 +10,7 @@ import {
   cursorGuard,
   publicSession,
   readListSort,
+  readPageNumber,
   type AdminRouteContext,
   type AdminRouteRequest,
 } from './helpers.js';
@@ -28,9 +29,11 @@ export async function handleAdminUsersInvitesRoutes(request: AdminRouteRequest, 
       if (!['', 'managed', 'relay', 'none'].includes(protection) || !['', 'ok', 'warning', 'over'].includes(quota)) return send(res, 400, { error: 'invalid filter' });
       const { sort, error } = readListSort(search, USER_SORT_OPTIONS, 'created');
       if (error) return send(res, 400, { error });
+      const { page: pageParam, error: pageError } = readPageNumber(search);
+      if (pageError) return send(res, 400, { error: pageError });
       const guard = cursorGuard(search, sort);
       if (!guard.ok) return send(res, 400, { code: guard.code, error: guard.error });
-      const page = await store.listUsers(search.get('cursor') ?? '', limit, { search: (search.get('search') ?? '').slice(0, 128), role, state, protection, quota, sort });
+      const page = await store.listUsers(search.get('cursor') ?? '', limit, { search: (search.get('search') ?? '').slice(0, 128), role, state, protection, quota, sort, ...(pageParam ? { page: pageParam } : {}) });
       // The resolved sort is echoed so the page shows what the server actually did, not what it
       // asked for.
       return send(res, 200, { ...page, sort: { key: sort.key, direction: sort.direction } });
@@ -230,10 +233,12 @@ export async function handleAdminUsersInvitesRoutes(request: AdminRouteRequest, 
       }
       const { sort, error } = readListSort(search, INVITE_SORT_OPTIONS, 'created');
       if (error) return send(res, 400, { error });
+      const { page: pageParam, error: pageError } = readPageNumber(search);
+      if (pageError) return send(res, 400, { error: pageError });
       const guard = cursorGuard(search, sort);
       if (!guard.ok) return send(res, 400, { code: guard.code, error: guard.error });
       res.setHeader('Cache-Control', 'no-store');
-      const page = await store.listInvitesPage(cursor, limit, state, sort);
+      const page = await store.listInvitesPage(cursor, limit, state, sort, pageParam);
       // The cursor is `sort~dir~key|rowid`; the key is a date or a state, never the code.
       return send(res, 200, { ...page, sort: { key: sort.key, direction: sort.direction } });
     }

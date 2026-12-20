@@ -113,9 +113,9 @@ export function UsersPage({ client, query, navigate, role }: {
     };
   }, []);
 
-  const list = useResource(() => client.request<{ users: AccountRow[]; nextCursor?: string; sort?: { key: string; direction: string } }>(
-    `/users?${listParamsQuery(listParams)}&cursor=${encodeURIComponent(cursor)}${search ? `&search=${encodeURIComponent(search)}` : ''}${roleFilter ? `&role=${roleFilter}` : ''}${state ? `&state=${state}` : ''}${protection ? `&protection=${protection}` : ''}${quota ? `&quota=${quota}` : ''}`,
-  ), [cursor, search, roleFilter, state, protection, quota, listParams.sort, listParams.direction, listParams.limit]);
+  const list = useResource(() => client.request<{ users: AccountRow[]; nextCursor?: string; total?: number; totalPages?: number; sort?: { key: string; direction: string } }>(
+    `/users?${listParamsQuery(listParams)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : pager.page > 1 ? `&page=${pager.page}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}${roleFilter ? `&role=${roleFilter}` : ''}${state ? `&state=${state}` : ''}${protection ? `&protection=${protection}` : ''}${quota ? `&quota=${quota}` : ''}`,
+  ), [cursor, pager.page, search, roleFilter, state, protection, quota, listParams.sort, listParams.direction, listParams.limit]);
 
   const rows = list.data?.users ?? [];
   const selection = useRowSelection(rows);
@@ -383,10 +383,13 @@ export function UsersPage({ client, query, navigate, role }: {
         </div> : !list.loading && !list.error ? <p style={muted}>没有符合条件的账号。</p> : null}
         <Pager
           page={pager.page}
+          total={list.data?.total}
+          totalPages={list.data?.totalPages}
           hasNext={Boolean(list.data?.nextCursor)}
           hasPrevious={pager.hasPrevious}
           onNext={() => { if (list.data?.nextCursor) pager.next(list.data.nextCursor); }}
           onPrevious={pager.previous}
+          onGoToPage={pager.goToPage}
         />
       </Panel>
     </>

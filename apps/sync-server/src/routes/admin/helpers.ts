@@ -200,6 +200,14 @@ export function optionalIso(value: string | null, name: string): string | undefi
   return value;
 }
 
+export function readPageNumber(search: URLSearchParams): { page?: number; error?: string } {
+  const raw = search.get('page');
+  if (raw === null || raw === '') return {};
+  const page = Number(raw);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100_000) return { error: 'page must be a positive integer' };
+  return { page };
+}
+
 
 export function publicSession(session: Awaited<ReturnType<SyncServerStore['getSession']>>) {
   return session ? {

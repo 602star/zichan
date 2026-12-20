@@ -1,7 +1,7 @@
 /** Storage and backups: physical usage, logical quota, the maintenance plan, records and drills. */
 import type { AdminClient } from './client.js';
 import { adminIdempotencyKey } from './idempotency.js';
-import { PageHeader, Badge, Button, ColumnPicker, DataTable, Field, Loading, Notice, Panel, Select, Stat, bytes, message, muted, row, useActionError, useCursorPager, useHiddenColumns, usePolling, useResource, when, canWrite } from './ui.js';
+import { PageHeader, Badge, Button, ColumnPicker, DataTable, Field, Loading, Notice, Pager, Panel, Select, Stat, bytes, message, muted, row, useActionError, useCursorPager, useHiddenColumns, usePolling, useResource, when, canWrite } from './ui.js';
 import { PageSizeSelect, listParamsQuery, readListParams, sortableHeader, type SortChoice } from './list-controls.js';
 import type { BackupsPayload, SettingsPayload, Storage } from './types.js';
 
@@ -44,8 +44,8 @@ export function StoragePage({ client, role, query, navigate, onJob }: {
   const listParams = readListParams(query, { sort: 'created', dir: 'desc', limit: 25 });
   const { hidden, toggle, reset } = useHiddenColumns('backups', OPTIONAL_COLUMNS);
   const backups = useResource(() => client.request<BackupsPayload>(
-    `/backups?${listParamsQuery(listParams)}${backupStatus ? `&status=${backupStatus}` : ''}${backupKind ? `&kind=${backupKind}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-  ), [backupStatus, backupKind, cursor, listParams.sort, listParams.direction, listParams.limit]);
+    `/backups?${listParamsQuery(listParams)}${backupStatus ? `&status=${backupStatus}` : ''}${backupKind ? `&kind=${backupKind}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : pager.page > 1 ? `&page=${pager.page}` : ''}`,
+  ), [backupStatus, backupKind, cursor, pager.page, listParams.sort, listParams.direction, listParams.limit]);
   const settings = useResource(() => client.request<SettingsPayload>('/settings'), []);
   const composition = storage.data;
   // The sort the server actually used, which is not always the one that was asked for.
@@ -175,11 +175,16 @@ export function StoragePage({ client, role, query, navigate, onJob }: {
           hiddenColumns={hidden}
           empty="还没有备份记录。备份位置与维护窗口需要在部署侧配置后才能启用自动备份。"
         />
-        <div style={{ ...row, marginTop: 10, justifyContent: 'flex-end' }}>
-          {backups.data?.nextCursor ? <span style={muted}>第 {pager.page} 页</span> : null}
-          <Button disabled={!pager.hasPrevious} onClick={pager.previous}>上一页</Button>
-          <Button disabled={!backups.data?.nextCursor} onClick={() => backups.data?.nextCursor && pager.next(backups.data.nextCursor)}>下一页</Button>
-        </div>
+        <Pager
+          page={pager.page}
+          total={backups.data?.total}
+          totalPages={backups.data?.totalPages}
+          hasNext={Boolean(backups.data?.nextCursor)}
+          hasPrevious={pager.hasPrevious}
+          onNext={() => backups.data?.nextCursor && pager.next(backups.data.nextCursor)}
+          onPrevious={pager.previous}
+          onGoToPage={pager.goToPage}
+        />
         <p style={muted}>恢复演练在隔离目录执行：验证清单、数据库、附件引用，以及恢复后旧会话与未消费的恢复凭据未复活。生产恢复继续走部署侧受控流程，并保留替换前的数据目录。</p>
         <p style={muted}>备份目录不在 Web 静态服务范围内；保留策略只清理校验成功的历史备份，未通过校验的一律保留并列出，且始终至少保留最近一个有效备份。</p>
       </Panel>

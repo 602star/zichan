@@ -169,46 +169,59 @@ export interface CursorPager {
   hasPrevious: boolean;
   next: (nextCursor: string) => void;
   previous: () => void;
-  /** Replaces filters in the URL; the cursor history restarts unless the patch sets `cursor`. */
+  /** Jumps directly to a 1-based page number using `page` query pagination. */
+  goToPage: (target: number) => void;
+  /** Replaces filters in the URL; resets pagination to page 1 unless `cursor` or `page` is set. */
   apply: (patch: Record<string, string | undefined>) => void;
 }
 
 /**
- * Cursor pagination shared by every list page.
+ * Pagination shared by every list page.
  *
- * The trail of visited cursors belongs to the filter set it was built with: changing a filter
- * starts a new trail, while stepping pages keeps it, so "previous" survives more than one step
- * and the page number counts the pages actually visited instead of resetting to one.
+ * Uses clean `?page=N` query URLs so refresh, back/forward, direct page jumps and shared links
+ * land on the exact page, while remaining backward compatible with legacy `?cursor=` URLs.
  */
 export function useCursorPager({ query, path, navigate }: { query: URLSearchParams; path: string; navigate: (to: string) => void }): CursorPager {
   const filters = new URLSearchParams(query);
   const cursor = filters.get('cursor') ?? '';
+  const urlPage = Math.max(1, Number.parseInt(filters.get('page') ?? '', 10) || 1);
   filters.delete('cursor');
+  filters.delete('page');
   const signature = filters.toString();
   const [trail, setTrail] = useState<{ signature: string; cursors: string[] }>({ signature, cursors: cursor ? ['', cursor] : [''] });
-  // A view opened straight from a shared link still shows a usable page number.
   const cursors = trail.signature === signature ? trail.cursors : (cursor ? ['', cursor] : ['']);
+  const page = cursor ? cursors.length : urlPage;
   const apply = (patch: Record<string, string | undefined>): void => {
     const next = new URLSearchParams(query);
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined || value === '') next.delete(key); else next.set(key, value);
     }
     if (!('cursor' in patch)) next.delete('cursor');
+    if (!('page' in patch)) next.delete('page');
     navigate(`${path}${next.toString() ? `?${next.toString()}` : ''}`);
+  };
+  const goToPage = (target: number): void => {
+    const clamped = Math.max(1, Math.floor(target));
+    setTrail({ signature, cursors: [''] });
+    apply({ cursor: undefined, page: clamped <= 1 ? undefined : String(clamped) });
   };
   return {
     cursor,
-    page: cursors.length,
-    hasPrevious: cursors.length > 1,
-    next: (nextCursor) => {
-      setTrail({ signature, cursors: [...cursors, nextCursor] });
-      apply({ cursor: nextCursor });
+    page,
+    hasPrevious: cursor ? cursors.length > 1 : urlPage > 1,
+    next: () => {
+      goToPage(page + 1);
     },
     previous: () => {
-      const shortened = cursors.slice(0, -1);
-      setTrail({ signature, cursors: shortened });
-      apply({ cursor: shortened.at(-1) });
+      if (cursor) {
+        const shortened = cursors.slice(0, -1);
+        setTrail({ signature, cursors: shortened });
+        apply({ cursor: shortened.at(-1) });
+      } else {
+        goToPage(page - 1);
+      }
     },
+    goToPage,
     apply,
   };
 }
@@ -671,12 +684,58 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick, activeK
   );
 }
 
-export function Pager({ hasNext, hasPrevious, onNext, onPrevious, page }: { hasNext: boolean; hasPrevious: boolean; onNext: () => void; onPrevious: () => void; page?: number }) {
+export function Pager({ hasNext, hasPrevious, onNext, onPrevious, page, total, totalPages, onGoToPage }: {
+  hasNext: boolean;
+  hasPrevious: boolean;
+  onNext: () => void;
+  onPrevious: () => void;
+  page?: number;
+  total?: number;
+  totalPages?: number;
+  onGoToPage?: (page: number) => void;
+}) {
+  const [jumpInput, setJumpInput] = useState('');
+  const currentPage = page ?? 1;
+  const maxPages = totalPages ?? (total !== undefined ? Math.max(1, totalPages ?? 1) : undefined);
+  const canJump = Boolean(onGoToPage && maxPages && maxPages > 1);
+  const submitJump = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!onGoToPage || !maxPages) return;
+    const parsed = Number.parseInt(jumpInput.trim(), 10);
+    if (!Number.isFinite(parsed)) return;
+    const target = Math.max(1, Math.min(maxPages, parsed));
+    setJumpInput('');
+    onGoToPage(target);
+  };
   return (
     <div className="zc-admin-pager">
-      {page ? <span style={muted}>第 {page} 页</span> : null}
+      <span className="zc-admin-pager-summary" style={muted}>
+        {total !== undefined ? `共 ${total.toLocaleString()} 条 · ` : ''}
+        {maxPages ? `第 ${currentPage} / ${maxPages} 页` : page ? `第 ${page} 页` : ''}
+      </span>
+      {canJump ? <Button disabled={currentPage <= 1} onClick={() => onGoToPage!(1)}>首页</Button> : null}
       <Button disabled={!hasPrevious} onClick={onPrevious}>上一页</Button>
       <Button disabled={!hasNext} onClick={onNext}>下一页</Button>
+      {canJump ? <Button disabled={currentPage >= maxPages!} onClick={() => onGoToPage!(maxPages!)}>末页</Button> : null}
+      {canJump ? (
+        <form className="zc-admin-pager-jump" onSubmit={submitJump}>
+          <label className="zc-admin-pager-jump-label">
+            <span>跳至</span>
+            <input
+              type="number"
+              min={1}
+              max={maxPages}
+              inputMode="numeric"
+              aria-label="跳转页码"
+              placeholder={String(currentPage)}
+              value={jumpInput}
+              onChange={(event) => setJumpInput(event.target.value)}
+            />
+            <span>页</span>
+          </label>
+          <Button type="submit" disabled={!jumpInput.trim()}>跳转</Button>
+        </form>
+      ) : null}
     </div>
   );
 }

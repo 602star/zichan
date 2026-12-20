@@ -76,7 +76,7 @@ export const LOG_FILTER_KEYS: Record<LogCategory, string[]> = {
 };
 
 export class LogQueryError extends Error { readonly code = 'LOG_QUERY_INVALID'; }
-export interface LogQuery { category: LogCategory; from: string; until: string; limit: number; search: string; filters: Record<string, string>; cursor?: string; signature: string; id?: string }
+export interface LogQuery { category: LogCategory; from: string; until: string; limit: number; page?: number; search: string; filters: Record<string, string>; cursor?: string; signature: string; id?: string }
 export function parseLogQuery(category: string, search: URLSearchParams): LogQuery {
   if (!(LOG_CATEGORIES as readonly string[]).includes(category)) throw new LogQueryError('未知日志类别');
   const type = category as LogCategory;
@@ -98,6 +98,13 @@ export function parseLogQuery(category: string, search: URLSearchParams): LogQue
   if (Date.parse(from) >= Date.parse(until) || Date.parse(until) - Date.parse(from) > 90 * 86400000) throw new LogQueryError('查询窗口须大于零且不超过 90 天');
   const limit = Number(search.get('limit') ?? 50);
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new LogQueryError('每页条数须为 1–200');
+  const rawPage = search.get('page');
+  let page: number | undefined;
+  if (rawPage !== null && rawPage !== '') {
+    const parsedPage = Number(rawPage);
+    if (!Number.isInteger(parsedPage) || parsedPage < 1 || parsedPage > 100_000) throw new LogQueryError('页码须为正整数');
+    page = parsedPage;
+  }
   const term = (search.get('search') ?? '').trim();
   if (term.length > 128) throw new LogQueryError('关键词不能超过 128 字符');
   const filters: Record<string, string> = {};
@@ -116,7 +123,7 @@ export function parseLogQuery(category: string, search: URLSearchParams): LogQue
   for (const key of ['minDuration', 'maxDuration']) if (filters[key] && (!Number.isFinite(Number(filters[key])) || Number(filters[key]) < 0)) throw new LogQueryError('耗时必须为非负毫秒数');
   if (filters.minDuration && filters.maxDuration && Number(filters.minDuration) > Number(filters.maxDuration)) throw new LogQueryError('最小耗时不能大于最大耗时');
   const signature = createHash('sha256').update(JSON.stringify({ category, term, filters, from: search.get('from'), until: search.get('until'), range })).digest('hex').slice(0, 16);
-  return { category: type, from: new Date(from).toISOString(), until: new Date(until).toISOString(), limit, search: term, filters,
+  return { category: type, from: new Date(from).toISOString(), until: new Date(until).toISOString(), limit, ...(page ? { page } : {}), search: term, filters,
     signature, ...(search.get('cursor') ? { cursor: search.get('cursor')! } : {}), ...(search.get('id') ? { id: search.get('id')!.slice(0, 160) } : {}) };
 }
 
@@ -176,34 +183,47 @@ export class LogWorkspaceStore {
 
   async query(query: LogQuery, exportLimit?: number) {
     if (query.category === 'containers') throw new LogQueryError('容器日志由宿主机只读桥接提供');
-    const where = ['at>=?', 'at<?']; const params: SqlParam[] = [query.from, query.until];
-    const cursor = readLogCursor(query);
-    if (cursor) { where.push('(at < ? OR (at = ? AND id < ?))'); params.push(cursor.at, cursor.at, cursor.id); }
-    if (query.id) { where.push('id = ?'); params.push(query.id); }
+    const baseWhere = ['at>=?', 'at<?']; const baseParams: SqlParam[] = [query.from, query.until];
+    if (query.id) { baseWhere.push('id = ?'); baseParams.push(query.id); }
     for (const [key, value] of Object.entries(query.filters)) {
-      if (key === 'minDuration' || key === 'maxDuration') { where.push(`CAST(json_extract(record_json,'$.durationMs') AS REAL) ${key === 'minDuration' ? '>=' : '<='} ?`); params.push(Number(value)); }
-      else if (key === 'actor' || key === 'target') { where.push(`(json_extract(record_json,'$.${key}') = ? OR json_extract(record_json,'$.${key}Id') = ?)`); params.push(value, value); }
+      if (key === 'minDuration' || key === 'maxDuration') { baseWhere.push(`CAST(json_extract(record_json,'$.durationMs') AS REAL) ${key === 'minDuration' ? '>=' : '<='} ?`); baseParams.push(Number(value)); }
+      else if (key === 'actor' || key === 'target') { baseWhere.push(`(json_extract(record_json,'$.${key}') = ? OR json_extract(record_json,'$.${key}Id') = ?)`); baseParams.push(value, value); }
       else if (key === 'requestId') {
         const normalized = value.toLowerCase();
         if (normalized.startsWith('req-')) {
-          where.push(`lower(CAST(json_extract(record_json,'$.requestId') AS TEXT)) = ?`);
-          params.push(normalized);
+          baseWhere.push(`lower(CAST(json_extract(record_json,'$.requestId') AS TEXT)) = ?`);
+          baseParams.push(normalized);
         } else {
-          where.push(`lower(CAST(json_extract(record_json,'$.requestId') AS TEXT)) IN (?, ?)`);
-          params.push(normalized, `req-${normalized}`);
+          baseWhere.push(`lower(CAST(json_extract(record_json,'$.requestId') AS TEXT)) IN (?, ?)`);
+          baseParams.push(normalized, `req-${normalized}`);
         }
       }
-      else { where.push(`CAST(json_extract(record_json,'$.${key}') AS TEXT) = ?`); params.push(value); }
+      else { baseWhere.push(`CAST(json_extract(record_json,'$.${key}') AS TEXT) = ?`); baseParams.push(value); }
     }
-    if (query.search) { where.push('instr(lower(record_json), lower(?)) > 0'); params.push(query.search); }
+    if (query.search) { baseWhere.push('instr(lower(record_json), lower(?)) > 0'); baseParams.push(query.search); }
     const limit = exportLimit ?? query.limit;
     const targetDriver = query.category === 'operations' || query.category === 'tasks' ? this.mainDriver : this.obsDriver;
-    const rows = await targetDriver.all<{ id: string; at: string; record_json: string }>(`WITH records AS (${SOURCES[query.category]}) SELECT * FROM records WHERE ${where.join(' AND ')} ORDER BY at DESC,id DESC LIMIT ?`, [...params, limit + 1]);
+    const totalRow = exportLimit
+      ? undefined
+      : await targetDriver.get<{ total: number }>(`WITH records AS (${SOURCES[query.category]}) SELECT COUNT(*) AS total FROM records WHERE ${baseWhere.join(' AND ')}`, baseParams);
+    const total = Number(totalRow?.total ?? 0);
+    const cursor = readLogCursor(query);
+    const where = [...baseWhere]; const params = [...baseParams];
+    if (cursor) { where.push('(at < ? OR (at = ? AND id < ?))'); params.push(cursor.at, cursor.at, cursor.id); }
+    const pageNumber = !cursor && !exportLimit && query.page && query.page > 1 ? query.page : 1;
+    const offset = cursor || exportLimit ? 0 : (pageNumber - 1) * limit;
+    const rows = await targetDriver.all<{ id: string; at: string; record_json: string }>(`WITH records AS (${SOURCES[query.category]}) SELECT * FROM records WHERE ${where.join(' AND ')} ORDER BY at DESC,id DESC LIMIT ? OFFSET ?`, [...params, limit + 1, offset]);
     const entries = rows.slice(0, limit).map((row) => safeLogValue(JSON.parse(row.record_json)) as WorkspaceLog);
     if (query.category === 'operations') for (const entry of entries) entry['summary'] = entry['result'] === 'success' ? safeLogValue(describeAudit({ action: String(entry['action']), before: entry['before'], after: entry['after'], reason: entry['reason'] as string | null }, String(entry['actor']), String(entry['target']))) : entry['message'];
     if (query.id && query.category === 'tasks' && entries[0]) entries[0]['events'] = (await this.mainDriver.all<{ at: string; level: string; message: string; detail_json: string | null }>('SELECT at,level,message,detail_json FROM admin_job_events WHERE job_id=? ORDER BY id DESC LIMIT 100', [query.id])).map((r) => safeLogValue({ at: r.at, level: r.level, message: r.message, detail: r.detail_json ? JSON.parse(r.detail_json) as unknown : null }));
     const last = entries.at(-1);
-    return { entries, hasMore: rows.length > limit, nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.at, id: last.id, signature: query.signature })).toString('base64url') : null };
+    return {
+      entries, hasMore: rows.length > limit,
+      nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.at, id: last.id, signature: query.signature })).toString('base64url') : null,
+      total: exportLimit ? entries.length : total,
+      page: pageNumber,
+      totalPages: Math.max(1, Math.ceil((exportLimit ? entries.length : total) / limit)),
+    };
   }
 
   async recordReadAudit(actorId: string, action: string, detail: Record<string, unknown>): Promise<void> {
