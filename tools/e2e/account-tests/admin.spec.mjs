@@ -224,7 +224,7 @@ test('a read-only operator reaches every page but gets no write control', async 
     await clickAdminLink(viewer, '任务中心');
     await expect(viewer.getByRole('button', { name: '创建任务' })).toBeDisabled();
     await viewer.getByRole('link', { name: '存储与备份' }).click();
-    await expect(viewer.getByRole('button', { name: '立即清理回收站与暂存上传' })).toBeDisabled();
+    await expect(viewer.getByRole('button', { name: '清理回收站与暂存' })).toBeDisabled();
     await viewer.getByRole('link', { name: '系统设置' }).click();
     await expect(viewer.getByRole('button', { name: '保存本组设置' })).toBeDisabled();
   } finally { await viewerContext.close(); }

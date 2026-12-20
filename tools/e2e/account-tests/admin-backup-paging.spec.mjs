@@ -92,7 +92,7 @@ test('pages past a fixed window and keeps the last success visible', async ({ pa
     await expect(page.getByRole('heading', { name: '存储与备份' })).toBeVisible();
 
     // The count is of the whole filtered set, not of the page: 60 failures + 1 success.
-    await expect(page.getByText(`共 ${FAILURE_COUNT + 1} 条记录`)).toBeVisible();
+    await expect(page.getByText(new RegExp(`共 ${FAILURE_COUNT + 1} 条`))).toBeVisible();
     // The backup table is the one inside the「备份记录」panel; scoping to it keeps the summary
     // stats, which also contain record ids, out of the assertions. (`columnheader` is not usable
     // here: the accessibility tree exposes these headers as plain cells.)
@@ -107,13 +107,13 @@ test('pages past a fixed window and keeps the last success visible', async ({ pa
     // Paging continues instead of stopping at a fixed 50: page two shows the next batch, and the
     // first page's rows are gone.
     await page.getByRole('button', { name: '下一页' }).click();
-    await expect(page.getByText('第 2 页')).toBeVisible();
+    await expect(page.getByText(/第 2\s*(?:\/\s*\d+\s*)?页/)).toBeVisible();
     await expect(table.getByText('backup-failed-000')).toHaveCount(0);
 
     // Filtering narrows the list but must not change the summary: "is there a good backup" is a
     // question about the whole set.
     await page.getByLabel('状态').selectOption('completed');
-    await expect(page.getByText('共 1 条记录')).toBeVisible();
+    await expect(page.getByText(/共 1 条/)).toBeVisible();
     await expect(page.getByText('backup-failed-000')).toHaveCount(0);
     await expect(page.getByText('最近成功备份').locator('..')).toContainText('backup-good-oldest');
     // The one completed record is now on the only page.
@@ -122,8 +122,8 @@ test('pages past a fixed window and keeps the last success visible', async ({ pa
     // The failure count is reachable too, and the two filters combine.
     await page.getByLabel('状态').selectOption('failed');
     await page.getByLabel('类型').selectOption('scheduled');
-    await expect(page.getByText(`共 ${FAILURE_COUNT} 条记录`)).toBeVisible();
+    await expect(page.getByText(new RegExp(`共 ${FAILURE_COUNT} 条`))).toBeVisible();
     await page.getByLabel('类型').selectOption('drill');
-    await expect(page.getByText('共 0 条记录')).toBeVisible();
+    await expect(page.getByText(/共 0 条/)).toBeVisible();
   } finally { await f.close(); }
 });

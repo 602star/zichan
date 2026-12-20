@@ -84,9 +84,9 @@ test('desktop modal records, continuous entry and safe closing use the real ledg
   await expect(page.getByRole('button', { name: '预算', exact: true })).toBeVisible();
   await expect(nav(page, 'bills')).toBeVisible();
   await go(page, 'history');
-  await page.getByRole('button', { name: /^查看详情：保存流水/ }).first().click();
+  await page.getByRole('button', { name: /^查看详情：(新增|修改)流水/ }).first().click();
   await expect(page.locator('.zc-history-detail')).toBeVisible();
-  await expect(page.locator('.zc-history-layout')).toHaveCSS('grid-template-columns', /^\d+(?:\.\d+)?px$/);
+  await expect(page.locator('.zc-history-layout')).toHaveCSS('grid-template-columns', /^\d+(?:\.\d+)?px \d+(?:\.\d+)?px$/);
   await nav(page, 'records').click();
   await expect(page.getByLabel('快速搜索流水', { exact: true })).toHaveValue('桌面连续记账 9');
   expect(errors).toEqual([]);

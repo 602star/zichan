@@ -146,7 +146,7 @@ describe('responsive shell contract', () => {
     const calendarCss = readFileSync(new URL('../src/ui/home-calendar.css', import.meta.url), 'utf8');
     expect(calendarCss).toMatch(/\.zc-home-calendar-grid\s*\{[^}]*grid-template-rows:\s*auto;\s*grid-auto-rows:\s*minmax\(100px,\s*1fr\)/);
     expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-body\s*\{[^}]*align-items:\s*start/);
-    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-grid\s*\{[^}]*grid-auto-rows:\s*64px/);
+    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-grid\s*\{[^}]*grid-auto-rows:\s*60px/);
     expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-selected\s*\{[^}]*overflow-y:\s*auto/);
   });
 

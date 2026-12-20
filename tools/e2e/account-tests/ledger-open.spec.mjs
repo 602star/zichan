@@ -108,7 +108,8 @@ test('cold snapshot and warm cache allow immediate writes while background servi
     await admin.getByLabel('管理账号用户名').fill('open-owner');
     await admin.getByLabel('管理账号密码').fill('open-test-password');
     await admin.getByRole('button', { name: '登录管理后台', exact: true }).click();
-    await admin.getByRole('link', { name: '打开性能', exact: true }).click();
+    await admin.getByRole('link', { name: '访问与请求', exact: true }).click();
+    await admin.getByRole('button', { name: '打开性能', exact: true }).click();
     await expect(admin.getByRole('heading', { name: '打开性能', exact: true })).toBeVisible();
     await expect(admin.getByRole('cell', { name: '新设备首次恢复总耗时', exact: true })).toBeVisible();
     await expect(admin.getByRole('cell', { name: '本机授权快速打开总耗时', exact: true })).toBeVisible();

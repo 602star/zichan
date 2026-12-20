@@ -44,7 +44,7 @@ test('investigates logs and monitoring with readable views on desktop and mobile
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${url}/e2e-private-entry/admin/monitor?view=resources&range=1h`);
     await expect(page).toHaveURL(/view=system/);
-    await expect(page.getByRole('img', { name: '系统内存趋势', exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: /内存近期走势/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: testInfo.outputPath('resources-mobile.png'), fullPage: true });
   } finally {

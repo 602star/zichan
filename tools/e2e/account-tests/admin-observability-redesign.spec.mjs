@@ -39,8 +39,8 @@ test('uses real observability APIs, distinct log sources and the ledger theme at
       const result = await response.json();
       return result.data?.totalRequests ?? 0;
     }, { timeout: 60000, intervals: [3000] }).toBeGreaterThan(0);
-    await page.getByRole('button', { name: '刷新请求', exact: true }).click();
-    await expect(page.getByText('采样已更新', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '刷新', exact: true }).click();
+    await expect(page.getByText('已更新', { exact: true })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     const styles = await page.locator('.zc-admin-root').evaluate((el) => ({ font: getComputedStyle(el).fontFamily, accent: getComputedStyle(el).getPropertyValue('--accent').trim() }));
     expect(styles.font).toContain('LXGW'); expect(styles.accent).toBe('#b63226');
@@ -50,8 +50,8 @@ test('uses real observability APIs, distinct log sources and the ledger theme at
     await expect(page.getByText('会话', { exact: true })).toBeVisible();
     await page.screenshot({ path: resolve(review, 'traffic-desktop.png'), fullPage: true });
     await page.goto(`${url}/e2e-private-entry/admin/database`);
-    await expect(page.getByText('日志模式', { exact: true })).toBeVisible();
-    await expect(page.getByText('wal', { exact: true })).toBeVisible();
+    await expect(page.getByText('日志与同步', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/wal\s*·/).first()).toBeVisible();
     await page.screenshot({ path: resolve(review, 'database-desktop.png'), fullPage: true });
     await page.goto(`${url}/e2e-private-entry/admin/collectors`);
     await expect(page.getByText('待写入维度', { exact: true })).toBeVisible();

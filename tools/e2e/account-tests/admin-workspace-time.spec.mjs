@@ -77,7 +77,8 @@ test('groups operational navigation and applies bounded custom history windows a
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('admin-custom-monitor-320.png') });
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.getByRole('navigation', { name: '运行监控视图' }).getByRole('button', { name: /^主机与容器/ }).click();
-  await expect(page.getByText('当前状态快照，不提供历史区间查询。', { exact: true })).toBeVisible();
+  await page.getByText('口径与来源', { exact: true }).click();
+  await expect(page.getByText(/当前状态快照，不提供历史区间/)).toBeVisible();
   await expect(sidebar.getByRole('link', { name: '运行监控', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('navigation', { name: '运行监控视图' }).getByRole('button', { name: /^采集任务/ }).click();
   await expect(page.getByText('采集器健康', { exact: true })).toBeVisible();
@@ -119,6 +120,7 @@ test('groups operational navigation and applies bounded custom history windows a
   expect(adjustedBody.data.bucketMs).toBe(86_400_000);
   expect(adjustedBody.data.sourceResolution).toBe('hour');
   expect(new URL(page.url()).searchParams.get('from')).toBe('2026-11-01T01:15:00.000Z');
+  await page.getByText('口径与来源', { exact: true }).click();
   await expect(page.getByText('分钟数据保留 7 天', { exact: false })).toBeVisible();
   await expect(page.getByText('按完整 UTC 小时桶覆盖边界', { exact: false })).toBeVisible();
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('admin-window-long-1280.png') });

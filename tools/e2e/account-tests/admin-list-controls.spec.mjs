@@ -110,7 +110,7 @@ test('sorts, resizes and hides columns on the account list', async ({ page }) =>
     await expect(cards.first()).toContainText('operator');
 
     // Sorting restarts from the first page: the cursor belonged to the previous ordering.
-    await expect(page.getByText('第 1 页')).toBeVisible();
+    await expect(page.getByText(/第 1\s*(?:\/\s*\d+\s*)?页/)).toBeVisible();
 
     // Page size is a server-side limit, not a client-side slice.
     const resized = page.waitForRequest((request) => request.url().includes('/api/admin/users') && request.url().includes('limit=50'));

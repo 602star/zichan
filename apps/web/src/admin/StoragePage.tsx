@@ -176,16 +176,16 @@ export function StoragePage({ client, role, query, navigate, onJob }: {
         <Panel title="备份执行状态" action={<Button onClick={() => navigate('/storage?status=failed')}>查看失败记录</Button>}>
           <Loading loading={backups.loading} error={backups.error} stale={backups.stale} />
           <div className="zc-admin-ops-band">
-            <Stat label="最近执行" value={!summary ? '状态未知' : !summary.lastAttempt ? '尚无记录' : summary.lastAttempt.status === 'failed' || summary.lastAttempt.verificationOk === false ? '失败或未通过' : '已完成'}
+            <Stat label="最近执行" value={!summary ? '状态未知' : !summary.lastAttempt ? '尚无执行记录' : summary.lastAttempt.status === 'failed' || summary.lastAttempt.verificationOk === false ? '失败或未通过' : '已完成'}
               tone={summary?.lastAttempt?.status === 'failed' || summary?.lastAttempt?.verificationOk === false ? 'bad' : undefined}
               hint={summary?.lastAttempt ? `${when(summary.lastAttempt.createdAt)} · ${summary.lastAttempt.errorMessage ?? summary.lastAttempt.recordId}` : '等待部署侧执行并登记'} />
-            <Stat label="可用证据" value={!summary ? '状态未知' : summary.lastVerified ? '存在已校验备份' : summary.lastSuccess ? '尚未校验通过' : '尚无成功备份'}
-              hint={summary?.lastVerified ? `最近校验 ${when(summary.lastVerified.verifiedAt)}` : '还原能力需通过演练验证'} />
+            <Stat label="最近成功备份" value={!summary ? '状态未知' : summary.lastVerified ? '存在已校验备份' : summary.lastSuccess ? '尚未校验通过' : '尚无成功备份'}
+              hint={summary?.lastVerified ? `${summary.lastVerified.recordId} · 最近校验 ${when(summary.lastVerified.verifiedAt)}` : summary?.lastSuccess ? `${summary.lastSuccess.recordId} · 创建于 ${when(summary.lastSuccess.createdAt)}` : '还原能力需通过演练验证'} />
             <Stat label="自动执行程序" value={executor ? executorLabel[executor.status] : '状态未知'}
               tone={executorBad ? 'bad' : undefined}
-              hint={executor?.heartbeatAt ? `心跳 ${when(executor.heartbeatAt)}` : '尚未收到执行器心跳'} />
-            <Stat label="下一次执行" value={executor?.nextRunAt ? when(executor.nextRunAt) : '暂无计划'}
-              hint={`时区：${executor?.timezone ?? '未知'} · 上次结果：${executor?.lastResult === 'completed' ? '完成' : executor?.lastResult === 'failed' ? '失败' : executor?.lastResult === 'interrupted' ? '中断' : '无'}`} />
+              hint={executor?.heartbeatAt ? `${executor.executorId ? `${executor.executorId} · ` : ''}心跳 ${when(executor.heartbeatAt)}` : '尚未收到执行器心跳'} />
+            <Stat label="下一次执行" value={executor?.nextRunAt ? when(executor.nextRunAt) : '暂无计划时间'}
+              hint={`时区：${executor?.timezone ?? '未知'} · 上次结果：${executor?.lastResult === 'completed' ? '备份与校验完成' : executor?.lastResult === 'failed' ? '失败' : executor?.lastResult === 'interrupted' ? '中断' : '无'}`} />
           </div>
           {executor?.error ? <Notice tone="warn">{executor.error}</Notice> : null}
           {planIncomplete ? <Notice tone="bad">已启用自动备份，但备份位置或维护窗口仍为空：请到「系统设置」补齐，否则计划无法执行。</Notice> : null}

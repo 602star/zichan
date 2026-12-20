@@ -89,7 +89,7 @@ test('all six log modes expose real category fields, scoped export, details and 
     await expect(page).toHaveURL(/\/traffic\?range=1h/);
     await page.goto(`${url}/e2e-private-entry/admin/resources`);
     await expect(page).toHaveURL(/\/database/);
-    await expect(page.getByText('数据库状态', { exact: true })).toBeVisible();
+    await expect(page.getByText('主库状态（server.sqlite）', { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     for (const [kind, route] of Object.entries(routes)) {
       await page.goto(`${url}/e2e-private-entry/admin/${route}`);
@@ -97,7 +97,7 @@ test('all six log modes expose real category fields, scoped export, details and 
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       const active = page.getByRole('navigation', { name: '日志与审计视图' }).locator('[aria-current=page]');
       await expect(active).toBeInViewport();
-      await expect(page.locator('.zc-admin-log-provenance')).toBeInViewport();
+      await expect(page.locator('.zc-admin-page-meta')).toBeInViewport();
       // Time boundaries stay visible by request; records follow the full filter on narrow screens.
       await expect(page.getByRole('button', { name: /^(?:选择)?起始日期$/ })).toBeVisible();
       await expect(page.getByRole('button', { name: /^(?:选择)?结束日期$/ })).toBeVisible();

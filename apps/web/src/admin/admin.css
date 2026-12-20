@@ -561,6 +561,7 @@
   .zc-admin-root .zc-admin-row-actions summary,
   .zc-admin-root .zc-calendar-grid button,
   .zc-admin-root .zc-calendar-trigger,
+  .zc-admin-root .zc-admin-metric-zoom,
   .zc-admin-root .zc-admin-user-name { min-height: 44px; }
   .zc-admin-root .zc-admin-inline-link { min-height: 44px; }
   .zc-admin-root input:not([type="checkbox"]):not([type="radio"]),

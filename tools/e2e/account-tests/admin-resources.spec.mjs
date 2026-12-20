@@ -61,11 +61,11 @@ test('keeps application and system monitoring distinct from database maintenance
   try {
     await signIn(page, f.url);
     await clickAdminLink(page, '运行监控');
-    await expect(page.getByText('RSS', { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('img', { name: '进程 RSS 与 V8 堆趋势', exact: true })).toBeVisible();
+    await expect(page.getByText('进程内存 (RSS)', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('img', { name: /进程内存 \(RSS\)近期走势/ })).toBeVisible();
     const views = page.getByRole('navigation', { name: '运行监控视图' });
     await views.getByRole('button', { name: /系统资源/ }).click();
-    await expect(page.getByRole('img', { name: '系统内存趋势', exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: /内存近期走势/ })).toBeVisible();
     await expect(page.getByRole('button', { name: '扫描表占用' })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -86,9 +86,9 @@ test('shows process and database readings, and scans tables only on request', as
     await clickAdminLink(page, '数据库');
 
     // Database structure is available without any scan.
-    await expect(page.getByText('日志模式', { exact: true })).toBeVisible();
-    await expect(page.getByText('wal', { exact: true })).toBeVisible();
-    await expect(page.getByText('可回收空间', { exact: true })).toBeVisible();
+    await expect(page.getByText('日志与同步', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/wal\s*·/).first()).toBeVisible();
+    await expect(page.getByText('可回收空间', { exact: true }).first()).toBeVisible();
 
     // The breakdown is opt-in.
     await expect(page.getByText(/尚未扫描/)).toBeVisible();
