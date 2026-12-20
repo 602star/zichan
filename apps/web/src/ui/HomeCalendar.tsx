@@ -244,9 +244,54 @@ export function HomeCalendar({ snap, today }: { snap: Snapshot; today: string })
     <div className="zc-home-calendar-body"><div className="zc-home-calendar-board">{(!compactView || view !== 'month' || summary?.key !== summaryKey) && <div className="zc-home-calendar-period">{(!compactView || view !== 'month') && (view === 'year' ? `${date.slice(0, 4)} 年` : view === 'month' ? `${date.slice(0, 4)} 年 ${Number(date.slice(5, 7))} 月` : `${from} — ${to}`)}{summary?.key !== summaryKey && <span role="status">正在读取流水汇总…</span>}</div>}
     {view === 'month' && dayGrid(month)}
     {view === 'year' && <div className="zc-home-calendar-year">{Array.from({ length: 12 }, (_, i) => { const target = `${date.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`; return <section key={target}><h3><button type="button" className="zc-workspace-link" onClick={() => { focus(`${target}-01`); setView('month'); }}>{i + 1} 月</button></h3>{dayGrid(target, true)}</section>; })}</div>}
-    {view === 'week' && <div className="zc-home-calendar-week">{isoDays(from, to).map(day => {
+    {view === 'week' && <div className="zc-home-calendar-week" role="group" aria-label={`${from} 至 ${to} 周视图`}>{isoDays(from, to).map(day => {
+      const meta = calendarDayInfo(day);
       const daily = filtered.filter(item => item.date <= day && item.endDate >= day);
-      return <section key={day}><button type="button" className="zc-home-calendar-week-heading" onClick={() => { focus(day); setView('day'); }}>{day.slice(5)} · 周{weekdayLabels[new Date(parseDay(day)).getUTCDay()]}</button>{daily.slice(0, expanded ? undefined : 3).map(item => itemButton(item, true))}{!expanded && daily.length > 3 && <button type="button" className="zc-workspace-link zc-home-calendar-show-all" onClick={() => setExpanded(true)}>查看 {daily.length} 项</button>}</section>;
+      const totals = dailyTotals.get(day);
+      const sub = (preferences.showFestivals && (meta.festivals[0] || meta.term)) || (preferences.showLunar ? meta.lunar : '');
+      const isSelected = day === date;
+      const isToday = day === today;
+      return <section
+        key={day}
+        className={`zc-home-calendar-week-day${isSelected ? ' is-selected' : ''}${isToday ? ' is-today' : ''}${meta.weekend ? ' is-weekend' : ''}`}
+        onClick={() => focus(day)}
+        onDoubleClick={() => { focus(day); setView('day'); }}
+      >
+        <div className="zc-home-calendar-week-head">
+          <button
+            type="button"
+            className="zc-home-calendar-week-heading"
+            aria-pressed={isSelected}
+            aria-current={isToday ? 'date' : undefined}
+            onClick={event => { event.stopPropagation(); focus(day); }}
+          >
+            <span className="zc-home-calendar-week-date">{day.slice(5)} · 周{weekdayLabels[new Date(parseDay(day)).getUTCDay()]}</span>
+            {preferences.showHolidays && meta.holiday && <small className="zc-home-calendar-holiday">{meta.holiday.off ? '休' : '班'}</small>}
+          </button>
+          <button
+            type="button"
+            className="zc-home-calendar-week-enter"
+            aria-label={`进入 ${day} 日视图`}
+            title="进入当日视图"
+            onClick={event => { event.stopPropagation(); focus(day); setView('day'); }}
+          >日</button>
+        </div>
+        {sub && <span className="zc-home-calendar-subdate">{sub}</span>}
+        {totals && (
+          <div className="zc-home-calendar-cash">
+            {(!totals.expense.isZero() || totals.income.isZero()) && <span className="is-expense">支 {num(totals.expense, report.decimals)}</span>}
+            {!totals.income.isZero() && <span className="is-income">收 {num(totals.income, report.decimals)}</span>}
+            {totals.incomplete && <span>未完整折算</span>}
+          </div>
+        )}
+        {daily.length > 0 && (
+          <div className="zc-home-calendar-week-items" onClick={event => event.stopPropagation()}>
+            {daily.slice(0, expanded ? undefined : 3).map(item => itemButton(item, true))}
+            {!expanded && daily.length > 3 && <button type="button" className="zc-workspace-link zc-home-calendar-show-all" onClick={() => setExpanded(true)}>查看 {daily.length} 项</button>}
+          </div>
+        )}
+        {!daily.length && !totals && <span className="zc-home-calendar-week-empty">无事项</span>}
+      </section>;
     })}</div>}
     {view === 'agenda' && <div className="zc-home-calendar-agenda">{filtered.length ? filtered.slice(shownAgendaPage * 20, shownAgendaPage * 20 + (expanded ? 20 : 5)).map(item => <div className="zc-home-calendar-agenda-row" key={item.id}><time dateTime={item.date}>{item.date}</time>{itemButton(item)}</div>) : <CardEmpty>这段期间没有匹配事项，可调整类型、搜索或新增安排。</CardEmpty>}{!expanded && filtered.length > 5 && <button type="button" className="zc-workspace-link zc-home-calendar-show-all" onClick={() => setExpanded(true)}>展开全部 {filtered.length} 项议程</button>}{expanded && <div className="zc-home-calendar-pager"><button type="button" className="zc-btn" disabled={shownAgendaPage === 0} onClick={() => setAgendaPage(Math.max(0, shownAgendaPage - 1))}>上一页</button><span>{filtered.length} 项 · 第 {shownAgendaPage + 1} 页</span><button type="button" className="zc-btn" disabled={(shownAgendaPage + 1) * 20 >= filtered.length} onClick={() => setAgendaPage(shownAgendaPage + 1)}>下一页</button></div>}</div>}
     </div><section className="zc-home-calendar-selected" aria-label="选中日期内容"><div className="zc-home-calendar-selected-head"><div><h3>{date}{date === today ? ' · 今天' : ''}</h3><p>{preferences.showLunar && info.lunarFull}{preferences.showFestivals && [info.festivals.join('、'), info.term].filter(Boolean).map(text => ` · ${text}`)}{preferences.showHolidays && info.holiday ? ` · ${info.holiday.off ? '放假' : '调休上班'}` : ''}</p></div>{!compactView && <div className="zc-home-calendar-actions">{expanded && <><button type="button" className="zc-btn zc-btn--sm" disabled={!!preview} onClick={() => create('todo')}>加提醒</button><button type="button" className="zc-btn zc-btn--sm" disabled={!!preview} onClick={() => create('birthday')}>记生日</button></>}<button type="button" className="zc-btn zc-btn--sm" disabled={!!preview} onClick={() => create('note')}>写随记</button></div>}</div>

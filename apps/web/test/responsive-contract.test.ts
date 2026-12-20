@@ -142,11 +142,12 @@ describe('responsive shell contract', () => {
     expect(css).toMatch(/\.zc-report-workspace-charts\s*>\s*\.zc-card\s*>\s*\.zc-responsive-header\s*\{[^}]*min-height:\s*40px/);
   });
 
-  it('keeps the home calendar grid rows uniform and stretches its desktop split pane', () => {
+  it('keeps the home calendar grid rows uniform without stretching with the side agenda', () => {
     const calendarCss = readFileSync(new URL('../src/ui/home-calendar.css', import.meta.url), 'utf8');
     expect(calendarCss).toMatch(/\.zc-home-calendar-grid\s*\{[^}]*grid-template-rows:\s*auto;\s*grid-auto-rows:\s*minmax\(100px,\s*1fr\)/);
-    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-body\s*\{[^}]*align-items:\s*stretch/);
-    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-grid\s*\{[^}]*height:\s*100%;\s*grid-auto-rows:\s*minmax\(52px,\s*1fr\)/);
+    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-body\s*\{[^}]*align-items:\s*start/);
+    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-grid\s*\{[^}]*grid-auto-rows:\s*64px/);
+    expect(calendarCss).toMatch(/\.zc-home-calendar\.is-condensed\.is-view-month \.zc-home-calendar-selected\s*\{[^}]*overflow-y:\s*auto/);
   });
 
   /*

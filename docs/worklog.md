@@ -2,6 +2,23 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-20 — 优化数据库页两列对齐与日历周/月视图交互稳定性
+
+- **背景**：数据库页下方左侧用量条与右侧键值表顶部错位且间距失衡；首页日历周视图未显示农历、收支汇总及选中态，且仅列头可点击并直接跳离周视图；月视图收起态因左侧网格 `height: 100%` 随右侧面板拉伸，切换日期时出现格子行高跳动。
+- **改动**：
+  - 数据库页对齐：`apps/web/src/admin/admin.css` 对 `.zc-admin-monitor-grid > .zc-admin-ops-facts` 移除外边距并增加左分隔线、收紧标签列宽；`MetricTile.tsx` 与 `DatabaseDiagnostics.tsx` 在数值读数与百分比间补齐文本空格分隔。
+  - 日历周视图：`apps/web/src/ui/HomeCalendar.tsx` 与 `apps/web/src/ui/home-calendar.css` 为周视图每列补齐农历/节气/节日、休班角标、当天收支汇总、今日与选中态高亮及空态提示；点击整列即可选中该天并同步下方详情，双击或点击列头「日」按钮可进入日视图。
+  - 日历月视图防抖动：`apps/web/src/ui/home-calendar.css` 将宽屏收起态月视图改为 `align-items: start` 与固定 `grid-auto-rows: 64px`，右侧详情栏设为固定高度区间（`min-height: 396px; max-height: 460px; overflow-y: auto`），并同步更新 `apps/web/test/responsive-contract.test.ts`。
+- **验证**：`npm run typecheck -w @zichan/web` 与 `npm test -w @zichan/web -- test/responsive-contract.test.ts test/design-scale.test.ts test/calendar-reminders.test.ts test/admin-list-controls.test.ts`（45 项）全部通过。
+
+## 2026-12-20 — 升级「存储与备份」页双库空间占比与备份范围展示
+
+- **背景**：拆分独立监控日志库后，「存储与备份」页空间组成仍只展示主库 `server.sqlite`，未体现 `observability.sqlite` 的磁盘与 WAL 占用，也未说明默认备份范围（主库与附件纳入、监控日志库跳过）。
+- **改动**：
+  - 后端：`apps/sync-server/src/routes/admin/settings-audit.ts` 的 `GET /api/admin/storage` 补充返回 `observabilityStorage`。
+  - 前端：`apps/web/src/admin/StoragePage.tsx` 升级为统一页头（执行器状态胶囊 + 折叠「备份范围与流程」+ 10s 自动刷新控制）；「空间组成」新增数据卷磁盘占用 `UsageBar`、四项构成水平占比条（主库、监控库、有效附件、回收站/暂存/隔离区）与带「默认备份（纳入/不纳入）」标记的四列明细表；「备份执行状态」「维护计划」「附件清理状态」统一采用连续墨线指标带与两栏明细表。
+- **验证**：`npm run typecheck`（全工作区）、`@zichan/web` 设计与响应式测试及 `@zichan/sync-server` 测试全部通过。
+
 ## 2026-12-20 — 统一管理后台页头刷新控件、靠左标签对齐与搜索焦点间距
 
 - **背景**：日志页搜索框与下方时间条间距为 0，聚焦外框容易压住下方控件；日志 6 标签被旧 CSS 拉成等分全宽，与运维页靠左紧凑标签不一致；各页面的「刷新」「暂停自动刷新」与状态胶囊分散在页头左侧、时间条下方和子面板内部。
