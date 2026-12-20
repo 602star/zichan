@@ -1,4 +1,16 @@
 /** Response shapes of the management API, kept in one place for the pages below. */
+export interface HostInfo {
+  platform: string;
+  osName: string;
+  arch: string;
+  hostname: string;
+  environment: string | null;
+  cpuModel: string | null;
+  cpuCount: number;
+  loadAverage: [number, number, number] | null;
+  hostUptimeSeconds: number;
+}
+
 export interface ProcessSnapshot {
   pid: number; nodeVersion: string;
   rssBytes: number; heapTotalBytes: number; heapUsedBytes: number;
@@ -14,6 +26,7 @@ export interface ProcessSnapshot {
   startedAt: string;
   /** False when the last sample failed and these numbers are the previous reading. */
   available: boolean;
+  host?: HostInfo;
 }
 
 export interface DatabaseStats {
@@ -27,6 +40,7 @@ export interface DatabaseStats {
 
 export interface DatabaseTableUsage {
   name: string; kind: 'table' | 'index' | 'other'; bytes: number; pages: number; rowCount: number | null;
+  database?: 'main' | 'observability';
 }
 
 export interface ResourcesPayload {
@@ -34,11 +48,13 @@ export interface ResourcesPayload {
   uptimeSeconds: number; sampledAt: string; stale: boolean;
   process: ProcessSnapshot;
   database: DatabaseStats | null;
+  observabilityDatabase?: DatabaseStats | null;
+  observabilityStorage?: { databaseBytes: number; walBytes: number; shmBytes: number };
   storage: { databaseBytes: number; walBytes: number; shmBytes: number; diskTotalBytes: number | null; diskFreeBytes: number | null };
   /** Only present when the request asked for the per-table scan. */
   tables: { tables: DatabaseTableUsage[]; scannedAt: string; durationMs: number } | null;
   system?: SystemMonitorReading | null;
-  identity: { pid: number; nodeVersion: string; uptimeSeconds: number; heapLimitBytes: number | null; constrainedBytes: number | null; availableBytes: number | null };
+  identity: { pid: number; nodeVersion: string; uptimeSeconds: number; heapLimitBytes: number | null; constrainedBytes: number | null; availableBytes: number | null; host?: HostInfo };
   thresholds: { memoryWarnBytes: number; eventLoopLagWarnMs: number; cpuWarnPercent: number };
   note: string;
 }

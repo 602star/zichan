@@ -113,6 +113,7 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
           : snapshot.process,
         database: snapshot.database,
         observabilityDatabase: await store.observabilityDatabaseStats().catch(() => null),
+        observabilityStorage: await store.observabilityStorageBytes(),
         storage: {
           databaseBytes: snapshot.storage.databaseBytes,
           walBytes: snapshot.storage.walBytes,

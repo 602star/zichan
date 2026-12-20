@@ -3,7 +3,11 @@ import { useState } from 'react';
 import type { AdminClient } from './client.js';
 import type { Overview, ResourcesPayload } from './types.js';
 import { adminIdempotencyKey } from './idempotency.js';
+import { UsageBar } from './MetricTile.js';
+import { toneForRatio } from './metric-series.js';
 import { Badge, Button, DataTable, Loading, Notice, Panel, Stat, bytes, canWrite, message, muted, row, useActionError, usePolling, useResource, when } from './ui.js';
+
+const ratioOf = (used: number | null | undefined, total: number | null | undefined) => used == null || !total ? null : used / total;
 
 export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { client: AdminClient; role: string; onJob: (id: string) => void; paused?: boolean }) {
   const writable = canWrite(role);
@@ -15,9 +19,15 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
   const overview = useResource(() => client.request<Overview>('/overview'), []);
   usePolling(() => { resources.reload(); overview.reload(); }, 30000, !paused);
   const database = resources.data?.database;
+  const obsDb = resources.data?.observabilityDatabase ?? null;
+  const obsStorage = resources.data?.observabilityStorage;
   const walLimit = database?.journalSizeLimitBytes ?? 0;
   const wal = resources.data?.storage.walBytes ?? null;
   const walOver = wal !== null && walLimit > 0 && wal > walLimit;
+  const walRatio = ratioOf(wal, walLimit);
+  const obsWalLimit = obsDb?.journalSizeLimitBytes ?? 0;
+  const obsWal = obsStorage?.walBytes ?? null;
+  const obsWalRatio = ratioOf(obsWal, obsWalLimit);
   const scanTables = () => {
     setScanning(true); setScanError('');
     void client.request<ResourcesPayload>('/resources?tables=1').then((payload) => setTables(payload.tables ?? undefined)).catch((error) => setScanError(message(error))).finally(() => setScanning(false));
@@ -26,35 +36,53 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
     actionError.clear();
     void client.request<{ job: { jobId: string } }>('/database/analyze', {}, { idempotencyKey: adminIdempotencyKey('database-analyze') }).then((result) => onJob(result.job.jobId)).catch((error) => actionError.setError(message(error)));
   };
+  const topTables = tables?.tables.slice(0, 8) ?? [];
+  const totalScannedBytes = tables?.tables.reduce((sum, entry) => sum + entry.bytes, 0) ?? 0;
   return (<>
     <Loading loading={resources.loading} error={resources.error} stale={resources.stale} />
     <div className="zc-admin-ops-provenance">SQLite · 来源：PRAGMA / 数据卷 · 采样：{when(resources.data?.sampledAt)}<Button onClick={resources.reload}>刷新数据库</Button></div>
     {actionError.error ? <Notice tone="bad">{actionError.error}</Notice> : null}
     <Notice>查询 P95、慢 SQL 和 BUSY / LOCKED 次数未接入统一 SQL 包装层，不用零代替未知。备份与恢复统一在“存储与备份”管理。</Notice>
     <div className="zc-admin-resource-workspace">
-      <Panel title="数据库状态" note="全部来自常量时间的 PRAGMA 读数，可以随页面一起刷新。"
+      <Panel title="主库状态（server.sqlite）" note="全部来自常量时间的 PRAGMA 读数，可以随页面一起刷新。"
         action={<div style={row}>
-
           <Button disabled={!writable} onClick={analyze}>重建查询计划统计</Button>
         </div>}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+        <div className="zc-admin-ops-band">
           <Stat label="文件大小" value={bytes(resources.data?.storage.databaseBytes)}
             hint={database ? `逻辑大小 ${bytes(database.logicalBytes)}（${database.pageCount} 页 × ${database.pageSize} B）` : undefined} />
           <Stat label="WAL 文件" tone={walOver ? 'warn' : undefined} value={bytes(wal)}
-            hint={walLimit > 0 ? `上限 ${bytes(walLimit)}；超过说明检查点没有及时回收` : '未设置 journal_size_limit'} />
+            hint={walLimit > 0 ? `上限 ${bytes(walLimit)}` : '未设置 journal_size_limit'} />
           <Stat label="可回收空间" tone={(database?.freelistRatio ?? 0) >= 0.25 ? 'warn' : undefined}
             value={database ? bytes(database.freelistBytes) : '暂无数据'}
-            hint={database ? `空闲页占比 ${(database.freelistRatio * 100).toFixed(1)}%；VACUUM 可释放，需停服执行` : undefined} />
-          <Stat label="日志模式" value={database?.journalMode || '暂无数据'}
-            hint={database ? `同步级别 ${database.synchronous} · 自动整理 ${database.autoVacuum === 'none' ? '关闭' : database.autoVacuum}` : undefined} />
-          <Stat label="缓存与映射" value={database?.cacheSizeKiB ? `${database.cacheSizeKiB} KiB` : '暂无数据'}
-            hint={database ? `mmap ${database.mmapBytes > 0 ? bytes(database.mmapBytes) : '未启用'}；SQLite 页缓存仍会占用进程内存` : undefined} />
-          <Stat label="写入等待上限" value={database ? `${database.busyTimeoutMs} ms` : '暂无数据'}
-            hint={database ? `WAL 自动检查点 ${database.walAutocheckpointPages} 页 · 临时存储 ${database.tempStore}` : undefined} />
+            hint={database ? `空闲页占比 ${(database.freelistRatio * 100).toFixed(1)}%` : undefined} />
           <Stat label="查询计划统计" value={database ? `${database.analyzedTables} 张表` : '暂无数据'}
-            hint={database?.analyzedAt ? `最近重建 ${when(database.analyzedAt)}` : '尚未在后台执行过 ANALYZE'} />
-          <Stat label="最近完整性校验" value={typeof overview.data?.snapshot.verification.database?.['checkedAt'] === 'string' ? when(String(overview.data.snapshot.verification.database['checkedAt'])) : '暂无数据'}
-            hint={typeof overview.data?.snapshot.verification.database?.['result'] === 'string' ? `结果 ${String(overview.data.snapshot.verification.database['result'])}` : '尚未执行'} />
+            hint={database?.analyzedAt ? `最近重建 ${when(database.analyzedAt)}` : '尚未执行过 ANALYZE'} />
+        </div>
+        <div className="zc-admin-monitor-grid">
+          <div className="zc-admin-usage-list">
+            <UsageBar
+              label="主库 WAL 占用"
+              detail={wal === null ? '暂无数据' : `${bytes(wal)} / ${walLimit > 0 ? bytes(walLimit) : '未设上限'}`}
+              ratio={walRatio}
+              tone={toneForRatio(walRatio, 0.75, 0.95)}
+              statusText={walOver ? '超过上限' : '接近上限'}
+              note={walLimit > 0 ? '超过上限通常意味着检查点尚未回收。' : undefined}
+            />
+            <UsageBar
+              label="主库可回收页占比"
+              detail={database ? `${bytes(database.freelistBytes)} / ${bytes(database.logicalBytes)}` : '暂无数据'}
+              ratio={database ? database.freelistRatio : null}
+              tone={toneForRatio(database ? database.freelistRatio : null, 0.25, 0.5)}
+              statusText="建议停服 VACUUM"
+            />
+          </div>
+          <dl className="zc-admin-ops-facts">
+            <div><dt>日志与同步</dt><dd>{database ? `${database.journalMode} · synchronous=${database.synchronous} · auto_vacuum=${database.autoVacuum}` : '暂无数据'}</dd></div>
+            <div><dt>缓存与映射</dt><dd>{database ? `${database.cacheSizeKiB ? `${database.cacheSizeKiB} KiB` : '默认'} · mmap ${database.mmapBytes > 0 ? bytes(database.mmapBytes) : '未启用'}` : '暂无数据'}</dd></div>
+            <div><dt>写入等待 / 检查点</dt><dd>{database ? `${database.busyTimeoutMs} ms · ${database.walAutocheckpointPages} 页 · temp=${database.tempStore}` : '暂无数据'}</dd></div>
+            <div><dt>最近完整性校验</dt><dd>{typeof overview.data?.snapshot.verification.database?.['checkedAt'] === 'string' ? `${when(String(overview.data.snapshot.verification.database['checkedAt']))}（${String(overview.data.snapshot.verification.database['result'] ?? '未知')}）` : '尚未执行'}</dd></div>
+          </dl>
         </div>
         {walOver ? (
           <Notice tone="warn">WAL 文件（{bytes(wal)}）已超过配置上限（{bytes(walLimit)}）：通常意味着检查点没有完成，请确认没有长事务或长期只读连接占住快照。</Notice>
@@ -65,28 +93,79 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
         </p>
       </Panel>
 
-      <Panel title="表与索引占用" note="这一项会扫描整库，因此按需执行，不随页面轮询。数据库越大耗时越长。"
+      {obsDb ? (
+        <Panel title="监控日志库（observability.sqlite）" note="独立存放运行日志、同步事件与监控指标，与业务主库隔离写锁和默认备份，清理后自动渐进回收空间。">
+          <div className="zc-admin-ops-band">
+            <Stat label="文件大小" value={bytes(obsStorage?.databaseBytes ?? obsDb.logicalBytes)}
+              hint={`逻辑大小 ${bytes(obsDb.logicalBytes)}（${obsDb.pageCount} 页 × ${obsDb.pageSize} B）`} />
+            <Stat label="WAL 文件" value={bytes(obsWal)}
+              hint={obsWalLimit > 0 ? `上限 ${bytes(obsWalLimit)}` : '未设置 journal_size_limit'} />
+            <Stat label="可回收空间" value={bytes(obsDb.freelistBytes)}
+              hint={`空闲页占比 ${(obsDb.freelistRatio * 100).toFixed(1)}% · auto_vacuum=${obsDb.autoVacuum}`} />
+            <Stat label="持久化策略" value={`${obsDb.journalMode} / ${obsDb.synchronous}`}
+              hint={`等待上限 ${obsDb.busyTimeoutMs} ms · 已分析 ${obsDb.analyzedTables} 张表`} />
+          </div>
+          <div className="zc-admin-usage-list" style={{ marginTop: 16 }}>
+            <UsageBar
+              label="监控库 WAL 占用"
+              detail={obsWal === null ? '暂无数据' : `${bytes(obsWal)} / ${obsWalLimit > 0 ? bytes(obsWalLimit) : '未设上限'}`}
+              ratio={obsWalRatio}
+              tone={toneForRatio(obsWalRatio, 0.75, 0.95)}
+              statusText="接近上限"
+            />
+            <UsageBar
+              label="监控库可回收页占比"
+              detail={`${bytes(obsDb.freelistBytes)} / ${bytes(obsDb.logicalBytes)}`}
+              ratio={obsDb.freelistRatio}
+              tone={toneForRatio(obsDb.freelistRatio, 0.35, 0.6)}
+              statusText="待渐进回收"
+            />
+          </div>
+        </Panel>
+      ) : null}
+
+      <Panel title="表与索引占用" note="这一项会扫描整库（含主库与监控日志库），因此按需执行，不随页面轮询。数据库越大耗时越长。"
         action={<div style={row}>
           <Button disabled={scanning} onClick={scanTables}>{scanning ? '扫描中…' : tables ? '重新扫描' : '扫描表占用'}</Button>
         </div>}>
         {scanError ? <Notice tone="bad">{scanError}</Notice> : null}
         {tables ? (
           <>
-            <p style={muted}>扫描于 {when(tables.scannedAt)}，用时 {tables.durationMs} 毫秒；按占用降序显示前 40 项。</p>
+            <p style={muted}>扫描于 {when(tables.scannedAt)}，用时 {tables.durationMs} 毫秒；按占用降序显示（主库蓝色，监控库青绿）。</p>
+            {topTables.length > 0 && totalScannedBytes > 0 ? (
+              <div className="zc-admin-bar-list" role="list" aria-label="占用前八的表与索引">
+                {topTables.map((entry) => {
+                  const share = (entry.bytes / totalScannedBytes) * 100;
+                  const isObs = entry.database === 'observability';
+                  return (
+                    <div key={`${entry.database ?? 'main'}:${entry.name}`} className="zc-admin-bar-row" role="listitem">
+                      <div className="zc-admin-bar-row-head">
+                        <span><code>{entry.name}</code> <Badge tone="muted">{isObs ? '监控库' : '主库'}</Badge></span>
+                        <span className="zc-admin-usage-reading">{bytes(entry.bytes)}<b>{share.toFixed(1)}%</b></span>
+                      </div>
+                      <div className="zc-admin-usage-track">
+                        <span style={{ width: `${Math.max(1, share)}%`, background: isObs ? 'var(--cat-2)' : 'var(--cat-1)' }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
             <DataTable
               columns={[
                 { key: 'name', header: '名称', render: (entry) => <code style={{ fontSize: 'var(--fs-sm)' }}>{entry.name}</code> },
+                { key: 'db', header: '所属库', render: (entry) => <Badge tone="muted">{entry.database === 'observability' ? '监控库' : '主库'}</Badge> },
                 { key: 'kind', header: '类型', render: (entry) => <Badge tone={entry.kind === 'table' ? 'ok' : 'muted'}>{entry.kind === 'table' ? '表' : entry.kind === 'index' ? '索引' : '其他'}</Badge> },
                 { key: 'size', header: '占用', render: (entry) => bytes(entry.bytes) },
                 { key: 'pages', header: '页数', secondary: true, render: (entry) => String(entry.pages) },
                 { key: 'rows', header: '行数', render: (entry) => entry.rowCount === null ? '—' : String(entry.rowCount) },
               ]}
               rows={tables.tables}
-              rowKey={(entry) => entry.name}
+              rowKey={(entry) => `${entry.database ?? 'main'}:${entry.name}`}
               empty="没有读到任何表或索引。"
             />
             <p style={muted}>
-              索引单独列出，因为它们常常比表本身更占空间；行数只对表统计，索引不重复计算。日志、指标分桶与诊断事件表通常增长最快，
+              索引单独列出，因为它们常常比表本身更占空间；行数只对表统计，索引不重复计算。日志、指标分桶与诊断事件表存放在监控库，
               它们的保留策略可以在「系统设置」里调整。
             </p>
           </>
@@ -97,6 +176,6 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
           </p>
         )}
       </Panel>
-      </div>
-    </>);
+    </div>
+  </>);
 }

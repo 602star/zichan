@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { cursorValue, readCursor, resolveSort, type ResolvedSort } from '../list-sort.js';
 import { logRequestContext } from '../log-context.js';
 import {
@@ -246,6 +247,15 @@ export class SyncServerStore extends SyncServerReplicaStore {
     await this.ready;
     const analyzedAt = (await this.maintenanceState('verification:analyze'))?.['checkedAt'] as string | undefined ?? null;
     return this.readDatabaseStats(this.obsDriver, analyzedAt);
+  }
+
+  /** On-disk size of the observability database and its WAL / shared-memory side files. */
+  async observabilityStorageBytes(): Promise<{ databaseBytes: number; walBytes: number; shmBytes: number }> {
+    const file = this.observabilityDatabaseFile;
+    if (file === ':memory:' || file.startsWith('file:')) return { databaseBytes: 0, walBytes: 0, shmBytes: 0 };
+    const size = (path: string) => statSync(path).size;
+    const read = (path: string) => { try { return size(path); } catch { return 0; } };
+    return { databaseBytes: read(file), walBytes: read(`${file}-wal`), shmBytes: read(`${file}-shm`) };
   }
 
   /**

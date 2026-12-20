@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AdminClient } from './client.js';
 import { MetricLineChart } from './chart.js';
+import { MetricTile } from './MetricTile.js';
 import { StartupTimingPanel } from './StartupTimingPanel.js';
 import { TrafficPanel } from './TrafficPanel.js';
 import { DatabaseDiagnostics } from './DatabaseDiagnostics.js';
@@ -107,15 +108,58 @@ export function RequestsPanel({ client, range, windowQuery = `range=${range}`, r
   usePolling(resource.reload, 30000, !paused);
   const data = resource.data?.data;
   const available = data && resource.data?.meta.dataAsOf;
+  const bucketMs = data?.bucketMs ?? (range === '15m' || range === '1h' ? 60000 : 3600000);
+  const buckets = data?.buckets ?? [];
+  const count = (n: number) => Math.round(n).toLocaleString();
+  const qps = (n: number) => n.toFixed(2);
+  const pct = (n: number) => `${n.toFixed(2)}%`;
+  const msAxis = (n: number) => `${n.toFixed(0)} ms`;
   return <>
     <Loading loading={resource.loading} error={resource.error} stale={resource.stale} loadedAt={resource.loadedAt} />
     <Sampling meta={resource.data?.meta} stale={resource.stale} />
     <Panel title={route ? `${route} · 请求表现` : 'API 请求表现'} action={<><Button onClick={resource.reload}>刷新请求</Button>{route ? <Button onClick={() => update?.({ route: '' })}>全部路由</Button> : null}</>} note={data?.note}>
       <div className="zc-admin-ops-band">
-        <Stat label="有效响应" value={available ? data.totalRequests.toLocaleString() : '未采集'} hint="所选 UTC 统计窗口内" />
-        <Stat label="平均 QPS" value={available ? data.qpsAverage.toFixed(2) : '—'} hint="有效响应数 / 窗口秒数" />
-        <Stat label="5xx 错误率" value={available ? percent(data.errorRate5xx) : '—'} hint={available ? `${data.errors5xx} 次 5xx / ${data.totalRequests} 次响应` : '等待样本'} tone={data?.errors5xx ? 'bad' : undefined} />
-        <Stat label="P95 响应耗时" value={available ? ms(data.latencyMs.p95) : '未采集'} hint="固定直方图桶近似 · ms" />
+        <MetricTile
+          label="有效响应"
+          value={available ? data.totalRequests.toLocaleString() : '未采集'}
+          hint="所选 UTC 统计窗口内"
+          points={buckets.map((r) => ({ at: r.bucketAt, value: r.totalRequests }))}
+          bucketMs={bucketMs}
+          formatValue={count}
+          color="var(--cat-1)"
+          seriesLabel="有效响应"
+        />
+        <MetricTile
+          label="平均 QPS"
+          value={available ? data.qpsAverage.toFixed(2) : '—'}
+          hint="有效响应数 / 窗口秒数"
+          points={buckets.map((r) => ({ at: r.bucketAt, value: r.qpsAverage }))}
+          bucketMs={bucketMs}
+          formatValue={qps}
+          color="var(--cat-2)"
+          seriesLabel="QPS"
+        />
+        <MetricTile
+          label="5xx 错误率"
+          value={available ? percent(data.errorRate5xx) : '—'}
+          hint={available ? `${data.errors5xx} 次 5xx / ${data.totalRequests} 次响应` : '等待样本'}
+          tone={data?.errors5xx ? 'bad' : undefined}
+          points={buckets.map((r) => ({ at: r.bucketAt, value: r.errorRate5xx == null ? null : r.errorRate5xx * 100 }))}
+          bucketMs={bucketMs}
+          formatValue={pct}
+          color="var(--danger)"
+          seriesLabel="5xx 错误率"
+        />
+        <MetricTile
+          label="P95 响应耗时"
+          value={available ? ms(data.latencyMs.p95) : '未采集'}
+          hint="固定直方图桶近似 · ms"
+          points={buckets.map((r) => ({ at: r.bucketAt, value: r.latencyMs.p95 }))}
+          bucketMs={bucketMs}
+          formatValue={msAxis}
+          color="var(--cat-3)"
+          seriesLabel="P95 耗时"
+        />
       </div>
       <p style={muted}>P50 {ms(data?.latencyMs.p50)} · P99 {ms(data?.latencyMs.p99)} · 4xx {data?.errors4xx ?? '—'} 次（单独统计）</p>
       {data ? <p style={muted}>{when(data.windowStart)} 至 {when(data.windowEnd)} · 按完整 UTC {data.sourceResolution === 'hour' ? '小时' : '分钟'}桶覆盖边界；无请求时延迟与错误率显示为空。</p> : null}
@@ -123,14 +167,15 @@ export function RequestsPanel({ client, range, windowQuery = `range=${range}`, r
     </Panel>
     <div className="zc-admin-monitor-grid">
       <Panel title="请求量与 5xx" note="计数 / 时间桶；缺失桶保留断线。">
-        <MetricLineChart label="API 请求量与 5xx 趋势" bucketMs={data?.bucketMs ?? (range === '15m' || range === '1h' ? 60000 : 3600000)} formatValue={(n) => n.toFixed(0)} series={[
-          { label: '有效响应', color: 'var(--positive)', points: (data?.buckets ?? []).map((r) => ({ at: r.bucketAt, value: r.totalRequests })) },
-          { label: '5xx', color: 'var(--danger)', points: (data?.buckets ?? []).map((r) => ({ at: r.bucketAt, value: r.errors5xx })) },
+        <MetricLineChart label="API 请求量与 5xx 趋势" bucketMs={bucketMs} formatValue={(n) => n.toFixed(0)} series={[
+          { label: '有效响应', color: 'var(--cat-1)', points: buckets.map((r) => ({ at: r.bucketAt, value: r.totalRequests })) },
+          { label: '5xx', color: 'var(--danger)', points: buckets.map((r) => ({ at: r.bucketAt, value: r.errors5xx })) },
         ]} />
       </Panel>
-      <Panel title="P95 延迟趋势" note="先合并各时间桶直方图，再计算分位数；单位 ms。">
-        <MetricLineChart label="API P95 延迟趋势" bucketMs={data?.bucketMs ?? (range === '15m' || range === '1h' ? 60000 : 3600000)} formatValue={(n) => `${n.toFixed(0)} ms`} series={[
-          { label: 'P95', color: 'var(--accent)', points: (data?.buckets ?? []).map((r) => ({ at: r.bucketAt, value: r.latencyMs.p95 })) },
+      <Panel title="响应延迟趋势" note="先合并各时间桶直方图，再计算分位数；单位 ms。">
+        <MetricLineChart label="API P95 与 P50 延迟趋势" bucketMs={bucketMs} formatValue={msAxis} series={[
+          { label: 'P95', color: 'var(--cat-3)', points: buckets.map((r) => ({ at: r.bucketAt, value: r.latencyMs.p95 })) },
+          { label: 'P50', color: 'var(--cat-2)', points: buckets.map((r) => ({ at: r.bucketAt, value: r.latencyMs.p50 })) },
         ]} />
       </Panel>
     </div>

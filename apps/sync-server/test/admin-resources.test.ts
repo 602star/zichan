@@ -57,6 +57,12 @@ describe('runtime resource readings', () => {
       expect(identity.pid).toBe(process.pid);
       expect(identity.nodeVersion).toBe(process.version);
       expect(identity.heapLimitBytes).toBeGreaterThan(0);
+      expect(identity.host.platform).toBe(process.platform);
+      expect(identity.host.arch).toBe(process.arch);
+      expect(identity.host.hostname.length).toBeGreaterThan(0);
+      expect(identity.host.cpuCount).toBeGreaterThan(0);
+      if (process.platform === 'win32') expect(identity.host.loadAverage).toBeNull();
+      else expect(identity.host.loadAverage).toHaveLength(3);
     } finally { runtime.stop(); }
   });
 

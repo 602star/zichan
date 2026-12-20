@@ -341,6 +341,39 @@
 .zc-admin-line-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--text-secondary); font-size: var(--fs-sm); }
 .zc-admin-line-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .zc-admin-line-legend i { width: 9px; height: 9px; border-radius: var(--r-round); flex: none; }
+/* Monitoring tiles: value first, then the history behind it. Ink rules separate tiles; no card nesting. */
+.zc-admin-metric-tile { display: flex; flex-direction: column; min-width: 0; padding: 16px; box-sizing: border-box; background: var(--surface); }
+.zc-admin-metric-tile[data-open] { grid-column: 1 / -1; }
+.zc-admin-metric-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.zc-admin-root .zc-admin-metric-zoom { min-height: 32px; padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: transparent; color: var(--text-secondary); font-size: var(--fs-meta); cursor: pointer; }
+.zc-admin-root .zc-admin-metric-zoom:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.zc-admin-root .zc-admin-metric-zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.zc-admin-metric-value { margin: 4px 0; font-family: var(--font-numeric); font-size: var(--fs-display); font-weight: var(--fw-bold); line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.zc-admin-metric-tile[data-tone="warn"] .zc-admin-metric-value { color: var(--warning); }
+.zc-admin-metric-tile[data-tone="bad"] .zc-admin-metric-value { color: var(--danger); }
+.zc-admin-metric-spark { margin-top: 10px; }
+.zc-admin-metric-spark svg { display: block; width: 100%; height: auto; max-height: 84px; touch-action: pan-y; }
+.zc-admin-metric-range { margin-top: 4px; min-height: 1.5em; color: var(--text-secondary); font-family: var(--font-numeric); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.zc-admin-metric-foot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.zc-admin-metric-foot dt { color: var(--text-secondary); font-size: var(--fs-meta); }
+.zc-admin-metric-foot dd { margin: 2px 0 0; font-family: var(--font-numeric); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.zc-admin-line-chart svg { touch-action: pan-y; }
+/* Usage bars: the fill stays a neutral series colour until a stated threshold is crossed. */
+.zc-admin-usage-list { display: grid; gap: 20px; }
+.zc-admin-usage-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: var(--fs-caption); }
+.zc-admin-usage-reading { font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
+.zc-admin-usage-reading b { margin-left: 8px; font-weight: var(--fw-bold); }
+.zc-admin-usage-reading em { margin-left: 8px; font-style: normal; font-weight: var(--fw-bold); }
+.zc-admin-usage[data-tone="warn"] em, .zc-admin-usage[data-tone="warn"] b { color: var(--warning); }
+.zc-admin-usage[data-tone="bad"] em, .zc-admin-usage[data-tone="bad"] b { color: var(--danger); }
+.zc-admin-usage-track { height: 8px; margin-top: 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); overflow: hidden; }
+.zc-admin-usage-track > span { display: block; height: 100%; background: var(--cat-1); }
+.zc-admin-usage[data-tone="warn"] .zc-admin-usage-track > span { background: var(--warning); }
+.zc-admin-usage[data-tone="bad"] .zc-admin-usage-track > span { background: var(--danger); }
+.zc-admin-usage-unknown { margin-top: 8px; color: var(--text-secondary); font-size: var(--fs-meta); }
+.zc-admin-bar-list { display: grid; gap: 12px; margin: 12px 0 18px; padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.zc-admin-bar-row-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; font-size: var(--fs-caption); }
+.zc-admin-bar-row-head code { font-size: var(--fs-meta); }
 .zc-admin-monitor-event { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .zc-admin-monitor-event > span { min-width: 0; overflow-wrap: anywhere; }
 .zc-admin-chart-title { font-size: var(--fs-body); margin: 16px 0 4px; }

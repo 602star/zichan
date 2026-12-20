@@ -6,7 +6,7 @@
  * dominant cost of the whole server. Alerts need two consecutive bad samples to
  * become active and two healthy samples to resolve, so a single blip cannot flap.
  */
-import { createRuntimeStats, type RuntimeStats, type RuntimeSample } from './runtime-stats.js';
+import { createRuntimeStats, type HostInfo, type RuntimeStats, type RuntimeSample } from './runtime-stats.js';
 import type { EncryptedBlobStore } from './blob-store.js';
 import type { SettingsReader } from './settings.js';
 import type { AdminAlert, DatabaseStats, JsonRecord, ServerLogLevel, SyncServerStore } from './store.js';
@@ -121,6 +121,8 @@ export interface ProcessSnapshot {
   startedAt: string;
   /** Whether the reading is the process's own, or the last one before sampling failed. */
   available: boolean;
+  /** Operating system, CPU and load of the machine or container namespace the process runs in. */
+  host?: HostInfo;
 }
 
 export interface MetricsServiceDeps {
@@ -734,6 +736,7 @@ export function createMetricsService(deps: MetricsServiceDeps) {
         availableBytes: identity.availableBytes,
         startedAt: startedAtIso,
         available: true,
+        host: identity.host,
       },
       database,
     };

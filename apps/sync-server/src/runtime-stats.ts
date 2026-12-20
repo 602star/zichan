@@ -15,6 +15,8 @@
  *   `cpuUsage()` reading is a lifetime total and would never fall back down.
  */
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { readFileSync } from 'node:fs';
+import { arch, cpus, hostname, loadavg, platform, release, type as osType, uptime as hostUptime } from 'node:os';
 import { getHeapStatistics } from 'node:v8';
 
 /** Resolution of the event-loop histogram; 10ms matches the default the Node docs suggest. */
@@ -35,6 +37,23 @@ export interface RuntimeSample {
   eventLoopP95Ms?: number | null;
 }
 
+export interface HostInfo {
+  /** `linux`, `win32`, `darwin`, …: what Node reports, never inferred. */
+  platform: string;
+  /** Distribution name on Linux when `/etc/os-release` is readable, otherwise OS type and release. */
+  osName: string;
+  arch: string;
+  /** Inside a container this is usually the container id. */
+  hostname: string;
+  /** `NODE_ENV`, or null when unset. */
+  environment: string | null;
+  cpuModel: string | null;
+  cpuCount: number;
+  /** 1 / 5 / 15 minute load; null where the OS has no such counter (Windows). */
+  loadAverage: [number, number, number] | null;
+  hostUptimeSeconds: number;
+}
+
 export interface RuntimeIdentity {
   pid: number;
   nodeVersion: string;
@@ -45,6 +64,7 @@ export interface RuntimeIdentity {
   constrainedBytes: number | null;
   /** Memory the OS says is available, else null. */
   availableBytes: number | null;
+  host: HostInfo;
 }
 
 export interface RuntimeStats {
@@ -58,6 +78,34 @@ export interface RuntimeStats {
 
 function optionalNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function linuxDistribution(): string | null {
+  try {
+    const line = readFileSync('/etc/os-release', 'utf8').split('\n').find((entry) => entry.startsWith('PRETTY_NAME='));
+    const name = line?.slice('PRETTY_NAME='.length).replace(/^"|"$/g, '').trim();
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Host facts come straight from `node:os`; a field the OS cannot supply is null, not a placeholder. */
+export function readHostInfo(): HostInfo {
+  const processors = cpus();
+  const load = loadavg();
+  const system = platform();
+  return {
+    platform: system,
+    osName: (system === 'linux' ? linuxDistribution() : null) ?? `${osType()} ${release()}`,
+    arch: arch(),
+    hostname: hostname(),
+    environment: process.env['NODE_ENV']?.trim() || null,
+    cpuModel: processors[0]?.model?.trim() || null,
+    cpuCount: processors.length,
+    loadAverage: system === 'win32' ? null : [load[0] ?? 0, load[1] ?? 0, load[2] ?? 0].map((value) => Number(value.toFixed(2))) as [number, number, number],
+    hostUptimeSeconds: Math.max(0, Math.round(hostUptime())),
+  };
 }
 
 export function createRuntimeStats(): RuntimeStats {
@@ -130,6 +178,7 @@ export function createRuntimeStats(): RuntimeStats {
         // Both are Node ≥ 20 APIs and return 0 when no limit is known.
         constrainedBytes: optionalNumber(process.constrainedMemory?.()) || null,
         availableBytes: optionalNumber(process.availableMemory?.()) || null,
+        host: readHostInfo(),
       };
     },
     stop: () => { histogram.disable(); },

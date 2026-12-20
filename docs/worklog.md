@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-20 — 优化运行监控、请求分析与 SQLite 数据库页图表及宿主信息采集
+
+- **背景**：运行监控的趋势线只有折线和 3 档虚线网格，每条线单独取色，看不出数值大小；样本、均值、峰值散落在不同位置，数值卡与趋势图分离；同时缺少操作系统、CPU 型号与宿主负载字段，请求分析与 SQLite 数据库页也尚未同步新的可视化风格。
+- **改动**：
+  - 后端采集：`apps/sync-server/src/runtime-stats.ts` 新增 `readHostInfo()`（操作系统名称、架构、主机名、环境、CPU 核数与型号、1/5/15m 负载及主机运行时长，Windows 负载显式返回 `null`），并透传到 `metrics.ts` 的 `process.host`；`admin-ops.ts` 新增 `observabilityStorageBytes()`，随 `/api/admin/resources` 返回监控库文件与 WAL 大小。
+  - 前端图表：新增 `apps/web/src/admin/metric-series.ts`（零起点坐标轴、取整刻度、断线分段、状态阈值）、`MetricTile.tsx`（当前读数 + 迷你走势 + 样本/均值/峰值，“放大”在原位展开完整图）、`UsageBar`（占用条，仅超过阈值才变色）；重写 `MetricLineChart.tsx`（面积填充、十字准线与浮层、仅悬停与最新点显示标记、缺失样本断线）。
+  - 页面升级：`MonitorPage.tsx` 改用指标带并补齐“运行时与宿主信息”栏；`OperationsPage.tsx` 请求分析页将 4 项核心指标改用 `MetricTile`，并统一请求量/5xx 与 P95/P50 延迟大图配色；`DatabaseDiagnostics.tsx` 升级为主库与监控库双库面板、WAL/可回收页占用条，以及表占用扫描前 8 项水平分布条与所属库标识。
+- **验证**：`npm run typecheck`（全工作区）、`@zichan/web` 完整测试（149 文件 1117 项，含新增 `test/admin-metric-series.test.ts`）及 `@zichan/sync-server` 资源与可观测性测试全部通过。
+
 ## 2026-12-20 — 将同步服务器日志与监控数据拆分至独立 SQLite 数据库
 
 - **背景与目标**：此前所有高频遥测（HTTP 聚合桶、系统/服务指标、PV、启动耗时）和运行日志（`server_logs`、`obs_login_events`、`sync_events`、`obs_http_events`）与核心业务共享 `server.sqlite`（`synchronous = FULL`），存在单写者写锁争用、fsync 压力和主库备份膨胀问题。
