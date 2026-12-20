@@ -7,8 +7,9 @@ import { LOG_FILTER_KEYS, LOG_EXPORT_FIELDS } from '../../sync-server/src/log-wo
 describe('one primary workspace per administrative capability', () => {
   it('groups related analysis and monitoring pages under one sidebar entry', () => {
     const paths = ADMIN_NAVIGATION.flatMap(group => group.pages.map(page => page.path));
-    expect(paths).not.toContain('/traffic'); expect(paths).not.toContain('/host'); expect(paths).not.toContain('/collectors');
+    expect(paths).not.toContain('/traffic'); expect(paths).not.toContain('/startup'); expect(paths).not.toContain('/host'); expect(paths).not.toContain('/collectors');
     expect(adminWorkspacePath('/traffic')).toBe('/requests');
+    expect(adminWorkspacePath('/startup')).toBe('/requests');
     expect(adminWorkspacePath('/host')).toBe('/monitor'); expect(adminWorkspacePath('/collectors')).toBe('/monitor');
   });
   it('preserves a long traffic window when entering requests with the same ninety-day limit', () => {

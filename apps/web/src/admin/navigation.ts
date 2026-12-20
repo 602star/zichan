@@ -3,7 +3,6 @@ export const ADMIN_NAVIGATION = [
   { label: '运维中心', pages: [
     { path: '/overview', label: '运行概览' },
     { path: '/requests', label: '访问与请求' },
-    { path: '/startup', label: '打开性能' },
     { path: '/monitor', label: '运行监控' },
     { path: '/database', label: '数据库' },
     { path: '/alerts', label: '告警中心' },
@@ -25,13 +24,14 @@ export const ADMIN_NAVIGATION = [
 ] satisfies { label: string; pages: { path: string; label: string; ownerOnly?: boolean }[] }[];
 
 export function adminWorkspacePath(path: string) {
-  return path === '/traffic' ? '/requests' : ['/host', '/collectors'].includes(path) ? '/monitor' : path;
+  return ['/traffic', '/startup'].includes(path) ? '/requests' : ['/host', '/collectors'].includes(path) ? '/monitor' : path;
 }
 
 export function adminViewTarget(target: string, view: string, query: URLSearchParams) {
   const next = new URLSearchParams(query);
   if (view) next.set('view', view); else next.delete('view');
   if (target === '/traffic' && next.get('range') === '15m') next.set('range', '1h');
+  if (target === '/startup' && ['15m', '1h', '24h'].includes(next.get('range') ?? '')) next.set('range', '7d');
   return `${target}${next.size ? `?${next}` : ''}`;
 }
 

@@ -342,7 +342,7 @@ function AdminShell({ client, account, baseUrl, onSignedOut }: {
   // A detail page is one level below its list, and the trailing segment is an opaque id rather
   // than a label. Only the user detail route has a readable parent, so only it gets an extra crumb;
   // anything else would be a link whose text an operator cannot read.
-  const workspaceTitle: Record<string, string> = { '/requests': '请求分析', '/traffic': '访问分析', '/host': '主机与容器', '/collectors': '采集任务' };
+  const workspaceTitle: Record<string, string> = { '/requests': '请求分析', '/traffic': '访问分析', '/startup': '打开性能', '/host': '主机与容器', '/collectors': '采集任务' };
   const detailCrumb = workspaceTitle[route.path] ?? (logCategory ? LOG_DEFINITIONS[logCategory].title : current.path === '/users' && route.segments[1] ? '用户详情' : undefined);
 
   // Several console tabs are open at once during an incident; without a title they are
