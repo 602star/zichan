@@ -361,8 +361,10 @@ function AdminShell({ client, account, baseUrl, onSignedOut }: {
   // `/admin/` itself is not a page: canonicalise it to the overview URL so refresh and
   // sharing always land on a real location.
   useEffect(() => {
-    if (/\/admin\/?$/.test(window.location.pathname)) navigateRoute(adminHref(basePath, '/overview'), { replace: true });
-  }, [basePath]);
+    if (/\/admin\/?$|\/admin\/admin(?:\/|$)/.test(window.location.pathname)) {
+      navigateRoute(`${adminHref(basePath, route.path)}${route.search}`, { replace: true });
+    }
+  }, [basePath, route.path, route.search]);
   useEffect(() => {
     const canonical = canonicalAdminRoute(route.path, route.query);
     if (canonical) navigateRoute(adminHref(basePath, canonical), { replace: true });
@@ -453,7 +455,7 @@ function AdminShell({ client, account, baseUrl, onSignedOut }: {
               ? [{ label: current.label }]
               : [{ label: current.label, href: adminHref(basePath, current.path) }, { label: detailCrumb ?? current.label }]),
           ]}
-          onNavigate={go}
+          onNavigate={navigateRoute}
         />
         {/* The role is stated up front, because a read-only operator sees every page and would
             otherwise only find out by being refused. */}

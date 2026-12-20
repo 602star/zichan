@@ -22,9 +22,9 @@ export interface AdminRoute {
 }
 
 export function parseAdminPath(pathname: string): string {
-  const match = /^(.*)\/admin(?:\/(.*))?$/.exec(pathname);
+  const match = /^(.*?)\/admin(?:\/(.*))?$/.exec(pathname);
   if (!match) return '/overview';
-  const rest = (match[2] ?? '').replace(/\/+$/, '');
+  const rest = (match[2] ?? '').replace(/^(?:admin\/)+/, '').replace(/\/+$/, '');
   return rest ? `/${rest}` : '/overview';
 }
 
@@ -76,14 +76,16 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
 
 /** Builds an admin URL from the deployment base and secret segment. */
 export function adminHref(basePath: string, path: string, query?: Record<string, string | undefined>): string {
-  const normalized = path.startsWith('/') ? path : `/${path}`;
+  const raw = path.startsWith('/') ? path : `/${path}`;
+  const prefix = `${basePath}/admin`;
+  const normalized = raw === prefix ? '/overview' : raw.startsWith(`${prefix}/`) ? raw.slice(prefix.length) : raw;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) if (value !== undefined && value !== '') params.set(key, value);
   const search = params.toString();
-  return `${basePath}/admin${normalized}${search ? `?${search}` : ''}`;
+  return `${prefix}${normalized}${search ? `?${search}` : ''}`;
 }
 
 export function adminBasePath(location: Pick<Location, 'pathname'>): string {
-  const match = /^(.*)\/admin(?:\/.*)?$/.exec(location.pathname);
+  const match = /^(.*?)\/admin(?:\/.*)?$/.exec(location.pathname);
   return match ? match[1] ?? '' : '';
 }

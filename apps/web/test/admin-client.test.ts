@@ -118,6 +118,13 @@ describe('independent management session lifecycle', () => {
     expect(adminBasePath({ pathname: '/ledger/private-123456789/admin/users' })).toBe('/ledger/private-123456789');
     expect(adminHref('/ledger/private-123456789', '/users')).toBe('/ledger/private-123456789/admin/users');
     expect(parseAdminPath('/ledger/private-123456789/admin/users')).toBe('/users');
+    // Repeated /admin prefixes or already-prefixed hrefs must never stack `/admin/admin/...`.
+    expect(adminBasePath({ pathname: '/admin/admin/admin/overview' })).toBe('');
+    expect(adminBasePath({ pathname: '/ledger/admin/admin/overview' })).toBe('/ledger');
+    expect(parseAdminPath('/admin/admin/admin/overview')).toBe('/overview');
+    expect(parseAdminPath('/ledger/admin/admin/users')).toBe('/users');
+    expect(adminHref('', '/admin/overview')).toBe('/admin/overview');
+    expect(adminHref('/ledger', '/ledger/admin/overview')).toBe('/ledger/admin/overview');
   });
 
   it('uses the independent admin cookie context and refuses ordinary members', async () => {
