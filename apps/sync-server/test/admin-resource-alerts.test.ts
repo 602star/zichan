@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { EncryptedBlobStore } from '../src/blob-store.js';
 import { createMetricsService } from '../src/metrics.js';
 import { createSettings } from '../src/settings.js';
@@ -44,7 +45,8 @@ function fakeRuntime(samples: Partial<RuntimeSample>[]): RuntimeStats {
 async function harness(samples: Partial<RuntimeSample>[], env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'zichan-resource-alerts-'));
   const blobStore = new EncryptedBlobStore({ dataDir: dir });
-  const store = new SyncServerStore(join(dir, 'server.sqlite'), 'invite', 'srv-resource-alerts', undefined, blobStore.ready);
+  const dbPath = join(dir, 'server.sqlite');
+  const store = new SyncServerStore(dbPath, 'invite', 'srv-resource-alerts', undefined, blobStore.ready);
   await store.ready;
   await blobStore.ready;
   const { settings } = createSettings(store, env);
@@ -54,7 +56,7 @@ async function harness(samples: Partial<RuntimeSample>[], env: Record<string, st
     listBackupRecords: async () => [], startedAt: Date.now(), runtime: fakeRuntime(samples),
   });
   return {
-    store, metrics,
+    store, metrics, dbPath,
     /** Two samples: the first records the condition, the second activates it. */
     activate: async () => { await metrics.sample(); await metrics.sample(); },
     /** Enough samples to fill the growth window (12) and then activate on two in a row. */
@@ -221,14 +223,18 @@ describe('database alerts', () => {
   it('reports reclaimable free pages as a warning rather than an outage', async () => {
     const h = await harness([{}]);
     try {
-      // Leave a large amount of freed space behind, then confirm the rule sees it.
-      for (let index = 0; index < 2_000; index += 1) {
-        await h.store.appendLog({
-          id: `log-${index}`, at: new Date().toISOString(), level: 'info',
-          action: 'test_row', message: `${'x'.repeat(600)}`,
-        });
+      // Leave a large amount of freed space behind in server.sqlite (logs now live in
+      // observability.sqlite with incremental auto_vacuum), then confirm the rule sees it.
+      const writer = new DatabaseSync(h.dbPath);
+      try {
+        writer.exec('BEGIN; CREATE TABLE _freelist_probe (id INTEGER PRIMARY KEY, body TEXT);');
+        const insert = writer.prepare('INSERT INTO _freelist_probe (body) VALUES (?)');
+        const payload = 'x'.repeat(600);
+        for (let index = 0; index < 2_000; index += 1) insert.run(payload);
+        writer.exec('COMMIT; DROP TABLE _freelist_probe;');
+      } finally {
+        writer.close();
       }
-      await h.store.pruneLogs(1);
       const stats = await h.store.databaseStats();
       // Free pages are a space question, so the detail must carry both the size and the share.
       expect(stats.freelistBytes).toBeGreaterThan(0);
