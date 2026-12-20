@@ -10,7 +10,7 @@ import { totpCode } from '../src/totp.js';
 import { createTestSyncServer, OWNER_SETUP_TOKEN } from './support/server-fixture.js';
 
 const password = 'correct-login-source-password';
-async function fixture(run: (url: string, driver: NodeSqliteDriver) => Promise<void>) {
+async function fixture(run: (url: string, driver: NodeSqliteDriver, obsDriver: NodeSqliteDriver) => Promise<void>) {
   const server = createTestSyncServer({ trustedProxies: ['loopback'], allowInsecureHttp: true });
   await server.ready;
   await new Promise<void>(resolve => server.server.listen(0, '127.0.0.1', resolve));
@@ -18,10 +18,11 @@ async function fixture(run: (url: string, driver: NodeSqliteDriver) => Promise<v
   if (!address || typeof address === 'string') throw new Error('missing HTTP listener');
   const url = `http://127.0.0.1:${address.port}`;
   const driver = new NodeSqliteDriver(join(server.dataDir, 'server.sqlite'));
+  const obsDriver = new NodeSqliteDriver(join(server.dataDir, 'observability.sqlite'));
   try {
     await registerAccount(url, 'owner', password, { ownerSetupToken: OWNER_SETUP_TOKEN });
-    await run(url, driver);
-  } finally { await driver.close(); await server.close(); }
+    await run(url, driver, obsDriver);
+  } finally { await obsDriver.close(); await driver.close(); await server.close(); }
 }
 const post = (url: string, path: string, body: unknown, ip: string, transport?: string) => fetch(url + path, {
   method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip,
@@ -74,7 +75,7 @@ describe('OPAQUE login through changing proxy sources', () => {
     });
   });
   it.each([undefined, 'cookie', 'admin-cookie'])('accepts a valid proof across IPs using %s without mixing cookies', async transport => {
-    await fixture(async (url, driver) => {
+    await fixture(async (url, _driver, obsDriver) => {
       const body = await prepare(url, transport);
       const response = await post(url, '/api/auth/login/finish', body, '104.22.101.161', transport);
       expect(response.status).toBe(200);
@@ -83,15 +84,15 @@ describe('OPAQUE login through changing proxy sources', () => {
       const cookie = response.headers.get('set-cookie');
       if (transport) expect(cookie).toMatch(new RegExp(`^${transport === 'admin-cookie' ? 'zichan_admin_session' : 'zichan_session_v2'}=`));
       else expect(cookie).toBeNull();
-      const changed = await driver.get<{ level: string; detail_json: string }>("SELECT level, detail_json FROM server_logs WHERE action = 'login_source_changed'");
+      const changed = await obsDriver.get<{ level: string; detail_json: string }>("SELECT level, detail_json FROM server_logs WHERE action = 'login_source_changed'");
       expect(changed?.level).toBe('info');
       expect(JSON.parse(changed!.detail_json)).toMatchObject({ startIp: '104.22.101.160', finishIp: '104.22.101.161', peerIp: '127.0.0.1', ipSource: 'trusted_xff' });
-      expect(await driver.get<{ n: number }>("SELECT COUNT(*) AS n FROM obs_login_events WHERE json_extract(record_json, '$.result') = 'failure'")).toMatchObject({ n: 0 });
+      expect(await obsDriver.get<{ n: number }>("SELECT COUNT(*) AS n FROM obs_login_events WHERE json_extract(record_json, '$.result') = 'failure'")).toMatchObject({ n: 0 });
     });
   });
 
   it('rejects invalid proofs across IPs and consumes the exchange before it can be replayed', async () => {
-    await fixture(async (url, driver) => {
+    await fixture(async (url, _driver, obsDriver) => {
       const body = await prepare(url);
       const invalid = { ...body, finishLoginRequest: body.finishLoginRequest.replace(/^./, c => c === '0' ? '1' : '0') };
       const rejected = await post(url, '/api/auth/login/finish', invalid, '104.22.101.161');
@@ -100,7 +101,7 @@ describe('OPAQUE login through changing proxy sources', () => {
       const replay = await post(url, '/api/auth/login/finish', body, '104.22.101.160');
       expect(replay.status).toBe(409);
       expect(await replay.json()).toMatchObject({ code: 'LOGIN_STATE_INVALID' });
-      const events = await driver.all<{ record_json: string }>('SELECT record_json FROM obs_login_events ORDER BY at');
+      const events = await obsDriver.all<{ record_json: string }>('SELECT record_json FROM obs_login_events ORDER BY at');
       expect(events.map(row => JSON.parse(row.record_json).reasonCode)).toContain('INVALID_CREDENTIALS');
       expect(events.map(row => JSON.parse(row.record_json).reasonCode)).toContain('LOGIN_STATE_INVALID');
       expect(JSON.stringify(events)).not.toContain(body.finishLoginRequest);

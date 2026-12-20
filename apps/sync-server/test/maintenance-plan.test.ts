@@ -36,7 +36,7 @@ describe('maintenance plan settings', () => {
   });
   it('prunes minute and hourly monitoring records using separate day limits', async () => {
     const { store: instance, dir } = await store();
-    const driver = new NodeSqliteDriver(join(dir, 'server.sqlite'));
+    const driver = new NodeSqliteDriver(join(dir, 'observability.sqlite'));
     try {
       const now = new Date('2026-01-01T00:00:00.000Z');
       const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();

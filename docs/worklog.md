@@ -2,6 +2,17 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-20 — 将同步服务器日志与监控数据拆分至独立 SQLite 数据库
+
+- **背景与目标**：此前所有高频遥测（HTTP 聚合桶、系统/服务指标、PV、启动耗时）和运行日志（`server_logs`、`obs_login_events`、`sync_events`、`obs_http_events`）与核心业务共享 `server.sqlite`（`synchronous = FULL`），存在单写者写锁争用、fsync 压力和主库备份膨胀问题。
+- **主要改动**：
+  - 消除跨库依赖：将 `obs_record_context` 字段内联至 `server_admin_audit`、`admin_audit_failures`（`actor_role`、`ip`）、`admin_jobs`（`instance_id`、`request_id`）和 `obs_http_events`（`instance_id`、`user_agent`、`origin`、`ttfb_ms`），并在 `sync_users` 上新增 `last_sync_at` 列以移除 `USER_SORT_OPTIONS.lastSync` / `listUsers` 对 `sync_events` 的相关子查询。
+  - 引入独立监控日志库 `apps/sync-server/src/store/observability-schema.ts`（`DATA_DIR/observability.sqlite`，采用 `WAL`、`synchronous = NORMAL`、`auto_vacuum = INCREMENTAL`、独立 `obs_schema_migrations`），启动时若检测损坏则自动隔离为 `.corrupt.*` 并重建，不阻塞主服务启动。
+  - 在 `SyncServerStoreCore`、`ObservabilityStore`、`LogWorkspaceStore` 及各 store 模块中建立双 driver 路由：`server_logs`、`sync_events`、`server_metric_buckets`、`system_metric_buckets`、`traffic_page_views`、`startup_timing_buckets` 及 `obs_*` 全部写入 `observability.sqlite`；核心业务表、管理审计（`server_admin_audit`/`admin_audit_failures`）、管理任务与告警（`admin_jobs`/`admin_alerts`）继续留在 `server.sqlite` 以保障强一致事务与备份完整性；监控表裁剪后渐进执行 `PRAGMA incremental_vacuum(200)`，退出时分别 checkpoint 并关闭两库。
+  - 更新 `/api/admin/ops/database/current`、`/api/admin/resources`、`/api/admin/database/stats` 与 `databaseTableUsage()` 以同时汇报主库与监控库状态；`createServerBackup` 默认仅快照 `server.sqlite`，并支持 `includeObservability` 按需附加监控库与完整性校验。
+  - 同步更新 `docs/guides/observability.md` 并新增 `apps/sync-server/test/observability-database.test.ts`。
+- **验证**：`npm run typecheck`（全工作区）通过；`@zichan/sync-server` 受影响的 12 个测试文件（114 项测试，含新增 `observability-database.test.ts`）全部通过。
+
 ## 2026-12-13 — 准备 1.1.4 发布
 
 - 将根工作区、六个 npm 工作区、`package-lock.json`、Tauri 配置、`Cargo.toml`/`Cargo.lock`、`installed-mode.json`、`compose.yml`、`README.md` 与生产部署文档默认镜像标签统一更新至 `1.1.4` / `v1.1.4`，并补充 `docs/release-notes.md` `# 1.1.4` 发布说明（本地 schema 134 / 服务端 schema 27 不变）。

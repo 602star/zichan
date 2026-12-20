@@ -437,7 +437,7 @@ describe('management console operations', () => {
 
   it('shows 30 and 90 day monitoring history as daily buckets', async () => {
     const f = await fixture();
-    const driver = new NodeSqliteDriver(join(f.dir, 'server.sqlite'));
+    const driver = new NodeSqliteDriver(join(f.dir, 'observability.sqlite'));
     try {
       const day = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
       await driver.run('INSERT INTO server_metric_buckets (granularity, bucket_at, requests, rss_bytes) VALUES (?, ?, ?, ?)',

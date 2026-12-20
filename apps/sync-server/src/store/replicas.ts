@@ -676,7 +676,7 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
   /** Trimming is batched: one DELETE per log write made every line pay for the whole table. */
   async pruneLogs(retention = LOG_RETENTION): Promise<{ removed: number }> {
     await this.ready;
-    const result = await this.driver.run(
+    const result = await this.obsDriver.run(
       `DELETE FROM server_logs WHERE id IN (
          SELECT id FROM server_logs ORDER BY at DESC, id DESC LIMIT -1 OFFSET ?
        )`,
@@ -688,7 +688,7 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
   async appendLog(log: ServerLog): Promise<void> {
     await this.ready;
     log = safeLogValue(log) as ServerLog;
-    await this.driver.transaction(async (driver) => {
+    await this.obsDriver.transaction(async (driver) => {
     await driver.run(
       `INSERT INTO server_logs (id, at, level, action, message, ip, username, status, detail_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -752,7 +752,7 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
     if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
     sql += ` ORDER BY ${sort.orderBy} LIMIT ?`;
     params.push(options.limit + 1);
-    const rows = await this.driver.all<Record<string, unknown>>(sql, params);
+    const rows = await this.obsDriver.all<Record<string, unknown>>(sql, params);
     const page = rows.slice(0, options.limit).map((row): ServerLog => ({
       id: String(row['id']), at: String(row['at']), level: String(row['level']) as ServerLogLevel,
       action: String(row['action']), message: String(row['message']),
@@ -780,7 +780,7 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
       : granularity === 'hour'
         ? "substr(at, 1, 13) || ':00:00.000Z'"
         : "substr(at, 1, 10) || 'T00:00:00.000Z'";
-    const rows = await this.driver.all<Record<string, unknown>>(
+    const rows = await this.obsDriver.all<Record<string, unknown>>(
       `SELECT ${bucket} AS bucket_at,
         SUM(CASE WHEN level = 'info' THEN 1 ELSE 0 END) AS info,
         SUM(CASE WHEN level = 'warn' THEN 1 ELSE 0 END) AS warn,
@@ -797,7 +797,7 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
   /** Distinct actions seen in the retained log, for the console filter. */
   async listLogActions(limit = 200): Promise<string[]> {
     await this.ready;
-    const rows = await this.driver.all<{ action: string }>('SELECT DISTINCT action FROM server_logs ORDER BY action LIMIT ?', [Math.max(1, Math.min(500, limit))]);
+    const rows = await this.obsDriver.all<{ action: string }>('SELECT DISTINCT action FROM server_logs ORDER BY action LIMIT ?', [Math.max(1, Math.min(500, limit))]);
     return rows.map((row) => String(row.action));
   }
 
@@ -956,7 +956,10 @@ export class SyncServerReplicaStore extends SyncServerFederationStore {
    */
   async seed(sql: string, params: (string | number | null)[] = []): Promise<void> {
     await this.ready;
-    await this.driver.run(sql, params);
+    const target = /\b(server_logs|sync_events|server_metric_buckets|system_metric_buckets|traffic_page_views|startup_timing_buckets|obs_\w+)\b/i.test(sql)
+      ? this.obsDriver
+      : this.driver;
+    await target.run(sql, params);
   }
 
   /**

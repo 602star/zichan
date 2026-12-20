@@ -176,7 +176,11 @@ async function snapshotDatabase(source: string, target: string): Promise<void> {
   fsyncFile(target);
 }
 
-export async function createServerBackup(dataDirValue: string, outputValue: string): Promise<ServerBackupManifest> {
+export async function createServerBackup(
+  dataDirValue: string,
+  outputValue: string,
+  options: { includeObservability?: boolean } = {},
+): Promise<ServerBackupManifest> {
   const dataDir = resolve(dataDirValue);
   const output = resolve(outputValue);
   assertServerStopped(dataDir);
@@ -187,6 +191,9 @@ export async function createServerBackup(dataDirValue: string, outputValue: stri
   mkdirSync(staging, { recursive: true });
   try {
     await snapshotDatabase(join(dataDir, 'server.sqlite'), join(staging, 'server.sqlite'));
+    if (options.includeObservability && existsSync(join(dataDir, 'observability.sqlite'))) {
+      await snapshotDatabase(join(dataDir, 'observability.sqlite'), join(staging, 'observability.sqlite'));
+    }
     for (const name of SIDE_CARS) {
       const source = name === 'custody.key' && process.env.CUSTODY_KEY_PATH?.trim() ? resolve(process.env.CUSTODY_KEY_PATH) : join(dataDir, name);
       if (existsSync(source)) {
@@ -255,6 +262,18 @@ export async function verifyServerBackup(backupDirValue: string, options: { hash
     } catch (error) {
       databaseResult = error instanceof Error ? error.message : String(error);
       issues.push(`SQLite 无法打开：${databaseResult}`);
+    }
+  }
+  if (manifest.files.some((file) => file.path === 'observability.sqlite') && !issues.some((issue) => issue.startsWith('observability.sqlite'))) {
+    const obsDriver = new NodeSqliteDriver(join(backupDir, 'observability.sqlite'));
+    try {
+      const check = await obsDriver.get<Record<string, unknown>>('PRAGMA quick_check');
+      const result = String(Object.values(check ?? {})[0] ?? 'unknown');
+      if (result !== 'ok') issues.push(`监控日志库完整性检查失败：${result}`);
+    } catch (error) {
+      issues.push(`监控日志库无法打开：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      await obsDriver.close();
     }
   }
   return { ok: issues.length === 0, manifest, checkedFiles: manifest.files.length, databaseResult, issues };

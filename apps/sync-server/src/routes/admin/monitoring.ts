@@ -112,6 +112,7 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
           }
           : snapshot.process,
         database: snapshot.database,
+        observabilityDatabase: await store.observabilityDatabaseStats().catch(() => null),
         storage: {
           databaseBytes: snapshot.storage.databaseBytes,
           walBytes: snapshot.storage.walBytes,
@@ -137,6 +138,7 @@ export async function handleAdminMonitoringRoutes(request: AdminRouteRequest, ct
       const snapshot = await metrics.current();
       return send(res, 200, {
         database: snapshot.database,
+        observabilityDatabase: await store.observabilityDatabaseStats().catch(() => null),
         storage: {
           databaseBytes: snapshot.storage.databaseBytes,
           walBytes: snapshot.storage.walBytes,

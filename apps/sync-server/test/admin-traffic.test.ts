@@ -49,7 +49,7 @@ describe('traffic ingestion boundary', () => {
       expect(denied.status).toBe(403);
       const accepted = await fetch(`${url}/api/traffic/view`, { method: 'POST', headers: { ...headers, Origin: `https://127.0.0.1:${address.port}` }, body });
       expect(accepted.status).toBe(202);
-      const driver = new NodeSqliteDriver(join(dir, 'server.sqlite'));
+      const driver = new NodeSqliteDriver(join(dir, 'observability.sqlite'));
       try {
         const rows = await driver.all<{ country: string; visitor_hash: string }>('SELECT country, visitor_hash FROM traffic_page_views');
         expect(rows).toHaveLength(1);

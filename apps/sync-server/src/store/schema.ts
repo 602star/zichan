@@ -1,6 +1,4 @@
 import { NodeSqliteDriver } from '@zichan/db/node';
-import { OBS_SCHEMA } from '../observability.js';
-import { LOG_WORKSPACE_SCHEMA, type LogWorkspaceStore } from '../log-workspace.js';
 import {
   CURRENT_SERVER_SCHEMA,
   CURRENT_SERVER_SCHEMA_NAME,
@@ -12,7 +10,6 @@ export async function initializeSyncServerSchema(
   driver: NodeSqliteDriver,
   serverId: string,
   defaultRegistrationMode: RegistrationMode,
-  logWorkspace: LogWorkspaceStore,
 ): Promise<void> {
     await driver.exec(`
 PRAGMA temp_store = MEMORY;
@@ -67,6 +64,7 @@ CREATE TABLE IF NOT EXISTS sync_users (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   last_login_at TEXT,
+  last_sync_at TEXT,
   revision INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS server_sync_group (
@@ -217,14 +215,6 @@ CREATE TABLE IF NOT EXISTS joined_group_registration_policy (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_account_sync_runs_user_at ON account_sync_runs(username, finished_at);
-CREATE TABLE IF NOT EXISTS startup_timing_buckets (
-  day TEXT NOT NULL,
-  stage TEXT NOT NULL,
-  latency_bucket INTEGER NOT NULL,
-  samples INTEGER NOT NULL,
-  duration_sum_ms INTEGER NOT NULL,
-  PRIMARY KEY (day, stage, latency_bucket)
-);
 CREATE TABLE IF NOT EXISTS federated_login_intents (
   state_hash TEXT PRIMARY KEY,
   link_id TEXT NOT NULL REFERENCES node_replication_links(link_id) ON DELETE CASCADE,
@@ -256,7 +246,9 @@ CREATE TABLE IF NOT EXISTS server_admin_audit (
   before_json TEXT NOT NULL,
   after_json TEXT NOT NULL,
   reason TEXT,
-  request_id TEXT
+  request_id TEXT,
+  actor_role TEXT,
+  ip TEXT
 );
 CREATE TABLE IF NOT EXISTS registration_invite_policy (
   code TEXT PRIMARY KEY REFERENCES registration_invites(code) ON DELETE CASCADE,
@@ -559,20 +551,6 @@ CREATE TABLE IF NOT EXISTS registration_invites (
   used_at TEXT,
   disabled INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS server_logs (
-  id TEXT PRIMARY KEY,
-  at TEXT NOT NULL,
-  level TEXT NOT NULL,
-  action TEXT NOT NULL,
-  message TEXT NOT NULL,
-  ip TEXT,
-  username TEXT COLLATE NOCASE,
-  status INTEGER,
-  detail_json TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_server_logs_cursor ON server_logs (at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_server_logs_level ON server_logs (level, at DESC);
-CREATE INDEX IF NOT EXISTS idx_server_logs_action ON server_logs (action, at DESC);
 CREATE TABLE IF NOT EXISTS sync_user_quotas (
   username TEXT PRIMARY KEY COLLATE NOCASE REFERENCES sync_users(username) ON DELETE CASCADE,
   commit_quota_bytes INTEGER NOT NULL,
@@ -688,7 +666,9 @@ CREATE TABLE IF NOT EXISTS admin_jobs (
   error_code TEXT,
   error_message TEXT,
   cancel_requested INTEGER NOT NULL DEFAULT 0,
-  retry_of TEXT
+  retry_of TEXT,
+  instance_id TEXT,
+  request_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_admin_jobs_created ON admin_jobs (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_admin_jobs_status ON admin_jobs (status, created_at);
@@ -734,6 +714,8 @@ CREATE TABLE IF NOT EXISTS admin_audit_failures (
   message TEXT,
   reason TEXT,
   request_id TEXT,
+  actor_role TEXT,
+  ip TEXT,
   resolved_at TEXT,
   resolved_by TEXT
 );
@@ -749,71 +731,6 @@ CREATE TABLE IF NOT EXISTS admin_idempotency (
   state TEXT NOT NULL DEFAULT 'complete'
 );
 CREATE INDEX IF NOT EXISTS idx_admin_idempotency_expiry ON admin_idempotency (expires_at);
-CREATE TABLE IF NOT EXISTS server_metric_buckets (
-  event_loop_max_ms REAL NOT NULL DEFAULT 0,
-  cpu_percent REAL NOT NULL DEFAULT 0,
-  external_bytes INTEGER NOT NULL DEFAULT 0,
-  heap_used_bytes INTEGER NOT NULL DEFAULT 0,
-  rss_bytes INTEGER NOT NULL DEFAULT 0,
-  granularity TEXT NOT NULL,
-  bucket_at TEXT NOT NULL,
-  requests INTEGER NOT NULL DEFAULT 0,
-  errors INTEGER NOT NULL DEFAULT 0,
-  slow_requests INTEGER NOT NULL DEFAULT 0,
-  duration_ms INTEGER NOT NULL DEFAULT 0,
-  sync_push_ok INTEGER NOT NULL DEFAULT 0,
-  sync_push_failed INTEGER NOT NULL DEFAULT 0,
-  sync_pull_ok INTEGER NOT NULL DEFAULT 0,
-  blob_ok INTEGER NOT NULL DEFAULT 0,
-  blob_failed INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (granularity, bucket_at)
-);
-CREATE TABLE IF NOT EXISTS system_metric_buckets (
-  scope TEXT NOT NULL,
-  granularity TEXT NOT NULL,
-  bucket_at TEXT NOT NULL,
-  sampled_at TEXT NOT NULL,
-  cpu_percent REAL,
-  memory_used_bytes INTEGER,
-  memory_total_bytes INTEGER,
-  disk_used_bytes INTEGER,
-  disk_total_bytes INTEGER,
-  disk_read_bytes_per_second REAL,
-  disk_write_bytes_per_second REAL,
-  network_rx_bytes_per_second REAL,
-  network_tx_bytes_per_second REAL,
-  PRIMARY KEY (scope, granularity, bucket_at)
-);
-CREATE TABLE IF NOT EXISTS traffic_page_views (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  at TEXT NOT NULL,
-  visitor_hash TEXT NOT NULL,
-  country TEXT,
-  page TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_traffic_page_views_at ON traffic_page_views (at);
-CREATE INDEX IF NOT EXISTS idx_traffic_page_views_country_at ON traffic_page_views (country, at);
-CREATE TABLE IF NOT EXISTS sync_events (
-  id TEXT PRIMARY KEY,
-  at TEXT NOT NULL,
-  username TEXT COLLATE NOCASE,
-  account_id TEXT,
-  device_name TEXT,
-  operation TEXT NOT NULL,
-  outcome TEXT NOT NULL,
-  result_code TEXT,
-  category TEXT,
-  commit_count INTEGER,
-  bytes INTEGER,
-  duration_ms INTEGER,
-  request_id TEXT,
-  client_kind TEXT,
-  client_version TEXT,
-  protocol_version TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_sync_events_at ON sync_events (at DESC);
-CREATE INDEX IF NOT EXISTS idx_sync_events_username ON sync_events (username, at DESC);
-CREATE INDEX IF NOT EXISTS idx_sync_events_category ON sync_events (category, at DESC);
 CREATE TABLE IF NOT EXISTS server_backup_records (
   retention_json TEXT,
   record_id TEXT PRIMARY KEY,
@@ -879,14 +796,19 @@ CREATE TRIGGER sync_replicas_slot_update AFTER UPDATE ON sync_replicas BEGIN
     AND NOT EXISTS (SELECT 1 FROM ledger_account_routes WHERE replica_id = OLD.replica_id)
     AND NOT EXISTS (SELECT 1 FROM ledger_replacement_checkpoints WHERE replica_id = OLD.replica_id);
 END;`);
-    await driver.exec(OBS_SCHEMA);
-    await driver.exec(LOG_WORKSPACE_SCHEMA);
-    const failureColumns = new Set(
-      (await driver.all<{ name: string }>('PRAGMA table_info(admin_audit_failures)')).map((col) => col.name),
-    );
-    if (!failureColumns.has('resolved_at')) await driver.exec('ALTER TABLE admin_audit_failures ADD COLUMN resolved_at TEXT');
-    if (!failureColumns.has('resolved_by')) await driver.exec('ALTER TABLE admin_audit_failures ADD COLUMN resolved_by TEXT');
-    await logWorkspace.backfillLogins();
+    const ensureColumn = async (table: string, column: string, definition: string): Promise<void> => {
+      const columns = new Set((await driver.all<{ name: string }>(`PRAGMA table_info(${table})`)).map((col) => col.name));
+      if (!columns.has(column)) await driver.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    };
+    await ensureColumn('sync_users', 'last_sync_at', 'TEXT');
+    await ensureColumn('server_admin_audit', 'actor_role', 'TEXT');
+    await ensureColumn('server_admin_audit', 'ip', 'TEXT');
+    await ensureColumn('admin_audit_failures', 'actor_role', 'TEXT');
+    await ensureColumn('admin_audit_failures', 'ip', 'TEXT');
+    await ensureColumn('admin_audit_failures', 'resolved_at', 'TEXT');
+    await ensureColumn('admin_audit_failures', 'resolved_by', 'TEXT');
+    await ensureColumn('admin_jobs', 'instance_id', 'TEXT');
+    await ensureColumn('admin_jobs', 'request_id', 'TEXT');
     if (!hasServerSchema) {
       await driver.run('INSERT INTO server_schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
         [CURRENT_SERVER_SCHEMA, CURRENT_SERVER_SCHEMA_NAME, nowIso()]);

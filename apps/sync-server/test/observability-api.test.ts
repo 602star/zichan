@@ -49,7 +49,7 @@ describe('administrative observability boundaries', () => {
       expect(timing.status).toBe(200); expect(await timing.json()).toMatchObject({ fromDay: '2026-11-10', untilDay: '2026-11-11' });
       expect((await api('/requests/summary?range=custom&from=2026-11-01T00:00:00Z&until=2026-11-10T00:00:00Z', owner.accessToken)).status).toBe(200);
       for (const range of ['30d', '90d']) expect((await api(`/requests/summary?range=${range}`, owner.accessToken)).status).toBe(200);
-      const databaseDriver = new NodeSqliteDriver(join(server.dataDir, 'server.sqlite'));
+      const databaseDriver = new NodeSqliteDriver(join(server.dataDir, 'observability.sqlite'));
       const oldHour = new Date(Date.now() - 16 * 86_400_000); oldHour.setUTCHours(3, 0, 0, 0);
       const oldDay = oldHour.toISOString().slice(0, 10);
       const endDay = new Date(oldHour.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);

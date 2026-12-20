@@ -36,7 +36,7 @@ describe('observability semantics', () => {
     const dir = mkdtempSync(join(tmpdir(), 'zichan-obs-full-'));
     const path = join(dir, 'server.sqlite');
     const store = new SyncServerStore(path, 'invite', 'srv-full');
-    const driver = new NodeSqliteDriver(path);
+    const driver = new NodeSqliteDriver(store.observabilityDatabaseFile);
     try {
       await store.ready;
       await driver.run(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<51001)

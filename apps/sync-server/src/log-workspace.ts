@@ -14,7 +14,6 @@ CREATE TABLE IF NOT EXISTS obs_login_events (id TEXT PRIMARY KEY, at TEXT NOT NU
 CREATE INDEX IF NOT EXISTS obs_login_at ON obs_login_events(at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS obs_login_ip ON obs_login_events(json_extract(record_json, '$.ip'), at DESC);
 CREATE INDEX IF NOT EXISTS obs_login_result ON obs_login_events(json_extract(record_json, '$.result'), at DESC);
-CREATE TABLE IF NOT EXISTS obs_record_context (kind TEXT NOT NULL, record_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind,record_id));
 `;
 
 export const AUTH_EVENTS: Record<string, { event: string; result: string; reason?: string }> = {
@@ -31,14 +30,6 @@ export const AUTH_EVENTS: Record<string, { event: string; result: string; reason
   auth_rate_limited: { event: 'login.blocked', result: 'blocked', reason: 'RATE_LIMITED' },
 };
 
-export async function captureLogContext(driver: SqlDriver, kind: string, id: string, extra: Record<string, unknown> = {}, inherit = true): Promise<void> {
-  const context = inherit ? logRequestContext.getStore() : undefined;
-  const previous = await driver.get<{ payload: string }>('SELECT payload FROM obs_record_context WHERE kind=? AND record_id=?', [kind, id]);
-  const payload = { ...(previous ? JSON.parse(previous.payload) as Record<string, unknown> : {}), ...context, ...extra };
-  if (!Object.keys(payload).length) return;
-  await driver.run('INSERT OR REPLACE INTO obs_record_context VALUES(?,?,?)', [kind, id, JSON.stringify(safeLogValue(payload))]);
-}
-
 const SOURCES: Record<Exclude<LogCategory, 'containers'>, string> = {
   system: `SELECT l.id, l.at, json_object('id',l.id,'at',l.at,'level',l.level,'action',l.action,'message',l.message,
     'ip',l.ip,'username',l.username,'status',l.status,'component',json_extract(l.detail_json,'$.component'),
@@ -48,33 +39,31 @@ const SOURCES: Record<Exclude<LogCategory, 'containers'>, string> = {
     'detail',json(COALESCE(l.detail_json,'{}'))) AS record_json FROM server_logs l`,
   access: `SELECT e.id, e.at, json_object('id',e.id,'at',e.at,'method',e.method,'route',e.route,'status',e.status,
     'durationMs',e.duration_ms,'ip',e.source_ip,'requestId',e.request_id,
-    'instanceId',json_extract(c.payload,'$.instanceId'),'userAgent',json_extract(c.payload,'$.userAgent'),
-    'origin',json_extract(c.payload,'$.origin'),'ttfbMs',json_extract(c.payload,'$.ttfbMs')) AS record_json
-    FROM obs_http_events e LEFT JOIN obs_record_context c ON c.kind='access' AND c.record_id=e.id`,
+    'instanceId',e.instance_id,'userAgent',e.user_agent,
+    'origin',e.origin,'ttfbMs',e.ttfb_ms) AS record_json
+    FROM obs_http_events e`,
   login: 'SELECT id,at,record_json FROM obs_login_events',
   operations: `SELECT 'audit-'||a.id AS id,a.at,json_object('id','audit-'||a.id,'at',a.at,'actor',COALESCE(i.username,a.actor_account_id),
-    'actorId',a.actor_account_id,'role',json_extract(c.payload,'$.role'),'ip',json_extract(c.payload,'$.ip'),
+    'actorId',a.actor_account_id,'role',a.actor_role,'ip',a.ip,
     'target',COALESCE(t.username,a.target_account_id,CASE WHEN a.action LIKE 'invite-%' THEN 'invitation' WHEN a.action LIKE 'alert-%' THEN 'alert' ELSE 'server' END),
-    'targetId',a.target_account_id,'action',a.action,'result','success','requestId',COALESCE(a.request_id,json_extract(c.payload,'$.requestId')),
+    'targetId',a.target_account_id,'action',a.action,'result','success','requestId',a.request_id,
     'reason',a.reason,'before',json(a.before_json),'after',json(a.after_json)) AS record_json
     FROM server_admin_audit a LEFT JOIN sync_account_identities i ON i.account_id=a.actor_account_id
     LEFT JOIN sync_account_identities t ON t.account_id=a.target_account_id
-    LEFT JOIN obs_record_context c ON c.kind='audit' AND c.record_id=CAST(a.id AS TEXT)
     UNION ALL SELECT 'failure-'||f.id,f.at,json_object('id','failure-'||f.id,'at',f.at,'actor',COALESCE(i.username,f.actor_account_id),
-    'actorId',f.actor_account_id,'role',json_extract(c.payload,'$.role'),'ip',json_extract(c.payload,'$.ip'),
+    'actorId',f.actor_account_id,'role',f.actor_role,'ip',f.ip,
     'target',COALESCE(t.username,f.target_account_id,'server'),'targetId',f.target_account_id,'action',f.action,'result','failure',
-    'requestId',COALESCE(f.request_id,json_extract(c.payload,'$.requestId')),'reason',f.reason,'reasonCode',f.code,'message',f.message)
+    'requestId',f.request_id,'reason',f.reason,'reasonCode',f.code,'message',f.message)
     FROM admin_audit_failures f LEFT JOIN sync_account_identities i ON i.account_id=f.actor_account_id
-    LEFT JOIN sync_account_identities t ON t.account_id=f.target_account_id
-    LEFT JOIN obs_record_context c ON c.kind='failure' AND c.record_id=CAST(f.id AS TEXT)`,
+    LEFT JOIN sync_account_identities t ON t.account_id=f.target_account_id`,
   tasks: `SELECT j.job_id AS id,j.created_at AS at,json_object('id',j.job_id,'at',j.created_at,'jobId',j.job_id,'jobName',j.type,
     'createdBy',j.created_by,'result',j.status,'startedAt',j.started_at,'finishedAt',j.finished_at,
     'durationMs',CASE WHEN j.started_at IS NOT NULL AND j.finished_at IS NOT NULL THEN MAX(0,ROUND((julianday(j.finished_at)-julianday(j.started_at))*86400000)) ELSE NULL END,
     'attempt',(WITH RECURSIVE parents(id,parent,n) AS (SELECT j.job_id,j.retry_of,1 UNION ALL SELECT p.job_id,p.retry_of,r.n+1 FROM parents r JOIN admin_jobs p ON p.job_id=r.parent WHERE r.n<100) SELECT MAX(n) FROM parents),
-    'instanceId',json_extract(c.payload,'$.instanceId'),'requestId',json_extract(c.payload,'$.requestId'),
+    'instanceId',j.instance_id,'requestId',j.request_id,
     'retryOf',j.retry_of,'phase',j.phase,'processed',j.processed,'total',j.total,'reasonCode',j.error_code,'message',j.error_message,
     'outcome',json_extract(j.result_json,'$.outcome'),'detail',json(COALESCE(j.result_json,'{}'))) AS record_json
-    FROM admin_jobs j LEFT JOIN obs_record_context c ON c.kind='task' AND c.record_id=j.job_id`,
+    FROM admin_jobs j`,
 };
 
 export const LOG_FILTER_KEYS: Record<LogCategory, string[]> = {
@@ -102,8 +91,9 @@ export function parseLogQuery(category: string, search: URLSearchParams): LogQue
   const range = search.get('range') ?? (hasCorrelationLookup && !search.get('from') && !search.get('until') ? '90d' : '24h');
   const spans: Record<string, number> = { '1h': 3600000, '24h': 86400000, '7d': 604800000, '30d': 2592000000, '90d': 7776000000 };
   if (!spans[range]) throw new LogQueryError('不支持的时间范围');
-  const from = search.get('from') || new Date(now.getTime() - spans[range]!).toISOString();
-  const until = search.get('until') || now.toISOString();
+  const defaultUntil = new Date(now.getTime() + 1);
+  const from = search.get('from') || new Date(defaultUntil.getTime() - spans[range]!).toISOString();
+  const until = search.get('until') || defaultUntil.toISOString();
   if (![from, until].every((s) => /^\d{4}-\d\d-\d\dT/.test(s) && Number.isFinite(Date.parse(s)))) throw new LogQueryError('时间必须为有效 ISO 日期');
   if (Date.parse(from) >= Date.parse(until) || Date.parse(until) - Date.parse(from) > 90 * 86400000) throw new LogQueryError('查询窗口须大于零且不超过 90 天');
   const limit = Number(search.get('limit') ?? 50);
@@ -142,16 +132,25 @@ function readLogCursor(query: LogQuery): { at: string; id: string } | undefined 
 
 export class LogWorkspaceStore {
   readonly instanceId = randomUUID();
-  constructor(private readonly driver: SqlDriver) {}
+  private obsDriver: SqlDriver;
+  constructor(private readonly mainDriver: SqlDriver, obsDriver?: SqlDriver) {
+    this.obsDriver = obsDriver ?? mainDriver;
+  }
 
-  async recordLogin(log: { id: string; at: string; action: string; username?: string; ip?: string; detail?: Record<string, unknown> }, driver = this.driver): Promise<void> {
+  setObsDriver(driver: SqlDriver): void {
+    this.obsDriver = driver;
+  }
+
+  async recordLogin(log: { id: string; at: string; action: string; username?: string; ip?: string; detail?: Record<string, unknown> }, driver = this.obsDriver): Promise<void> {
     const event = AUTH_EVENTS[log.action];
     if (!event) return;
     const context = logRequestContext.getStore();
     const detail = log.detail ?? {};
     const failure = log.action === 'login_failed' && typeof detail['reason'] === 'string'
       ? loginFailure(detail['reason']) : undefined;
-    const account = log.username ? await driver.get<{ account_id: string }>('SELECT account_id FROM sync_account_identities WHERE username=?', [log.username]) : undefined;
+    const account = log.username && !detail['accountId']
+      ? await this.mainDriver.get<{ account_id: string }>('SELECT account_id FROM sync_account_identities WHERE username=?', [log.username])
+      : undefined;
     const record = { id: log.id, at: log.at, action: event.event, result: event.result, username: log.username ?? null,
       accountId: detail['accountId'] ?? account?.account_id ?? null, identifierHash: detail['identifierHash'] ?? null,
       ip: log.ip ?? context?.ip ?? null, reasonCode: detail['reasonCode'] ?? failure?.code ?? event.reason ?? null, reason: detail['reason'] ?? null,
@@ -165,9 +164,14 @@ export class LogWorkspaceStore {
 
   async backfillLogins(): Promise<void> {
     const keys = Object.keys(AUTH_EVENTS);
-    const rows = await this.driver.all<{ id: string; at: string; action: string; username?: string; ip?: string; detail_json?: string }>(
+    const rows = await this.obsDriver.all<{ id: string; at: string; action: string; username?: string; ip?: string; detail_json?: string }>(
       `SELECT l.id,l.at,l.action,l.username,l.ip,l.detail_json FROM server_logs l LEFT JOIN obs_login_events e ON e.id=l.id WHERE e.id IS NULL AND l.action IN (${keys.map(() => '?').join(',')})`, keys);
-    await this.driver.transaction(async (driver) => { for (const row of rows) await this.recordLogin({ ...row, detail: row.detail_json ? JSON.parse(row.detail_json) as Record<string, unknown> : {} }, driver); });
+    if (!rows.length) return;
+    await this.obsDriver.transaction(async (driver) => {
+      for (const row of rows) {
+        await this.recordLogin({ ...row, detail: row.detail_json ? JSON.parse(row.detail_json) as Record<string, unknown> : {} }, driver);
+      }
+    });
   }
 
   async query(query: LogQuery, exportLimit?: number) {
@@ -193,29 +197,25 @@ export class LogWorkspaceStore {
     }
     if (query.search) { where.push('instr(lower(record_json), lower(?)) > 0'); params.push(query.search); }
     const limit = exportLimit ?? query.limit;
-    const rows = await this.driver.all<{ id: string; at: string; record_json: string }>(`WITH records AS (${SOURCES[query.category]}) SELECT * FROM records WHERE ${where.join(' AND ')} ORDER BY at DESC,id DESC LIMIT ?`, [...params, limit + 1]);
+    const targetDriver = query.category === 'operations' || query.category === 'tasks' ? this.mainDriver : this.obsDriver;
+    const rows = await targetDriver.all<{ id: string; at: string; record_json: string }>(`WITH records AS (${SOURCES[query.category]}) SELECT * FROM records WHERE ${where.join(' AND ')} ORDER BY at DESC,id DESC LIMIT ?`, [...params, limit + 1]);
     const entries = rows.slice(0, limit).map((row) => safeLogValue(JSON.parse(row.record_json)) as WorkspaceLog);
     if (query.category === 'operations') for (const entry of entries) entry['summary'] = entry['result'] === 'success' ? safeLogValue(describeAudit({ action: String(entry['action']), before: entry['before'], after: entry['after'], reason: entry['reason'] as string | null }, String(entry['actor']), String(entry['target']))) : entry['message'];
-    if (query.id && query.category === 'tasks' && entries[0]) entries[0]['events'] = (await this.driver.all<{ at: string; level: string; message: string; detail_json: string | null }>('SELECT at,level,message,detail_json FROM admin_job_events WHERE job_id=? ORDER BY id DESC LIMIT 100', [query.id])).map((r) => safeLogValue({ at: r.at, level: r.level, message: r.message, detail: r.detail_json ? JSON.parse(r.detail_json) as unknown : null }));
+    if (query.id && query.category === 'tasks' && entries[0]) entries[0]['events'] = (await this.mainDriver.all<{ at: string; level: string; message: string; detail_json: string | null }>('SELECT at,level,message,detail_json FROM admin_job_events WHERE job_id=? ORDER BY id DESC LIMIT 100', [query.id])).map((r) => safeLogValue({ at: r.at, level: r.level, message: r.message, detail: r.detail_json ? JSON.parse(r.detail_json) as unknown : null }));
     const last = entries.at(-1);
     return { entries, hasMore: rows.length > limit, nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.at, id: last.id, signature: query.signature })).toString('base64url') : null };
   }
 
   async recordReadAudit(actorId: string, action: string, detail: Record<string, unknown>): Promise<void> {
     const context = logRequestContext.getStore();
-    await this.driver.transaction(async (driver) => {
-      const result = await driver.run('INSERT INTO server_admin_audit(at,actor_account_id,action,before_json,after_json,request_id) VALUES(?,?,?,?,?,?)', [new Date().toISOString(), actorId, action, '{}', JSON.stringify(safeLogValue(detail)), context?.requestId ?? null]);
-      await captureLogContext(driver, 'audit', String(result.lastInsertRowid));
-    });
+    await this.mainDriver.run(
+      'INSERT INTO server_admin_audit(at,actor_account_id,action,before_json,after_json,request_id,actor_role,ip) VALUES(?,?,?,?,?,?,?,?)',
+      [new Date().toISOString(), actorId, action, '{}', JSON.stringify(safeLogValue(detail)), context?.requestId ?? null, context?.role ?? null, context?.ip ?? null],
+    );
   }
 
   async prune(now = Date.now()): Promise<void> {
-    await this.driver.run('DELETE FROM obs_login_events WHERE id IN (SELECT id FROM obs_login_events WHERE at < ? LIMIT 2000)', [new Date(now - 90 * 86400000).toISOString()]);
-    await this.driver.run(`DELETE FROM obs_record_context WHERE rowid IN (SELECT c.rowid FROM obs_record_context c WHERE
-      (kind='access' AND NOT EXISTS(SELECT 1 FROM obs_http_events e WHERE e.id=c.record_id)) OR
-      (kind='task' AND NOT EXISTS(SELECT 1 FROM admin_jobs j WHERE j.job_id=c.record_id)) OR
-      (kind='audit' AND NOT EXISTS(SELECT 1 FROM server_admin_audit a WHERE a.id=CAST(c.record_id AS INTEGER))) OR
-      (kind='failure' AND NOT EXISTS(SELECT 1 FROM admin_audit_failures f WHERE f.id=CAST(c.record_id AS INTEGER))) LIMIT 2000)`);
+    await this.obsDriver.run('DELETE FROM obs_login_events WHERE id IN (SELECT id FROM obs_login_events WHERE at < ? LIMIT 2000)', [new Date(now - 90 * 86400000).toISOString()]);
   }
 }
 

@@ -3,7 +3,6 @@ import { createHash, createPublicKey, randomBytes, randomInt, timingSafeEqual } 
 import type { SqlDriver } from '@zichan/db';
 import { cursorValue, readCursor, resolveSort, type ResolvedSort } from '../list-sort.js';
 import { MAINTENANCE_KEY } from '../maintenance-mode.js';
-import { captureLogContext } from '../log-workspace.js';
 import { logRequestContext } from '../log-context.js';
 import {
   AUDIT_SORT_OPTIONS,
@@ -988,21 +987,21 @@ export class SyncServerAccountStore extends SyncServerStoreCore {
     // grouped under a placeholder that would look like a real address.
     clauses.push("COALESCE(ip, '') <> ''");
     const where = `WHERE ${clauses.join(' AND ')}`;
-    const rows = await this.driver.all<Record<string, unknown>>(
+    const rows = await this.obsDriver.all<Record<string, unknown>>(
       `SELECT ip AS source, COUNT(*) AS failures, MIN(at) AS first_at, MAX(at) AS last_at,
               COUNT(DISTINCT CASE WHEN COALESCE(username, '') <> '' THEN username END) AS account_count
        FROM server_logs ${where}
        GROUP BY ip HAVING COUNT(*) >= ? ORDER BY failures DESC, last_at DESC LIMIT ?`,
       [...params, Math.max(1, options.minFailures ?? 1), Math.max(1, Math.min(options.limit ?? 100, 500))],
     );
-    const totals = await this.driver.get<{ total: number; source_count: number }>(
+    const totals = await this.obsDriver.get<{ total: number; source_count: number }>(
       `SELECT COUNT(*) AS total, COUNT(DISTINCT ip) AS source_count FROM server_logs ${where}`,
       params,
     );
     // The account names are the evidence an operator reads; they are fetched only for the
     // addresses that survived the filter, so the cost stays proportional to what is shown.
     const sources = await Promise.all(rows.map(async (row) => {
-      const accounts = await this.driver.all<{ username: string }>(
+      const accounts = await this.obsDriver.all<{ username: string }>(
         `SELECT DISTINCT username FROM server_logs ${where} AND ip = ? AND COALESCE(username, '') <> '' LIMIT 10`,
         [...params, String(row['source'])],
       );
@@ -1089,8 +1088,7 @@ export class SyncServerAccountStore extends SyncServerStoreCore {
               CASE WHEN ${ROLE_SQL} IN ('owner', 'admin') THEN NULL ELSE COALESCE(q.commit_quota_bytes, ?) END AS commit_quota_bytes,
               u.revision,
               k.mode AS protection_mode,
-              (SELECT MAX(e.at) FROM sync_events e
-               WHERE e.username = u.username AND e.outcome = 'ok') AS last_sync_at,
+              u.last_sync_at AS last_sync_at,
               (SELECT COUNT(*) FROM sync_sessions s
                WHERE s.username = u.username AND s.revoked_at IS NULL AND s.expires_at > ?) AS active_device_count
        FROM sync_users u
@@ -1452,9 +1450,9 @@ export class SyncServerAccountStore extends SyncServerStoreCore {
       // A preview changes nothing about the account, so it must not advance the revision:
       // doing so would make a concurrent administrator's save look stale.
       if (target && mutation.action !== 'ledger-preview-open') await driver.run('UPDATE sync_users SET revision = revision + 1 WHERE username = ?', [target.username]);
-      const auditWrite = await driver.run('INSERT INTO server_admin_audit (at, actor_account_id, target_account_id, action, before_json, after_json, reason, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [at, actor.account_id, targetId ?? null, mutation.action, JSON.stringify(before), JSON.stringify(after), options.reason ?? null, logRequestContext.getStore()?.requestId ?? options.requestId ?? null]);
-      await captureLogContext(driver, 'audit', String(auditWrite.lastInsertRowid));
+      const context = logRequestContext.getStore();
+      await driver.run('INSERT INTO server_admin_audit (at, actor_account_id, target_account_id, action, before_json, after_json, reason, request_id, actor_role, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [at, actor.account_id, targetId ?? null, mutation.action, JSON.stringify(before), JSON.stringify(after), options.reason ?? null, context?.requestId ?? options.requestId ?? null, context?.role ?? null, context?.ip ?? null]);
     });
     return { revoked, revokedSessions };
   }

@@ -356,7 +356,7 @@ describe('sync-server endpoints', () => {
     const login = await post2(url, '/api/auth/login/finish', loginBody);
     expect(login.status).toBe(200);
     expect((await post2(url, '/api/auth/login/finish', loginBody)).status).toBe(409);
-    const logDriver = new NodeSqliteDriver(join(sv.dataDir, 'server.sqlite'));
+    const logDriver = new NodeSqliteDriver(join(sv.dataDir, 'observability.sqlite'));
     try {
       const failure = await logDriver.get<{ detail_json: string }>(
         "SELECT detail_json FROM server_logs WHERE action = 'login_failed' AND ip IS NOT NULL ORDER BY at DESC, id DESC LIMIT 1",

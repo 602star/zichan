@@ -1,6 +1,6 @@
 import type { SqlDriver } from '@zichan/db';
 import { randomUUID } from 'node:crypto';
-import { captureLogContext } from './log-workspace.js';
+import { safeLogValue } from './log-context.js';
 
 /** Fixed, non-cumulative bins. Merge counts before calculating a percentile. */
 export const LATENCY_BOUNDS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS obs_traffic_ids (event_id TEXT PRIMARY KEY, at TEXT N
 CREATE INDEX IF NOT EXISTS obs_traffic_ids_at ON obs_traffic_ids(at);
 CREATE TABLE IF NOT EXISTS obs_http_events (
   id TEXT PRIMARY KEY, at TEXT NOT NULL, method TEXT NOT NULL, route TEXT NOT NULL,
-  status INTEGER NOT NULL, duration_ms REAL NOT NULL, source_ip TEXT NOT NULL, request_id TEXT NOT NULL
+  status INTEGER NOT NULL, duration_ms REAL NOT NULL, source_ip TEXT NOT NULL, request_id TEXT NOT NULL,
+  instance_id TEXT, user_agent TEXT, origin TEXT, ttfb_ms REAL
 );
 CREATE INDEX IF NOT EXISTS obs_http_events_at ON obs_http_events(at, id);
 CREATE INDEX IF NOT EXISTS obs_http_events_request ON obs_http_events(request_id);
@@ -94,7 +95,11 @@ export function heartbeatStatus(row: { status: string; startedAt: string | null;
 }
 
 export class ObservabilityStore {
-  constructor(private readonly driver: SqlDriver) {}
+  constructor(private driver: SqlDriver) {}
+
+  setDriver(driver: SqlDriver): void {
+    this.driver = driver;
+  }
 
   async enqueueNotification(id: string, eventKey: string, payload: unknown): Promise<void> {
     const at = new Date().toISOString();
@@ -123,8 +128,14 @@ export class ObservabilityStore {
   async insertEvents(events: HttpEvent[]): Promise<void> {
     await this.driver.transaction(async (driver) => {
       for (const e of events) {
-        await driver.run('INSERT INTO obs_http_events VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [e.id, e.at, e.method, e.route, e.status, e.durationMs, e.ip, e.requestId]);
-        await captureLogContext(driver, 'access', e.id, { userAgent: e.userAgent ?? null, origin: e.origin ?? null, instanceId: e.instanceId ?? null, ttfbMs: e.ttfbMs ?? null }, false);
+        const safeUserAgent = e.userAgent == null ? null : String(safeLogValue(e.userAgent));
+        const safeOrigin = e.origin == null ? null : String(safeLogValue(e.origin));
+        const safeInstanceId = e.instanceId == null ? null : String(safeLogValue(e.instanceId));
+        await driver.run(
+          `INSERT INTO obs_http_events (id, at, method, route, status, duration_ms, source_ip, request_id, instance_id, user_agent, origin, ttfb_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [e.id, e.at, e.method, e.route, e.status, e.durationMs, e.ip, e.requestId, safeInstanceId, safeUserAgent, safeOrigin, e.ttfbMs ?? null],
+        );
       }
     });
   }
@@ -261,6 +272,7 @@ export class ObservabilityStore {
       const column = table === 'obs_notification_deliveries' ? 'created_at' : 'at';
       await this.driver.run(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${column} < ? LIMIT 2000)`, [table === 'obs_notification_deliveries' ? new Date(Date.now() - 90 * 86400000).toISOString() : cutoff]);
     }
+    await this.driver.exec('PRAGMA incremental_vacuum(200);').catch(() => {});
   }
 }
 

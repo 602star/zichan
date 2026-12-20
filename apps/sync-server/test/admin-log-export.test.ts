@@ -39,17 +39,23 @@ describe('run log export', () => {
     const f = await fixture();
     try {
       const driver = new NodeSqliteDriver(join(f.dataDir, 'server.sqlite'));
+      const obsDriver = new NodeSqliteDriver(join(f.dataDir, 'observability.sqlite'));
       try {
-        await driver.transaction(async (tx) => {
+        await obsDriver.transaction(async (tx) => {
           for (let index = 0; index < 5_005; index += 1) {
             const at = new Date(Date.now() - index * 1_000).toISOString();
             await tx.run('INSERT INTO server_logs (id, at, level, action, message) VALUES (?, ?, ?, ?, ?)',
               [`bulk-log-${index}`, at, 'info', 'bulk_export_probe', `row ${index}`]);
+          }
+        });
+        await driver.transaction(async (tx) => {
+          for (let index = 0; index < 5_005; index += 1) {
+            const at = new Date(Date.now() - index * 1_000).toISOString();
             await tx.run('INSERT INTO server_admin_audit (at, actor_account_id, action, before_json, after_json, reason) VALUES (?, ?, ?, ?, ?, ?)',
               [at, f.owner.accountId, 'role', '{}', '{}', `bulk ${index}`]);
           }
         });
-      } finally { await driver.close(); }
+      } finally { await obsDriver.close(); await driver.close(); }
       const logs = await (await f.api('/logs/export?format=json&action=bulk_export_probe')).json() as { exportedCount: number; rows: unknown[] };
       expect(logs.exportedCount).toBe(5_005);
       expect(logs.rows).toHaveLength(5_005);
@@ -225,7 +231,7 @@ describe('run log export', () => {
       const serverId = initStore.serverId;
       await initStore.close();
 
-      const driver = new NodeSqliteDriver(dbPath);
+      const driver = new NodeSqliteDriver(join(dir, 'observability.sqlite'));
       try {
         await driver.transaction(async (tx) => {
           for (let index = 0; index < 5_001; index += 1) {

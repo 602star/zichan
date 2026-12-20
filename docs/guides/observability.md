@@ -76,7 +76,7 @@
 
 采集心跳分别记录 Node/数据库汇总、系统资源和 HTTP 写入。最近失败优先于旧成功；运行超过 30 秒为超时，完成超过 90 秒为过期。实例 ID 随启动更新，查询默认包含窗口内历史实例。
 
-新增 `obs_http_buckets`、`obs_http_hour_buckets`、`obs_http_events`、`obs_heartbeats`、`obs_traffic_ids` 与 `obs_notification_deliveries` 为可重复执行的附加建表。请求分钟桶保留 7 天，再以每轮最多 2,000 个源行原子搬移到小时表；小时计数、耗时与直方图合并后才删除源行，可查询尚未全部搬移的两类数据且不会重复计数。小时表保留 90 天，旧版尚存的分钟数据同样可逐步搬移。异常明细与幂等键仍保留 7 天，投递历史 90 天，原有指标、页面事件、系统日志和审计沿用原保留配置。
+新增 `obs_http_buckets`、`obs_http_hour_buckets`、`obs_http_events`、`obs_heartbeats`、`obs_traffic_ids`、`obs_login_events` 与 `obs_notification_deliveries`，并与 `server_logs`、`sync_events`、`server_metric_buckets`、`system_metric_buckets`、`traffic_page_views`、`startup_timing_buckets` 一起存放在独立的 `DATA_DIR/observability.sqlite` 数据库中（使用 `WAL`、`synchronous = NORMAL` 与 `auto_vacuum = INCREMENTAL`），与业务主库 `server.sqlite`（`synchronous = FULL`）隔离写锁与备份体积。管理审计（`server_admin_audit`、`admin_audit_failures`）、任务控制面（`admin_jobs`、`admin_job_events`）与告警状态（`admin_alerts`）继续留在主库以保持事务强一致和备份完整。监控库启动损坏时自动隔离为 `.corrupt.*` 并重建，不阻塞主服务启动；默认服务器备份仅快照 `server.sqlite`，可按需附加 `observability.sqlite`。`/api/admin/ops/database/current` 与表占用诊断同时汇报主库与监控库状态。请求分钟桶保留 7 天，再以每轮最多 2,000 个源行原子搬移到小时表；小时计数、耗时与直方图合并后才删除源行，可查询尚未全部搬移的两类数据且不会重复计数。小时表保留 90 天，旧版尚存的分钟数据同样可逐步搬移。异常明细与幂等键仍保留 7 天，投递历史 90 天，原有指标、页面事件、系统日志和审计沿用原保留配置，清理后渐进执行 `PRAGMA incremental_vacuum` 回收空间。
 
 告警沿用连续异常/恢复、最小样本、知晓、静默和阈值设置。触发与恢复先写持久化 outbox，再发送；失败最多 5 次，按 1、2、4、8 分钟退避，重启后继续。投递按启用渠道汇总，部分失败保留说明；整次投递重试可能使先前受理的渠道重复收到通知。Webhook/Bark 最长 8 秒，不跟随重定向。Bark 成功只代表服务受理，不保证手机展示。
 

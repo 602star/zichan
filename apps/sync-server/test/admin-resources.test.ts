@@ -126,7 +126,7 @@ describe('database statistics', () => {
         });
       }
       await h.store.pruneLogs(10);
-      const stats = await h.store.databaseStats();
+      const stats = await h.store.observabilityDatabaseStats();
       expect(stats.freelistBytes).toBeGreaterThan(0);
       expect(stats.freelistRatio).toBeGreaterThan(0);
       // Free pages are still inside the file, so they cannot exceed it.

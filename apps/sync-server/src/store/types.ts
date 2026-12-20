@@ -102,7 +102,7 @@ export const USER_SORT_OPTIONS: Record<string, SortOption> = {
   created: { expr: 'u.created_at', tiebreaker: 'u.username', column: 'created_at' },
   name: { expr: 'u.username COLLATE NOCASE', tiebreaker: 'u.username', column: 'username' },
   lastLogin: { expr: "COALESCE(u.last_login_at, '')", tiebreaker: 'u.username', column: 'last_login_at' },
-  lastSync: { expr: "COALESCE((SELECT MAX(e.at) FROM sync_events e WHERE e.username = u.username AND e.outcome = 'ok'), '')", tiebreaker: 'u.username', column: 'last_sync_at' },
+  lastSync: { expr: "COALESCE(u.last_sync_at, '')", tiebreaker: 'u.username', column: 'last_sync_at' },
   devices: { expr: "(SELECT COUNT(*) FROM sync_sessions s WHERE s.username = u.username AND s.revoked_at IS NULL AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))", tiebreaker: 'u.username', numeric: true, column: 'active_device_count' },
   usage: { expr: 'COALESCE((SELECT SUM(c.cipher_bytes) FROM ledger_replica_commits c JOIN sync_replicas primary_replica ON primary_replica.replica_id = c.replica_id WHERE primary_replica.username = u.username), 0)', tiebreaker: 'u.username', numeric: true, column: 'commit_bytes' },
 };
@@ -416,6 +416,7 @@ export interface DatabaseTableUsage {
   bytes: number;
   pages: number;
   rowCount: number | null;
+  database?: 'main' | 'observability';
 }
 
 /** An administrator's enrolled second factor. The secret is stored encrypted. */

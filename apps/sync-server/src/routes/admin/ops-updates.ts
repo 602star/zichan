@@ -106,8 +106,21 @@ export async function handleAdminOpsRoutes(request: AdminRouteRequest, ctx: Admi
       if (suffix === '/ops/database/current') {
         const started = performance.now();
         const database = await store.databaseStats();
-        return send(res, 200, envelope({ engine: 'sqlite', available: true, pingMs: performance.now() - started, ...database,
-          unsupportedFields: ['pgPool', 'pgStatActivity', 'queryP95', 'busyCount'], note: '轻量 PRAGMA 探针。慢 SQL 与 BUSY 计数尚未接入统一 SQL 包装层；完整校验与表扫描请在存储维护中手动执行。' }, 'sqlite_pragma', new Date().toISOString()));
+        const mainPingMs = performance.now() - started;
+        const obsStarted = performance.now();
+        const obsStats = await store.observabilityDatabaseStats().catch(() => null);
+        const obsPingMs = performance.now() - obsStarted;
+        const fileSize = async (path: string) => stat(path).then((info) => info.size, () => 0);
+        const obsFile = store.observabilityDatabaseFile;
+        const [obsDbBytes, obsWalBytes, obsShmBytes] = obsFile === ':memory:' ? [0, 0, 0] : await Promise.all([
+          fileSize(obsFile), fileSize(`${obsFile}-wal`), fileSize(`${obsFile}-shm`),
+        ]);
+        return send(res, 200, envelope({ engine: 'sqlite', available: true, pingMs: mainPingMs, ...database,
+          observability: obsStats ? {
+            available: true, pingMs: obsPingMs, ...obsStats,
+            databaseBytes: obsDbBytes, walBytes: obsWalBytes, shmBytes: obsShmBytes,
+          } : { available: false },
+          unsupportedFields: ['pgPool', 'pgStatActivity', 'queryP95', 'busyCount'], note: '轻量 PRAGMA 探针（含主库与独立监控日志库）。慢 SQL 与 BUSY 计数尚未接入统一 SQL 包装层；完整校验与表扫描请在存储维护中手动执行。' }, 'sqlite_pragma', new Date().toISOString()));
       }
       return send(res, 404, { code: 'OBS_NOT_FOUND', error: 'unknown observability endpoint' });
     }

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { cursorValue, readCursor, resolveSort, type ResolvedSort } from '../list-sort.js';
-import { captureLogContext } from '../log-workspace.js';
+import { logRequestContext } from '../log-context.js';
 import {
   SESSION_SORT_OPTIONS,
   JOB_SORT_OPTIONS,
@@ -189,10 +189,9 @@ export class SyncServerStore extends SyncServerReplicaStore {
    * that one walks the whole file: measured at ~250 ms on a 125 MiB database, which is far
    * too long to put inside a 30-second sampling loop.
    */
-  async databaseStats(): Promise<DatabaseStats> {
-    await this.ready;
+  protected async readDatabaseStats(driver: typeof this.driver, analyzedAt: string | null): Promise<DatabaseStats> {
     const pragma = async (name: string): Promise<Record<string, unknown> | undefined> =>
-      this.driver.get<Record<string, unknown>>(`PRAGMA ${name}`);
+      driver.get<Record<string, unknown>>(`PRAGMA ${name}`);
     const [
       pageCount, pageSize, freelist, journal, autoVacuum, synchronous,
       tempStore, cacheSize, mmap, autocheckpoint, journalLimit, busyTimeout, encoding,
@@ -212,7 +211,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
       : cacheRaw < 0 ? Math.abs(cacheRaw)
         : Math.round((cacheRaw * size) / 1024);
     // The analyzer table only exists after `ANALYZE`; a missing one means "never analyzed".
-    const analyzed = await this.driver.get<{ value: number }>('SELECT COUNT(*) AS value FROM sqlite_stat1')
+    const analyzed = await driver.get<{ value: number }>('SELECT COUNT(*) AS value FROM sqlite_stat1')
       .catch(() => undefined);
     return {
       pageCount: pages,
@@ -233,8 +232,20 @@ export class SyncServerStore extends SyncServerReplicaStore {
       busyTimeoutMs: Number(busyTimeout?.['timeout'] ?? 0),
       encoding: String(encoding?.['encoding'] ?? ''),
       analyzedTables: Number(analyzed?.value ?? 0),
-      analyzedAt: (await this.maintenanceState('verification:analyze'))?.['checkedAt'] as string | undefined ?? null,
+      analyzedAt,
     };
+  }
+
+  async databaseStats(): Promise<DatabaseStats> {
+    await this.ready;
+    const analyzedAt = (await this.maintenanceState('verification:analyze'))?.['checkedAt'] as string | undefined ?? null;
+    return this.readDatabaseStats(this.driver, analyzedAt);
+  }
+
+  async observabilityDatabaseStats(): Promise<DatabaseStats> {
+    await this.ready;
+    const analyzedAt = (await this.maintenanceState('verification:analyze'))?.['checkedAt'] as string | undefined ?? null;
+    return this.readDatabaseStats(this.obsDriver, analyzedAt);
   }
 
   /**
@@ -244,51 +255,60 @@ export class SyncServerStore extends SyncServerReplicaStore {
   async databaseTableUsage(): Promise<{ tables: DatabaseTableUsage[]; scannedAt: string; durationMs: number }> {
     await this.ready;
     const startedAt = Date.now();
-    // This explicit diagnostic scans the whole file; an arbitrary row limit would silently
-    // omit tables as migrations add indexes. Keep the ordering stable for operators.
-    const rows = await this.driver.all<Record<string, unknown>>(
-      `SELECT name, SUM(pgsize) AS bytes, COUNT(*) AS pages
-       FROM dbstat GROUP BY name ORDER BY bytes DESC, name ASC`,
-    );
-    const tables: DatabaseTableUsage[] = [];
-    for (const row of rows) {
-      const name = String(row['name']);
-      // `dbstat` reports indexes under their own name; the console groups them under the table
-      // they belong to so an operator sees "this table costs X", not an index catalogue.
-      const index = /^sqlite_autoindex_(.+)_\d+$/.exec(name) ?? /^idx_[^_]*_(.+)$/.exec(name);
-      tables.push({
-        name,
-        kind: name.startsWith('sqlite_') && !name.startsWith('sqlite_autoindex') ? 'other'
-          : name.startsWith('idx_') || name.startsWith('sqlite_autoindex') ? 'index' : 'table',
-        bytes: Number(row['bytes'] ?? 0),
-        pages: Number(row['pages'] ?? 0),
-        rowCount: index ? null : await this.tableRowCount(name),
-      });
-    }
+    const scanDriver = async (driver: typeof this.driver, database: 'main' | 'observability'): Promise<DatabaseTableUsage[]> => {
+      const rows = await driver.all<Record<string, unknown>>(
+        `SELECT name, SUM(pgsize) AS bytes, COUNT(*) AS pages
+         FROM dbstat GROUP BY name ORDER BY bytes DESC, name ASC`,
+      );
+      const list: DatabaseTableUsage[] = [];
+      for (const row of rows) {
+        const name = String(row['name']);
+        const index = /^sqlite_autoindex_(.+)_\d+$/.exec(name) ?? /^idx_[^_]*_(.+)$/.exec(name);
+        list.push({
+          name,
+          kind: name.startsWith('sqlite_') && !name.startsWith('sqlite_autoindex') ? 'other'
+            : name.startsWith('idx_') || name.startsWith('sqlite_autoindex') ? 'index' : 'table',
+          bytes: Number(row['bytes'] ?? 0),
+          pages: Number(row['pages'] ?? 0),
+          rowCount: index ? null : await this.tableRowCount(name, driver),
+          database,
+        });
+      }
+      return list;
+    };
+    const [mainTables, obsTables] = await Promise.all([
+      scanDriver(this.driver, 'main'),
+      scanDriver(this.obsDriver, 'observability'),
+    ]);
+    const tables = [...mainTables, ...obsTables].sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name));
     return { tables, scannedAt: nowIso(), durationMs: Date.now() - startedAt };
   }
 
   /** Row counts are read only for names that exist in the schema, so the value cannot inject SQL. */
-  protected async tableRowCount(name: string): Promise<number | null> {
+  protected async tableRowCount(name: string, driver = this.driver): Promise<number | null> {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return null;
-    const known = await this.driver.get<{ value: number }>(
+    const known = await driver.get<{ value: number }>(
       "SELECT COUNT(*) AS value FROM sqlite_schema WHERE type = 'table' AND name = ?",
       [name],
     );
     if (!known || Number(known.value) === 0) return null;
-    const row = await this.driver.get<{ value: number }>(`SELECT COUNT(*) AS value FROM "${name}"`);
+    const row = await driver.get<{ value: number }>(`SELECT COUNT(*) AS value FROM "${name}"`);
     return row ? Number(row.value) : null;
   }
 
   /** `ANALYZE` is what makes the query planner keep using the indexes as the tables grow. */
-  async analyze(): Promise<{ tables: number; durationMs: number; checkedAt: string }> {
+  async analyze(): Promise<{ tables: number; observabilityTables: number; durationMs: number; checkedAt: string }> {
     await this.ready;
     const startedAt = Date.now();
     await this.driver.exec('ANALYZE');
-    const analyzed = await this.driver.get<{ value: number }>('SELECT COUNT(*) AS value FROM sqlite_stat1');
+    await this.obsDriver.exec('ANALYZE').catch(() => undefined);
+    const mainAnalyzed = await this.driver.get<{ value: number }>('SELECT COUNT(*) AS value FROM sqlite_stat1');
+    const obsAnalyzed = await this.obsDriver.get<{ value: number }>('SELECT COUNT(*) AS value FROM sqlite_stat1').catch(() => undefined);
+    const tables = Number(mainAnalyzed?.value ?? 0);
+    const observabilityTables = Number(obsAnalyzed?.value ?? 0);
     const checkedAt = nowIso();
-    await this.setMaintenanceState('verification:analyze', { checkedAt, tables: Number(analyzed?.value ?? 0) });
-    return { tables: Number(analyzed?.value ?? 0), durationMs: Date.now() - startedAt, checkedAt };
+    await this.setMaintenanceState('verification:analyze', { checkedAt, tables, observabilityTables });
+    return { tables, observabilityTables, durationMs: Date.now() - startedAt, checkedAt };
   }
 
   async maintenanceState(key: string): Promise<JsonRecord | undefined> {
@@ -426,7 +446,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
       ['minute', new Date(Math.floor(at.getTime() / 60_000) * 60_000).toISOString()],
       ['hour', new Date(Math.floor(at.getTime() / 3_600_000) * 3_600_000).toISOString()],
     ];
-    await this.driver.transaction(async (driver) => {
+    await this.obsDriver.transaction(async (driver) => {
       for (const [granularity, bucketAt] of buckets) {
         await driver.run(
           `INSERT INTO system_metric_buckets
@@ -456,7 +476,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
 
   async listSystemMetricBuckets(scope: SystemMetricSample['scope'], granularity: 'minute' | 'hour', from: string, until: string): Promise<SystemMetricBucket[]> {
     await this.ready;
-    const rows = await this.driver.all<Record<string, unknown>>(
+    const rows = await this.obsDriver.all<Record<string, unknown>>(
       'SELECT * FROM system_metric_buckets WHERE scope = ? AND granularity = ? AND bucket_at >= ? AND bucket_at < ? ORDER BY bucket_at',
       [scope, granularity, from, until],
     );
@@ -480,7 +500,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
       ['minute', new Date(Math.floor(at.getTime() / 60_000) * 60_000).toISOString()],
       ['hour', new Date(Math.floor(at.getTime() / 3_600_000) * 3_600_000).toISOString()],
     ];
-    await this.driver.transaction(async (driver) => {
+    await this.obsDriver.transaction(async (driver) => {
       for (const [granularity, bucketAt] of buckets) {
         await driver.run(
           `INSERT INTO server_metric_buckets
@@ -520,7 +540,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
 
   async listMetricBuckets(granularity: 'minute' | 'hour', from: string, until: string): Promise<MetricBucket[]> {
     await this.ready;
-    const rows = await this.driver.all<Record<string, unknown>>(
+    const rows = await this.obsDriver.all<Record<string, unknown>>(
       'SELECT * FROM server_metric_buckets WHERE granularity = ? AND bucket_at >= ? AND bucket_at < ? ORDER BY bucket_at',
       [granularity, from, until],
     );
@@ -546,7 +566,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
   /** A page view is a browser-reported visit, never an API request or a person record. */
   async recordPageView(visitorHash: string, page: string, country: string | null, at = new Date(), eventId?: string): Promise<void> {
     await this.ready;
-    await this.driver.transaction(async (driver) => {
+    await this.obsDriver.transaction(async (driver) => {
       if (eventId) {
         const inserted = await driver.run('INSERT OR IGNORE INTO obs_traffic_ids(event_id, at) VALUES (?, ?)', [eventId, at.toISOString()]);
         if (!inserted.changes) return;
@@ -567,13 +587,13 @@ export class SyncServerStore extends SyncServerReplicaStore {
     const countryParams = country && country !== 'unknown' ? [country] : [];
     const bounds = [from, until, ...countryParams];
     const where = `at >= ? AND at < ?${countryClause}`;
-    const total = await this.driver.get<{ pv: number; uv: number; observed_since: string | null; data_as_of: string | null; unknown: number }>(
+    const total = await this.obsDriver.get<{ pv: number; uv: number; observed_since: string | null; data_as_of: string | null; unknown: number }>(
       `SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv, MIN(at) AS observed_since, MAX(at) AS data_as_of, SUM(CASE WHEN country IS NULL THEN 1 ELSE 0 END) AS unknown FROM traffic_page_views WHERE ${where}`, bounds);
-    const active = await this.driver.get<{ five: number; thirty: number }>(`SELECT
+    const active = await this.obsDriver.get<{ five: number; thirty: number }>(`SELECT
       COUNT(DISTINCT CASE WHEN at >= ? THEN visitor_hash END) AS five, COUNT(DISTINCT visitor_hash) AS thirty
       FROM traffic_page_views WHERE at >= ? AND at < ?${countryClause}`,
     [new Date(Date.parse(until) - 300000).toISOString(), new Date(Date.parse(until) - 1800000).toISOString(), until, ...countryParams]);
-    const sessions = await this.driver.get<{ count: number }>(`WITH visits AS (
+    const sessions = await this.obsDriver.get<{ count: number }>(`WITH visits AS (
       SELECT at, LAG(at) OVER (PARTITION BY visitor_hash ORDER BY at, rowid) AS previous_at
       FROM traffic_page_views WHERE at >= ? AND at < ?${countryClause})
       SELECT COUNT(*) AS count FROM visits WHERE at >= ? AND
@@ -583,13 +603,13 @@ export class SyncServerStore extends SyncServerReplicaStore {
       ? "strftime('%Y-%m-%dT%H:%M:00.000Z', at)"
       : granularity === 'hour' ? "strftime('%Y-%m-%dT%H:00:00.000Z', at)"
         : "strftime('%Y-%m-%dT00:00:00.000Z', at)";
-    const buckets = await this.driver.all<{ bucket_at: string; pv: number; uv: number }>(
+    const buckets = await this.obsDriver.all<{ bucket_at: string; pv: number; uv: number }>(
       `SELECT ${expression} AS bucket_at, COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv
        FROM traffic_page_views WHERE ${where} GROUP BY bucket_at ORDER BY bucket_at`, bounds);
-    const countries = await this.driver.all<{ country: string | null; pv: number; uv: number }>(
+    const countries = await this.obsDriver.all<{ country: string | null; pv: number; uv: number }>(
       `SELECT country, COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv
        FROM traffic_page_views WHERE ${where} GROUP BY country ORDER BY pv DESC LIMIT 50`, bounds);
-    const pages = await this.driver.all<{ page: string; pv: number; uv: number }>(
+    const pages = await this.obsDriver.all<{ page: string; pv: number; uv: number }>(
       `SELECT page, COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv
        FROM traffic_page_views WHERE ${where} GROUP BY page ORDER BY pv DESC LIMIT 50`, bounds);
     return {
@@ -607,13 +627,15 @@ export class SyncServerStore extends SyncServerReplicaStore {
     await this.ready;
     const minuteCutoff = new Date(now.getTime() - minuteDays * 24 * 60 * 60 * 1000).toISOString();
     const hourCutoff = new Date(now.getTime() - hourDays * 24 * 60 * 60 * 1000).toISOString();
-    const minutes = await this.driver.run("DELETE FROM server_metric_buckets WHERE granularity = 'minute' AND bucket_at < ?", [minuteCutoff]);
-    const hours = await this.driver.run("DELETE FROM server_metric_buckets WHERE granularity = 'hour' AND bucket_at < ?", [hourCutoff]);
-    const systemMinutes = await this.driver.run("DELETE FROM system_metric_buckets WHERE granularity = 'minute' AND bucket_at < ?", [minuteCutoff]);
-    const systemHours = await this.driver.run("DELETE FROM system_metric_buckets WHERE granularity = 'hour' AND bucket_at < ?", [hourCutoff]);
-    const traffic = await this.driver.run('DELETE FROM traffic_page_views WHERE at < ?', [hourCutoff]);
-    const startup = await this.driver.run('DELETE FROM startup_timing_buckets WHERE day < ?', [hourCutoff.slice(0, 10)]);
-    return { removed: Number(minutes.changes ?? 0) + Number(hours.changes ?? 0) + Number(systemMinutes.changes ?? 0) + Number(systemHours.changes ?? 0) + Number(traffic.changes ?? 0) + Number(startup.changes ?? 0) };
+    const minutes = await this.obsDriver.run("DELETE FROM server_metric_buckets WHERE granularity = 'minute' AND bucket_at < ?", [minuteCutoff]);
+    const hours = await this.obsDriver.run("DELETE FROM server_metric_buckets WHERE granularity = 'hour' AND bucket_at < ?", [hourCutoff]);
+    const systemMinutes = await this.obsDriver.run("DELETE FROM system_metric_buckets WHERE granularity = 'minute' AND bucket_at < ?", [minuteCutoff]);
+    const systemHours = await this.obsDriver.run("DELETE FROM system_metric_buckets WHERE granularity = 'hour' AND bucket_at < ?", [hourCutoff]);
+    const traffic = await this.obsDriver.run('DELETE FROM traffic_page_views WHERE at < ?', [hourCutoff]);
+    const startup = await this.obsDriver.run('DELETE FROM startup_timing_buckets WHERE day < ?', [hourCutoff.slice(0, 10)]);
+    const removed = Number(minutes.changes ?? 0) + Number(hours.changes ?? 0) + Number(systemMinutes.changes ?? 0) + Number(systemHours.changes ?? 0) + Number(traffic.changes ?? 0) + Number(startup.changes ?? 0);
+    if (removed > 0) await this.obsDriver.exec('PRAGMA incremental_vacuum(200);').catch(() => {});
+    return { removed };
   }
 
   /** Anonymous daily histograms: no username, account, device, IP or ledger identifier is stored. */
@@ -628,7 +650,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
     await this.ready;
     const day = nowIso().slice(0, 10);
     const thresholds = [100, 250, 500, 1_000, 2_000, 5_000, 10_000, 30_000, 60_000, 120_000, 300_000, 600_000];
-    await this.driver.transaction(async (driver) => {
+    await this.obsDriver.transaction(async (driver) => {
       const firstRestore = timing.stages.some((stage) => stage.name === 'local.importLedger' || stage.name === 'local.installSnapshot');
       const stages = timing.kind === 'background' ? timing.stages.filter(stage => stage.name.startsWith('background.'))
         : timing.kind === 'failure' ? [{ name: 'failure.total', durationMs: timing.totalMs }, ...timing.stages]
@@ -648,7 +670,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
 
   async startupTimingSummary(fromDay: string, untilDay?: string): Promise<{ stage: string; latencyBucket: number; samples: number; durationSumMs: number }[]> {
     await this.ready;
-    const rows = await this.driver.all<{ stage: string; latency_bucket: number; samples: number; duration_sum_ms: number }>(
+    const rows = await this.obsDriver.all<{ stage: string; latency_bucket: number; samples: number; duration_sum_ms: number }>(
       `SELECT stage, latency_bucket, SUM(samples) AS samples, SUM(duration_sum_ms) AS duration_sum_ms
        FROM startup_timing_buckets WHERE day >= ?${untilDay ? ' AND day < ?' : ''} GROUP BY stage, latency_bucket ORDER BY stage, latency_bucket`, [fromDay, ...(untilDay ? [untilDay] : [])]);
     return rows.map((row) => ({ stage: row.stage, latencyBucket: row.latency_bucket,
@@ -659,7 +681,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
   async recordSyncEvent(event: Omit<SyncEvent, 'id' | 'at'> & { at?: string }): Promise<void> {
     await this.ready;
     const at = event.at ?? nowIso();
-    await this.driver.run(
+    await this.obsDriver.run(
       `INSERT OR REPLACE INTO sync_events
        (id, at, username, account_id, device_name, operation, outcome, result_code, category, commit_count, bytes, duration_ms, request_id, client_kind, client_version, protocol_version)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -670,6 +692,12 @@ export class SyncServerStore extends SyncServerReplicaStore {
         event.clientKind ?? null, event.clientVersion ?? null, event.protocolVersion ?? null,
       ],
     );
+    if (event.outcome === 'ok' && event.username) {
+      await this.driver.run(
+        'UPDATE sync_users SET last_sync_at = CASE WHEN last_sync_at IS NULL OR last_sync_at < ? THEN ? ELSE last_sync_at END WHERE username = ?',
+        [at, at, event.username],
+      );
+    }
   }
 
   /** Encrypted payload bytes transferred by this account on this node; retries count as traffic. */
@@ -769,7 +797,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
     if (clauses.length) sql += ` WHERE ${clauses.join(' AND ')}`;
     sql += ` ORDER BY ${sort.orderBy} LIMIT ?`;
     params.push(...(cursorClause ? cursorClause.params : []), options.limit + 1);
-    const rows = await this.driver.all<Record<string, unknown>>(sql, params);
+    const rows = await this.obsDriver.all<Record<string, unknown>>(sql, params);
     const events = rows.slice(0, options.limit).map((row): SyncEvent => ({
       id: String(row['id']),
       at: String(row['at']),
@@ -799,7 +827,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
 
   async pruneSyncEvents(retention = 20_000): Promise<{ removed: number }> {
     await this.ready;
-    const result = await this.driver.run(
+    const result = await this.obsDriver.run(
       `DELETE FROM sync_events WHERE id IN (
          SELECT id FROM sync_events ORDER BY at DESC, id DESC LIMIT -1 OFFSET ?
        )`,
@@ -876,7 +904,7 @@ export class SyncServerStore extends SyncServerReplicaStore {
   /** Sustained sync failures: only server-visible outcomes, never client offline gaps. */
   async recentSyncErrorCount(minutes: number): Promise<number> {
     await this.ready;
-    const row = await this.driver.get<{ value: number }>(
+    const row = await this.obsDriver.get<{ value: number }>(
       "SELECT COUNT(*) AS value FROM sync_events WHERE outcome = 'error' AND at >= ?",
       [new Date(Date.now() - minutes * 60_000).toISOString()],
     );
@@ -1161,13 +1189,13 @@ export class SyncServerStore extends SyncServerReplicaStore {
       cancelRequested: false,
       ...(input.retryOf ? { retryOf: input.retryOf } : {}),
     };
+    const context = logRequestContext.getStore();
     await this.driver.run(
       `INSERT INTO admin_jobs
-       (job_id, type, params_json, status, created_at, created_by, target_account_id, processed, total, cancel_requested, retry_of)
-       VALUES (?, ?, ?, 'queued', ?, ?, ?, 0, 0, 0, ?)`,
-      [job.jobId, job.type, JSON.stringify(job.params), job.createdAt, job.createdBy, job.targetAccountId ?? null, job.retryOf ?? null],
+       (job_id, type, params_json, status, created_at, created_by, target_account_id, processed, total, cancel_requested, retry_of, instance_id, request_id)
+       VALUES (?, ?, ?, 'queued', ?, ?, ?, 0, 0, 0, ?, ?, ?)`,
+      [job.jobId, job.type, JSON.stringify(job.params), job.createdAt, job.createdBy, job.targetAccountId ?? null, job.retryOf ?? null, context?.instanceId ?? null, context?.requestId ?? null],
     );
-    await captureLogContext(this.driver, 'task', job.jobId);
     return job;
   }
 
@@ -1224,11 +1252,10 @@ export class SyncServerStore extends SyncServerReplicaStore {
       if (!next) return undefined;
       const at = nowIso();
       const claimed = await driver.run(
-        "UPDATE admin_jobs SET status = 'running', started_at = ?, phase = 'starting' WHERE job_id = ? AND status = 'queued'",
-        [at, String(next['job_id'])],
+        "UPDATE admin_jobs SET status = 'running', started_at = ?, phase = 'starting', instance_id = ? WHERE job_id = ? AND status = 'queued'",
+        [at, this.logWorkspace.instanceId, String(next['job_id'])],
       );
       if (Number(claimed.changes ?? 0) !== 1) return undefined;
-      await captureLogContext(driver, 'task', String(next['job_id']), { instanceId: this.logWorkspace.instanceId }, false);
       return this.mapJob({ ...next, status: 'running', started_at: at, phase: 'starting' });
     });
   }
@@ -1503,15 +1530,16 @@ export class SyncServerStore extends SyncServerReplicaStore {
   }): Promise<void> {
     try {
       await this.ready;
-      const failureWrite = await this.driver.run(
-        `INSERT INTO admin_audit_failures (at, actor_account_id, target_account_id, action, code, message, reason, request_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      const context = logRequestContext.getStore();
+      await this.driver.run(
+        `INSERT INTO admin_audit_failures (at, actor_account_id, target_account_id, action, code, message, reason, request_id, actor_role, ip)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           nowIso(), input.actorAccountId ?? null, input.targetAccountId ?? null, input.action,
-          input.code ?? null, input.message ?? null, input.reason ?? null, input.requestId ?? null,
+          input.code ?? null, input.message ?? null, input.reason ?? null,
+          context?.requestId ?? input.requestId ?? null, context?.role ?? null, context?.ip ?? null,
         ],
       );
-      await captureLogContext(this.driver, 'failure', String(failureWrite.lastInsertRowid));
       await this.pruneAdminFailures(input.retention ?? 2_000);
     } catch {
       // Diagnostics must never turn a handled management failure into a server error.
@@ -1841,8 +1869,13 @@ export class SyncServerStore extends SyncServerReplicaStore {
     };
   }
 
-  async close(): Promise<void> {    const initialized = await this.ready.then(() => true, () => false);
-    if (initialized) await this.checkpoint().catch(() => undefined);
+  async close(): Promise<void> {
+    const initialized = await this.ready.then(() => true, () => false);
+    if (initialized) {
+      await this.obsDriver.exec('PRAGMA wal_checkpoint(TRUNCATE);').catch(() => undefined);
+      await this.checkpoint().catch(() => undefined);
+    }
+    await this.obsDriver.close().catch(() => undefined);
     await this.driver.close();
   }
 }
