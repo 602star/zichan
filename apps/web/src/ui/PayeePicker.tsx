@@ -15,9 +15,8 @@ export function PayeePicker({ id, payees, categories, payeeId, merchant, categor
   const [usage, setUsage] = useState<{ payeeId: string; count: number; lastUsed: string }[]>([]);
   const [knownPayees, setKnownPayees] = useState<Payee[]>([]);
   const [open, setOpen] = useState(false);
-  const [browse, setBrowse] = useState(false);
+  const [tab, setTab] = useState<'recent' | 'frequent' | 'scene'>('recent');
   const [scene, setScene] = useState<string>('');
-  const [historyOrder, setHistoryOrder] = useState<'recent' | 'frequent'>('recent');
   const [usageError, setUsageError] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -31,7 +30,7 @@ export function PayeePicker({ id, payees, categories, payeeId, merchant, categor
   const query = payeeId ? '' : normalizedPayeeName(merchant);
   const active = payees.filter((payee) => !payee.isDeleted && payee.isActive);
   const ownMatches = active.filter((payee) => [payee.name, ...(payee.aliases ?? [])].some((name) => normalizedPayeeName(name).includes(query)));
-  const recent = [...usage].sort((a, b) => historyOrder === 'frequent' ? b.count - a.count || b.lastUsed.localeCompare(a.lastUsed) : b.lastUsed.localeCompare(a.lastUsed) || b.count - a.count)
+  const recent = [...usage].sort((a, b) => tab === 'frequent' ? b.count - a.count || b.lastUsed.localeCompare(a.lastUsed) : b.lastUsed.localeCompare(a.lastUsed) || b.count - a.count)
     .flatMap((row) => active.find((payee) => payee.id === row.payeeId) ?? []).slice(0, 6);
   const blocked = query ? matchingPayee(allPayees, merchant) : undefined;
   const isBlocked = blocked && (blocked.isDeleted || !blocked.isActive);
@@ -40,12 +39,28 @@ export function PayeePicker({ id, payees, categories, payeeId, merchant, categor
     return !existing || (!existing.isDeleted && existing.isActive);
   };
   const catalog = (query ? PLATFORM_CATALOG.filter((entry) => [entry.name, ...entry.aliases].some((name) => normalizedPayeeName(name).includes(query)))
-    : browse ? PLATFORM_CATALOG.filter((entry) => entry.scenes.includes(scene as typeof entry.scenes[number]))
+    : tab === 'scene' ? PLATFORM_CATALOG.filter((entry) => entry.scenes.includes(scene as typeof entry.scenes[number]))
       : type === 'income' ? [] : relatedPlatforms(categoryId, categories))
     .filter(available).filter((entry) => !query || !ownMatches.some((payee) => matchingPayee([payee], entry.name, entry)))
-    .slice(0, query || browse ? 20 : 6);
+    .slice(0, query || tab === 'scene' ? 20 : 6);
   const choose = (id: string, name: string) => { onChange(id, name); setOpen(false); };
   const dismiss = usePickerDismiss(open, () => setOpen(false));
+  const blurInputOnTouch = () => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+      dismiss.onTouchStartCapture();
+      document.getElementById(id)?.blur();
+    }
+  };
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || !window.matchMedia?.('(max-width: 767px)').matches) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = dismiss.rootRef.current?.closest('.zc-field') ?? dismiss.rootRef.current;
+      if (target && typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, dismiss.rootRef]);
   const listId = `${id}-suggestions`;
   const focusOption = (panel: HTMLElement | null, delta: number) => {
     if (!panel) return;
@@ -85,21 +100,23 @@ export function PayeePicker({ id, payees, categories, payeeId, merchant, categor
       else if (event.key === 'ArrowDown') { event.preventDefault(); focusOption(event.currentTarget, 1); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); focusOption(event.currentTarget, -1); }
     }}>
-      {query ? <div className="zc-meta">我的交易对象</div> : <div style={{ display: 'flex', gap: 6 }}>
-        <button type="button" className="zc-btn zc-payee-chip" aria-pressed={historyOrder === 'recent'} onClick={() => setHistoryOrder('recent')}>最近使用</button>
-        <button type="button" className="zc-btn zc-payee-chip" aria-pressed={historyOrder === 'frequent'} onClick={() => setHistoryOrder('frequent')}>常用对象</button>
+      {query ? <div className="zc-meta">我的交易对象</div> : <div className="zc-payee-tabs" role="group" aria-label="商家浏览方式">
+        <button type="button" className="zc-btn zc-payee-chip" aria-pressed={tab === 'recent'} onClick={() => { blurInputOnTouch(); setTab('recent'); }}>最近使用</button>
+        <button type="button" className="zc-btn zc-payee-chip" aria-pressed={tab === 'frequent'} onClick={() => { blurInputOnTouch(); setTab('frequent'); }}>常用对象</button>
+        <button type="button" className="zc-btn zc-payee-chip" aria-pressed={tab === 'scene'} onClick={() => { blurInputOnTouch(); setTab('scene'); if (!scene) setScene(PAYEE_SCENES[0].id); }}>按场景浏览</button>
       </div>}
-      <div className="zc-payee-chip-list">
-        {(query ? ownMatches.slice(0, 20) : recent).map((payee) => <button key={payee.id} type="button" data-payee-option className="zc-btn zc-payee-chip" onClick={() => choose(payee.id, payee.name)}><EntityIcon icon={payee.icon} platformId={payee.id} platformName={payee.name} fallback="store" /><span>{payee.name}</span></button>)}
-        {!query && !recent.length && <span className="zc-meta">使用后会显示在这里，也可以直接输入名称。</span>}
-      </div>
-      {usageError && <p className="zc-meta">最近使用暂时无法读取，仍可搜索或输入。</p>}
-      <button type="button" className="zc-btn zc-payee-chip" aria-expanded={browse} onClick={() => { setBrowse(!browse); if (!scene) setScene(PAYEE_SCENES[0].id); }}>按场景浏览</button>
-      {browse && <div className="zc-payee-chip-list" style={{ marginTop: 8 }}>
-        {PAYEE_SCENES.map((item) => <button type="button" key={item.id} className="zc-btn zc-payee-chip" aria-pressed={scene === item.id} onClick={() => setScene(item.id)}>{item.name}</button>)}
+      {(query || tab !== 'scene') && <>
+        <div className="zc-payee-chip-list">
+          {(query ? ownMatches.slice(0, 20) : recent).map((payee) => <button key={payee.id} type="button" data-payee-option className="zc-btn zc-payee-chip" onClick={() => choose(payee.id, payee.name)}><EntityIcon icon={payee.icon} platformId={payee.id} platformName={payee.name} fallback="store" /><span>{payee.name}</span></button>)}
+          {!query && !recent.length && <span className="zc-meta">使用后会显示在这里，也可以直接输入名称。</span>}
+        </div>
+        {usageError && <p className="zc-meta">最近使用暂时无法读取，仍可搜索或输入。</p>}
+      </>}
+      {!query && tab === 'scene' && <div className="zc-payee-chip-list">
+        {PAYEE_SCENES.map((item) => <button type="button" key={item.id} className="zc-btn zc-payee-chip" aria-pressed={scene === item.id} onClick={() => { blurInputOnTouch(); setScene(item.id); }}>{item.name}</button>)}
       </div>}
       {!!catalog.length && <>
-        <p className="zc-meta">{query ? '平台目录' : browse ? PAYEE_SCENES.find((item) => item.id === scene)?.name : '相关平台'}</p>
+        <p className="zc-meta">{query ? '平台目录' : tab === 'scene' ? PAYEE_SCENES.find((item) => item.id === scene)?.name : '相关平台'}</p>
         <div className="zc-payee-chip-list">
           {catalog.map((entry) => { const existing = matchingPayee(allPayees, entry.name, entry); return <button type="button" key={entry.id} data-payee-option className="zc-btn zc-payee-chip" onClick={() => choose(existing?.id ?? '', existing?.name ?? entry.name)}><EntityIcon icon={existing?.icon} platformId={entry.id} platformName={entry.name} fallback="store" /><span>{existing?.name ?? entry.name}</span></button>; })}
         </div>

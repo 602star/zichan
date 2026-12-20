@@ -83,6 +83,9 @@ export function usePickerDismiss(
       }
     },
     onSuggestionsMouseDown: (event: MouseEvent<HTMLElement>) => {
+      // On touch devices, allow the input to blur so tapping browse/filter controls
+      // dismisses the soft keyboard while `interactingInside` keeps the panel open.
+      if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
       // Prevent desktop Safari from blurring the combobox input before click
       // when clicking buttons inside the suggestions panel.
       event.preventDefault();

@@ -1544,16 +1544,17 @@
 .zc-payee-picker,
 .zc-location-picker {
   position: relative;
+  scroll-margin-top: 12px;
+}
+.zc-field:has(.zc-payee-picker) {
+  scroll-margin-top: 12px;
 }
 .zc-payee-suggestions {
   margin-top: 6px;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--surface);
-  max-height: 300px;
-  overflow-y: auto;
-  box-shadow: var(--shadow-md);
 }
 @media (min-width: 768px) {
   .zc-payee-suggestions,
@@ -1562,14 +1563,22 @@
     left: 0;
     right: 0;
     z-index: 20;
+    padding: 12px;
+    max-height: 300px;
+    overflow-y: auto;
     box-shadow: var(--shadow-md);
   }
+}
+.zc-payee-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .zc-payee-chip-list {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 6px 0 12px;
+  margin: 8px 0 10px;
 }
 .zc-payee-chip {
   display: inline-flex;
@@ -1578,6 +1587,12 @@
   padding: 5px 10px;
   min-height: 36px;
   white-space: normal;
+}
+.zc-payee-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--fw-bold);
 }
 
 /* Conversion modal refinements */

@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-20 — 优化手机端全屏表单键盘弹起空间与商家候选滚动体验
+
+- **背景**：手机端记账弹窗在软键盘弹起时，固定底栏与内层候选框的 `max-height` / `overflow-y: auto` 造成双滚动条嵌套，且商家候选标签被底栏截断；同时确认输入与选择控件的双层朱色焦点框作为有意识别特色保留。
+- **改动**：
+  - 设计文档：`apps/web/DESIGN.md` 明确记录输入与选择控件保留「朱色边框 + 外扩 2px 朱色轮廓」双层焦点框的设计约定，以及手机端软键盘弹起时临时隐藏全屏表单底栏的交互规则。
+  - 键盘空间释放：`apps/web/src/styles/screens.css` 在 `html[data-keyboard-open="true"]` 下临时隐藏 `.zc-entity-modal` 与 `.zc-conversion-modal` 的 `.zc-dialog-foot`，收起键盘后恢复。
+  - 商家选择优化：`apps/web/src/styles/responsive.css` 将 `.zc-payee-suggestions` 的固定 `max-height`、内部滚动条与浮层阴影收敛到桌面端（`>= 768px`），手机端随表单正文单层滚动；`apps/web/src/ui/PayeePicker.tsx` 与 `apps/web/src/ui/picker-dismiss.ts` 将「最近使用 / 常用对象 / 按场景浏览」合并为顶部并排三按钮，触屏点击切换模式或场景时主动收起软键盘且保持候选区展开，聚焦输入时自动将字段滚至正文顶部。
+- **验证**：`npm run typecheck -w @zichan/web` 与 `npm test -w @zichan/web -- test/picker-dismiss.test.ts test/responsive-contract.test.ts test/design-scale.test.ts`（41 项）全部通过。
+
 ## 2026-12-20 — 优化数据库页两列对齐与日历周/月视图交互稳定性
 
 - **背景**：数据库页下方左侧用量条与右侧键值表顶部错位且间距失衡；首页日历周视图未显示农历、收支汇总及选中态，且仅列头可点击并直接跳离周视图；月视图收起态因左侧网格 `height: 100%` 随右侧面板拉伸，切换日期时出现格子行高跳动。

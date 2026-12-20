@@ -373,6 +373,12 @@
   html[data-keyboard-open="true"] .zc-mobile-bottom-nav {
     display: none !important;
   }
+  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal) > .zc-dialog-foot {
+    display: none !important;
+  }
+  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal) > .zc-dialog-body {
+    padding-bottom: var(--sp-4);
+  }
   html[data-keyboard-open="true"] .zc-page-content {
     padding-bottom: calc(24px + var(--zc-keyboard-inset, 0px));
   }
