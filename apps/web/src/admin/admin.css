@@ -318,7 +318,7 @@
 .zc-admin-monitor-stats, .zc-admin-monitor-mini-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px; }
 .zc-admin-monitor-stats > button { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; user-select: text; }
 .zc-admin-monitor-stats > button:hover .zc-admin-stat, .zc-admin-monitor-stats > button:focus-visible .zc-admin-stat { outline: 2px solid var(--accent); outline-offset: 2px; }
-.zc-admin-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: stretch; }
+.zc-admin-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; margin-top: 16px; align-items: stretch; }
 .zc-admin-monitor-grid > * { min-width: 0; }
 .zc-admin-monitor-section { margin-top: 8px; scroll-margin-top: 20px; }
 .zc-admin-monitor-section > h2 { margin: 0 0 8px; }
@@ -342,6 +342,10 @@
 .zc-admin-ops-facts > div { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .zc-admin-ops-facts dt { color: var(--text-secondary); }
 .zc-admin-ops-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.zc-admin-monitor-grid > .zc-admin-ops-facts { margin: 0; align-self: start; padding-left: 24px; border-left: 1px solid var(--border); font-size: var(--fs-caption); }
+.zc-admin-monitor-grid > .zc-admin-ops-facts > div { grid-template-columns: minmax(112px, auto) minmax(0, 1fr); gap: 8px 16px; padding: 10px 0; }
+.zc-admin-monitor-grid > .zc-admin-ops-facts > div:first-child { padding-top: 0; }
+.zc-admin-monitor-grid > .zc-admin-ops-facts > div:last-child { padding-bottom: 0; border-bottom: 0; }
 .zc-admin-ops-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .zc-admin-root .zc-admin-request-scrim { position: fixed; z-index: 40; inset: 0; padding: 0; border: 0; border-radius: 0; background: var(--scrim); }
 .zc-admin-request-drawer { position: fixed; z-index: 41; inset: 0 0 0 auto; width: min(540px, 100%); padding: 24px; box-sizing: border-box; overflow-y: auto; border-left: 1px solid var(--border); border-top: 2px solid var(--fg); background: var(--surface); box-shadow: var(--shadow-lg); }
@@ -520,6 +524,7 @@
   .zc-admin-monitor-stats, .zc-admin-monitor-mini-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .zc-admin-monitor-stats > button:first-child { grid-column: 1 / -1; }
   .zc-admin-two-column, .zc-admin-security-workspace, .zc-admin-resource-workspace, .zc-admin-monitor-grid { display: flex; flex-direction: column; }
+  .zc-admin-monitor-grid > .zc-admin-ops-facts { padding-left: 0; padding-top: 16px; border-left: 0; border-top: 1px solid var(--border); }
   .zc-admin-monitor-event { grid-template-columns: auto minmax(0, 1fr) auto; }
   .zc-admin-monitor-event > span:nth-of-type(2) { grid-column: 2; }
   .zc-admin-filterbar { padding: 12px; }

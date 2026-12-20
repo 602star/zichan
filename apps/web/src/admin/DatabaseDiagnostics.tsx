@@ -155,7 +155,7 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false, refre
                     <div key={`${entry.database ?? 'main'}:${entry.name}`} className="zc-admin-bar-row" role="listitem">
                       <div className="zc-admin-bar-row-head">
                         <span><code>{entry.name}</code> <Badge tone="muted">{isObs ? '监控库' : '主库'}</Badge></span>
-                        <span className="zc-admin-usage-reading">{bytes(entry.bytes)}<b>{share.toFixed(1)}%</b></span>
+                        <span className="zc-admin-usage-reading">{bytes(entry.bytes)} <b>{share.toFixed(1)}%</b></span>
                       </div>
                       <div className="zc-admin-usage-track">
                         <span style={{ width: `${Math.max(1, share)}%`, background: isObs ? 'var(--cat-2)' : 'var(--cat-1)' }} />

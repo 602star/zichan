@@ -103,7 +103,7 @@ export function UsageBar({ label, detail, ratio, tone, statusText, note }: {
   return <div className="zc-admin-usage" data-tone={tone === 'ok' ? undefined : tone}>
     <div className="zc-admin-usage-head">
       <span>{label}</span>
-      <span className="zc-admin-usage-reading">{detail}{percent === null ? '' : <b>{percent.toFixed(1)}%</b>}{tone !== 'ok' && statusText ? <em>{statusText}</em> : null}</span>
+      <span className="zc-admin-usage-reading">{detail}{percent === null ? '' : <> <b>{percent.toFixed(1)}%</b></>}{tone !== 'ok' && statusText ? <> <em>{statusText}</em></> : null}</span>
     </div>
     {percent === null
       ? <div className="zc-admin-usage-unknown">未设上限，无法计算占比</div>
