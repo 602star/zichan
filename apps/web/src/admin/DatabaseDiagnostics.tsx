@@ -107,25 +107,33 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false, refre
             <Stat label="WAL 文件" value={bytes(obsWal)}
               hint={obsWalLimit > 0 ? `上限 ${bytes(obsWalLimit)}` : '未设置 journal_size_limit'} />
             <Stat label="可回收空间" value={bytes(obsDb.freelistBytes)}
-              hint={`空闲页占比 ${(obsDb.freelistRatio * 100).toFixed(1)}% · auto_vacuum=${obsDb.autoVacuum}`} />
-            <Stat label="持久化策略" value={`${obsDb.journalMode} / ${obsDb.synchronous}`}
-              hint={`等待上限 ${obsDb.busyTimeoutMs} ms · 已分析 ${obsDb.analyzedTables} 张表`} />
+              hint={`空闲页占比 ${(obsDb.freelistRatio * 100).toFixed(1)}%`} />
+            <Stat label="查询计划统计" value={`${obsDb.analyzedTables} 张表`}
+              hint={obsDb.analyzedAt ? `最近重建 ${when(obsDb.analyzedAt)}` : '尚未执行过 ANALYZE'} />
           </div>
-          <div className="zc-admin-usage-list" style={{ marginTop: 16 }}>
-            <UsageBar
-              label="监控库 WAL 占用"
-              detail={obsWal === null ? '暂无数据' : `${bytes(obsWal)} / ${obsWalLimit > 0 ? bytes(obsWalLimit) : '未设上限'}`}
-              ratio={obsWalRatio}
-              tone={toneForRatio(obsWalRatio, 0.75, 0.95)}
-              statusText="接近上限"
-            />
-            <UsageBar
-              label="监控库可回收页占比"
-              detail={`${bytes(obsDb.freelistBytes)} / ${bytes(obsDb.logicalBytes)}`}
-              ratio={obsDb.freelistRatio}
-              tone={toneForRatio(obsDb.freelistRatio, 0.35, 0.6)}
-              statusText="待渐进回收"
-            />
+          <div className="zc-admin-monitor-grid">
+            <div className="zc-admin-usage-list">
+              <UsageBar
+                label="监控库 WAL 占用"
+                detail={obsWal === null ? '暂无数据' : `${bytes(obsWal)} / ${obsWalLimit > 0 ? bytes(obsWalLimit) : '未设上限'}`}
+                ratio={obsWalRatio}
+                tone={toneForRatio(obsWalRatio, 0.75, 0.95)}
+                statusText="接近上限"
+              />
+              <UsageBar
+                label="监控库可回收页占比"
+                detail={`${bytes(obsDb.freelistBytes)} / ${bytes(obsDb.logicalBytes)}`}
+                ratio={obsDb.freelistRatio}
+                tone={toneForRatio(obsDb.freelistRatio, 0.35, 0.6)}
+                statusText="待渐进回收"
+              />
+            </div>
+            <dl className="zc-admin-ops-facts">
+              <div><dt>日志与同步</dt><dd>{obsDb.journalMode} · synchronous={obsDb.synchronous} · auto_vacuum={obsDb.autoVacuum}</dd></div>
+              <div><dt>缓存与映射</dt><dd>{obsDb.cacheSizeKiB ? `${obsDb.cacheSizeKiB} KiB` : '默认'} · mmap {obsDb.mmapBytes > 0 ? bytes(obsDb.mmapBytes) : '未启用'}</dd></div>
+              <div><dt>写入等待 / 检查点</dt><dd>{obsDb.busyTimeoutMs} ms · {obsDb.walAutocheckpointPages} 页 · temp={obsDb.tempStore}</dd></div>
+              <div><dt>故障保护</dt><dd>损坏时自动隔离重建，不阻塞主服务启动</dd></div>
+            </dl>
           </div>
         </Panel>
       ) : null}

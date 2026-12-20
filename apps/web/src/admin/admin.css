@@ -313,9 +313,8 @@
 .zc-admin-monitor-grid > .zc-admin-panel { margin-top: 0 !important; }
 .zc-admin-security-workspace > :nth-child(n + 3) { grid-column: 1 / -1; }
 .zc-admin-reference { border-style: dashed !important; }
-.zc-admin-resource-workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: stretch; }
+.zc-admin-resource-workspace { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .zc-admin-resource-workspace > * { min-width: 0; }
-.zc-admin-resource-workspace > :first-child, .zc-admin-resource-workspace > :last-child { grid-column: 1 / -1; }
 .zc-admin-monitor-stats, .zc-admin-monitor-mini-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 12px; }
 .zc-admin-monitor-stats > button { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; user-select: text; }
 .zc-admin-monitor-stats > button:hover .zc-admin-stat, .zc-admin-monitor-stats > button:focus-visible .zc-admin-stat { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -389,7 +388,7 @@
 .zc-admin-metric-foot dd { margin: 2px 0 0; font-family: var(--font-numeric); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .zc-admin-line-chart svg { touch-action: pan-y; }
 /* Usage bars: the fill stays a neutral series colour until a stated threshold is crossed. */
-.zc-admin-usage-list { display: grid; gap: 20px; }
+.zc-admin-usage-list { display: grid; gap: 18px; align-content: start; align-self: start; }
 .zc-admin-usage-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: var(--fs-caption); }
 .zc-admin-usage-reading { font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
 .zc-admin-usage-reading b { margin-left: 8px; font-weight: var(--fw-bold); }
