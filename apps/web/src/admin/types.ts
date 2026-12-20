@@ -339,6 +339,7 @@ export interface BackupsPayload {
 
 export interface Storage {
   databaseBytes: number; walBytes: number; shmBytes: number;
+  observabilityStorage?: { databaseBytes: number; walBytes: number; shmBytes: number };
   objectBytes: number; objectCount: number; trashBytes: number; trashCount: number;
   stagingBytes: number; stagingCount: number; quarantineBytes: number;
   diskTotalBytes: number | null; diskFreeBytes: number | null;

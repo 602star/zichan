@@ -102,6 +102,7 @@ export async function handleAdminSettingsAuditRoutes(request: AdminRouteRequest,
       const diskTotal = composition.diskTotalBytes;
       return send(res, 200, {
         ...composition,
+        observabilityStorage: await store.observabilityStorageBytes(),
         cleanup: blobStore.cleanupStatus(),
         // Reported from the deployment record; the console never selects a backup path.
         backupDirectory: (await store.listBackupRecords(1)).backups[0]?.outputPath ?? null,
