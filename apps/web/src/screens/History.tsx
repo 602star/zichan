@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatDateTime } from '../format.js';
 import './history.css';
 import { useCompactView } from '../ui/useCompactView.js';
 import { MobilePageHeader, useMobileSection } from '../ui/MobilePage.js';
-import { FIXED_STATUS_LABELS, FIXED_EVENT_LABELS, addDays, isDateInRange, localToday, type AuditBatch, type OperationLogEntry, type OperationType, type SyncConflictResolution, type Transaction } from '@zichan/core';
+import { addDays, isDateInRange, localToday, type AuditBatch, type OperationLogEntry, type OperationType, type SyncConflictResolution, type Transaction } from '@zichan/core';
 import {
   restoreConversion,
   restoreTransaction,
@@ -18,42 +17,45 @@ import { reconcileAttachmentStorage } from '../db/attachment-storage.js';
 import { useStore } from '../db/store.js';
 import { useSnapshot, type Snapshot } from '../db/snapshot.js';
 import { selectBase, tag as tagStyle, td as tdStyle, th as thStyle } from '../ui/styles.js';
-import { categoryLabel, TYPE_LABEL } from '../transactionMeta.js';
-import { ENTITY_LABELS, ENTITY_STATUS_LABELS, FIELD_LABELS } from '../entity-labels.js';
 import { DateRangeBar, localDateOfInstant, localDateRangeToUtc, type DateRangeValue, type TimelineViewMode } from '../ui/DateRangeBar.js';
 import { TimelineExplorer } from '../ui/TimelineExplorer.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { downloadText } from '../download-text.js';
-import { buildCsv } from '../csv-export.js';
-
-type EventKind = 'batch' | 'operation' | 'resolution';
-type SourceFilter = 'user' | 'all' | 'local' | 'remote_sync' | 'import' | 'system' | 'conflict_resolution';
-
-type HistoryEvent =
-  | { kind: 'batch'; id: string; at: string; batch: AuditBatch; logs: OperationLogEntry[] }
-  | { kind: 'operation'; id: string; at: string; log: OperationLogEntry }
-  | { kind: 'resolution'; id: string; at: string; resolution: SyncConflictResolution };
-
-const OP_LABEL: Record<OperationType, string> = { create: '新增', update: '修改', delete: '删除' };
-const SOURCE_LABEL: Record<string, string> = {
-  local: '本地',
-  remote_sync: '远程同步',
-  import: '导入',
-  system: '系统',
-  conflict_resolution: '冲突解决',
-};
-const VALUE_LABELS: Record<string, Record<string, string>> = {
-  status: ENTITY_STATUS_LABELS,
-  type: TYPE_LABEL,
-  frequency: {
-    daily: '每日',
-    weekly: '每周',
-    monthly: '每月',
-    yearly: '每年',
-  },
-  source: SOURCE_LABEL,
-  recordState: { active: '有效', voided: '已作废' },
-};
+import {
+  OP_LABEL,
+  SOURCE_LABEL,
+  analyzeBatch,
+  entityLabel,
+  eventEntityTypes,
+  eventKindLabel,
+  eventSearchText,
+  eventSource,
+  eventTagTone,
+  eventsToCsv,
+  eventsToReadableJson,
+  fieldLabel,
+  formatHistoryClock,
+  formatHistoryListTime,
+  formatTime,
+  historyBatchLabel,
+  historyListMeta,
+  historyListSummary,
+  historyObjectName,
+  isNoBusinessChange,
+  matchesOpFilter,
+  meaningfulDiffEntries,
+  operationChangesForExport,
+  parseDiff,
+  parseJson,
+  resolutionActionLabel,
+  resolutionAggregates,
+  resolutionChangedPaths,
+  resolutionEntityTypes,
+  shortValue,
+  type EventKind,
+  type HistoryEvent,
+  type SourceFilter,
+} from '../history-format.js';
 
 const selectStyle = selectBase;
 
@@ -235,7 +237,7 @@ export function History() {
   const filtered = useMemo(() => events.filter((e) => {
     if (!isDateInRange(localDateOfInstant(e.at), range)) return false;
     if (kind !== 'all' && e.kind !== kind) return false;
-    if (op !== 'all' && !(e.kind === 'operation' && e.log.op === op)) return false;
+    if (!matchesOpFilter(e, op)) return false;
     if (entityType !== 'all' && !eventEntityTypes(e).includes(entityType)) return false;
     if (source === 'user') {
       if (eventSource(e) === 'system' || isInitializationBurst(e, initializationBurstSeconds) || isNoBusinessChange(e)) return false;
@@ -243,41 +245,44 @@ export function History() {
       return false;
     }
     const q = search.trim().toLowerCase();
-    if (q && !eventSearchText(e).includes(q)) return false;
+    if (q && !eventSearchText(e, snap).includes(q)) return false;
     return true;
-  }), [entityType, events, initializationBurstSeconds, kind, op, range, search, source]);
+  }), [entityType, events, initializationBurstSeconds, kind, op, range, search, snap, source]);
 
   const selected = filtered.find((e) => e.id === selectedId);
+  const showDetail = detailOpen && !!selected;
+  const showMain = !compactView || !showDetail;
 
   function openDetail(event: HistoryEvent) {
     setSelectedId(event.id);
     setDetailOpen(true);
+    setActionMessage('');
     if (compactView) openMobile('detail');
   }
 
   useEffect(() => {
-    if (detailOpen && selected && window.matchMedia('(max-width: 1199px)').matches) {
+    if (showDetail && window.matchMedia('(max-width: 1099px)').matches) {
       detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [detailOpen, selectedId, selected]);
+  }, [showDetail, selectedId]);
 
   return (
     <>
-    <div className="zc-history-layout">
-      {(!detailOpen || !selected) && <div className="zc-history-main">
+    <div className={`zc-history-layout${showDetail && !compactView ? ' has-detail' : ''}`}>
+      {showMain && <div className="zc-history-main">
         <div className="zc-card">
           <div className="zc-responsive-header zc-history-head">
             <div>
               {!compactView && <div className="zc-history-title">操作历史</div>}
-              <div className={`zc-history-sub${compactView ? ' is-compact' : ''}`}>共 {filtered.length} 条记录，默认隐藏系统初始化和无业务变化的技术日志；批量操作会折叠显示。</div>
+              <div className={`zc-history-sub${compactView ? ' is-compact' : ''}`}>共 {filtered.length} 条记录，默认隐藏系统初始化和无业务变化的技术日志；单笔保存已直接提炼主业务摘要。</div>
             </div>
             {(!compactView || advancedOpen) && <div className="zc-history-export-actions">
-              <button onClick={() => downloadText('zichan-audit-history.json', JSON.stringify({ exportedAt: new Date().toISOString(), events: filtered }, null, 2), 'application/json')} className="zc-btn">导出 JSON</button>
-              <button disabled={filtered.length === 0} onClick={() => downloadText(`操作历史-${localToday()}.csv`, eventsToCsv(filtered), 'text/csv;charset=utf-8')} className="zc-btn">导出 CSV</button>
+              <button onClick={() => downloadText(`操作历史-${localToday()}.json`, eventsToReadableJson(filtered, snap), 'application/json')} className="zc-btn">导出 JSON</button>
+              <button disabled={filtered.length === 0} onClick={() => downloadText(`操作历史-${localToday()}.csv`, eventsToCsv(filtered, snap), 'text/csv;charset=utf-8')} className="zc-btn">导出 CSV</button>
             </div>}
           </div>
           <div className="zc-history-range-wrap"><DateRangeBar value={range} onChange={setRange} view={view} onViewChange={setView} /></div>
-          <input aria-label="历史搜索" className="zc-input zc-history-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索摘要、对象、字段、设备" />
+          <input aria-label="历史搜索" className="zc-input zc-history-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索摘要、对象、金额、字段、设备" />
           {compactView && <button type="button" className="zc-btn zc-btn--outline" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((open) => !open)}>{advancedOpen ? '收起筛选与导出' : `筛选与导出${kind !== 'all' || op !== 'all' || entityType !== 'all' || source !== 'user' ? ' · 已筛选' : ''}`}</button>}
           {(!compactView || advancedOpen) && <div className="zc-history-filters">
             <select aria-label="历史记录类型" style={selectStyle} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
@@ -312,18 +317,26 @@ export function History() {
           <div className="zc-history-table-wrap">
             <table className="zc-card-table" data-history-table>
               <thead>
-                <tr><th style={thStyle}>时间</th><th style={thStyle}>操作</th></tr>
+                <tr><th style={thStyle} className="zc-history-time-col">时间</th><th style={thStyle}>操作与变更</th></tr>
               </thead>
               <tbody>
-                {filtered.map((event) => (
-                  <tr key={event.id} role="button" tabIndex={0} aria-label={`查看详情：${historyListSummary(event, snap)}`} aria-expanded={detailOpen && selected?.id === event.id} onClick={() => openDetail(event)} onKeyDown={(keyEvent) => { if (keyEvent.key === 'Enter' || keyEvent.key === ' ') { keyEvent.preventDefault(); openDetail(event); } }} className={`zc-history-row${detailOpen && selected?.id === event.id ? ' is-selected' : ''}`}>
-                    <td data-label="时间" style={tdStyle}>{formatHistoryListTime(event.at)}</td>
-                    <td data-label="操作" style={tdStyle} className="zc-history-op-cell">
-                      <span className={`zc-history-op-tag${event.kind === 'resolution' ? ' is-resolution' : event.kind === 'operation' ? ` is-${event.log.op}` : ''}`}>{eventKindLabel(event)}</span>
-                      {historyListSummary(event, snap)}
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((event) => {
+                  const summary = historyListSummary(event, snap);
+                  const meta = historyListMeta(event, snap);
+                  const tone = eventTagTone(event);
+                  return (
+                    <tr key={event.id} role="button" tabIndex={0} aria-label={`查看详情：${summary}`} aria-expanded={showDetail && selected?.id === event.id} onClick={() => openDetail(event)} onKeyDown={(keyEvent) => { if (keyEvent.key === 'Enter' || keyEvent.key === ' ') { keyEvent.preventDefault(); openDetail(event); } }} className={`zc-history-row${showDetail && selected?.id === event.id ? ' is-selected' : ''}`}>
+                      <td data-label="时间" style={tdStyle} className="zc-history-time-col">{formatHistoryListTime(event.at)}</td>
+                      <td data-label="操作" style={tdStyle} className="zc-history-op-cell">
+                        <div className="zc-history-op-main">
+                          <span className={`zc-history-op-tag${tone !== 'batch' && tone !== 'update' ? ` is-${tone}` : ''}`}>{eventKindLabel(event)}</span>
+                          <span>{summary}</span>
+                        </div>
+                        {meta && <div className="zc-history-op-meta">{meta}</div>}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {filtered.length === 0 && <tr><td className="zc-card-table-empty zc-history-empty-cell" style={tdStyle} colSpan={2}>暂无匹配的历史记录</td></tr>}
               </tbody>
             </table>
@@ -339,16 +352,19 @@ export function History() {
             keyOf={(event) => event.id}
             timeOf={(event) => event.at}
             renderCompact={(event) => <>{formatHistoryClock(event.at)} · {historyListSummary(event, snap)}</>}
-            renderEntry={(event) => <div className="zc-history-event-line"><time dateTime={event.at}>{formatHistoryClock(event.at)}</time><span><span className={`zc-history-op-tag${event.kind === 'resolution' ? ' is-resolution' : event.kind === 'operation' ? ` is-${event.log.op}` : ''}`}>{eventKindLabel(event)}</span>{historyListSummary(event, snap)}</span></div>}
+            renderEntry={(event) => {
+              const tone = eventTagTone(event);
+              const meta = historyListMeta(event, snap);
+              return <div className="zc-history-event-line"><time dateTime={event.at}>{formatHistoryClock(event.at)}</time><span><span className={`zc-history-op-tag${tone !== 'batch' && tone !== 'update' ? ` is-${tone}` : ''}`}>{eventKindLabel(event)}</span>{historyListSummary(event, snap)}{meta && <span className="zc-history-op-meta">{meta}</span>}</span></div>;
+            }}
             renderSummary={(rows) => <span className="zc-history-tl-summary">操作 {rows.filter((event) => event.kind === 'operation').length} · 批量 {rows.filter((event) => event.kind === 'batch').length} · 冲突 {rows.filter((event) => event.kind === 'resolution').length}</span>}
             onOpen={openDetail}
             emptyText="该时间范围内没有操作历史。"
           />
         )}
-      </div>
+      </div>}
 
-      }
-      {detailOpen && selected && <div ref={detailRef} className={`zc-history-detail${compactView ? ' is-sticky' : ''}`}>
+      {showDetail && selected && <div ref={detailRef} className={`zc-history-detail${!compactView ? ' is-sticky' : ''}`}>
         {compactView ? <MobilePageHeader title="记录详情" onBack={backMobile} backLabel="返回历史" /> : <div className="zc-history-detail-toolbar"><span>记录详情</span><button type="button" onClick={() => setDetailOpen(false)} aria-label="收起记录详情">收起 ×</button></div>}
         <HistoryDetail
           event={selected}
@@ -415,19 +431,53 @@ function HistoryDetail({
   return <OperationDetail log={event.log} snap={snap} actionBusy={actionBusy} actionMessage={actionMessage} onReverse={onReverse} />;
 }
 
+function OperationChangesView({ log, snap, compact = false }: { log: OperationLogEntry; snap: Snapshot | null; compact?: boolean }) {
+  const diff = parseDiff(log);
+  const meaningful = meaningfulDiffEntries(log);
+  if (log.op === 'update' && meaningful.length > 0) {
+    const visible = Object.fromEntries(meaningful.slice(0, compact ? 4 : 6));
+    const hasMore = Object.keys(diff).length > Object.keys(visible).length;
+    return (
+      <>
+        <DiffTable diff={visible} compact={compact} snap={snap} entityType={log.entityType} />
+        {hasMore && (
+          <details className="zc-history-expand">
+            <summary>查看全部 {Object.keys(diff).length} 项字段变化</summary>
+            <DiffTable diff={diff} compact snap={snap} entityType={log.entityType} />
+          </details>
+        )}
+      </>
+    );
+  }
+  const exported = operationChangesForExport(log, snap);
+  if (exported.length > 0) {
+    const asDiff = Object.fromEntries(exported.map((item) => [item.field, { before: item.before, after: item.after }]));
+    return (
+      <div className="zc-history-diff-list" style={{ marginTop: compact ? 6 : 0 }}>
+        {Object.entries(asDiff).map(([key, value]) => (
+          <div className="zc-history-diff-row" key={key}>
+            <div className="zc-history-diff-label">{fieldLabel(key)}</div>
+            <div className="zc-history-diff-values"><span>{value.before}</span><span aria-hidden="true">→</span><span>{value.after}</span></div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (Object.keys(diff).length > 0) {
+    return <DiffTable diff={diff} compact={compact} snap={snap} entityType={log.entityType} />;
+  }
+  return <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>没有记录到业务字段变化</div>;
+}
+
 function OperationDetail({ log, snap, actionBusy, actionMessage, onReverse }: { log: OperationLogEntry; snap: Snapshot | null; actionBusy: boolean; actionMessage: string; onReverse: (log: OperationLogEntry) => Promise<void> }) {
   const diff = parseDiff(log);
-  const visibleDiff = Object.fromEntries(Object.entries(diff).filter(([key]) => key in FIELD_LABELS && !['id', 'createdAt', 'updatedAt', 'version'].includes(key)).slice(0, 3));
-  const hasMoreDiff = Object.keys(diff).length > Object.keys(visibleDiff).length;
   const reversible = (log.source ?? 'local') === 'local' && (log.entityType === 'transaction' || (log.entityType === 'conversion_chain' && Object.hasOwn(diff, 'recordState')));
   return (
     <div className="zc-card">
-      <DetailHeader title={`${OP_LABEL[log.op]}「${historyObjectName(log)}」`} sub={`${formatTime(log.at)} · ${SOURCE_LABEL[log.source ?? 'local'] ?? log.source ?? '本地'}`} />
+      <DetailHeader title={`${OP_LABEL[log.op]}${entityLabel(log.entityType)}「${historyObjectName(log, snap)}」`} sub={`${formatTime(log.at)} · ${SOURCE_LABEL[log.source ?? 'local'] ?? log.source ?? '本地'}`} />
       {reversible && <button type="button" disabled={actionBusy} onClick={() => void onReverse(log)} className="zc-btn" style={{ borderColor: 'var(--accent)', color: 'var(--accent)', marginBottom: 'var(--sp-3)' }}>{actionBusy ? '处理中…' : '撤销此操作'}</button>}
       {actionMessage && <div style={{ color: actionMessage === '已完成反向操作。' ? 'var(--positive)' : 'var(--negative)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', marginBottom: 'var(--sp-3)' }}>{actionMessage}</div>}
-      {Object.keys(visibleDiff).length > 0 && <DiffTable diff={visibleDiff} snap={snap} entityType={log.entityType} />}
-      {hasMoreDiff && <details className="zc-history-expand"><summary>查看全部 {Object.keys(diff).length} 项字段变化</summary><DiffTable diff={diff} snap={snap} entityType={log.entityType} /></details>}
-      {Object.keys(diff).length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-caption)' }}>没有记录到字段变化</div>}
+      <OperationChangesView log={log} snap={snap} />
       <details className="zc-history-expand"><summary>技术信息</summary><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>设备：{log.deviceId ?? '未知设备'} · 对象：{entityLabel(log.entityType)}</div></details>
       <JsonBlock title="操作后快照" value={log.afterPayload ?? log.payload} />
     </div>
@@ -449,10 +499,14 @@ function BatchDetail({
   compensation?: BusinessCompensationRecord;
   onReverse: (compensation: BusinessCompensationRecord) => Promise<void>;
 }) {
-  const changeCount = event.logs.length || event.batch.entityCount;
+  const analysis = analyzeBatch(event.logs);
+  const displayLogs = analysis.businessLogs;
+  const changeCount = displayLogs.length || event.batch.entityCount;
+  const title = historyListSummary(event, snap);
+  const sub = `${formatTime(event.batch.startedAt)} · ${SOURCE_LABEL[eventSource(event)] ?? '本地'} · ${historyBatchLabel(event.batch)}（${changeCount} 项）`;
   return (
     <div className="zc-card">
-      <DetailHeader title={historyBatchLabel(event.batch)} sub={`${formatTime(event.batch.startedAt)} · ${changeCount} 条变更`} />
+      <DetailHeader title={title} sub={sub} />
       {compensation?.status === 'pending' && (
         <button
           type="button"
@@ -471,17 +525,24 @@ function BatchDetail({
         : actionMessage.includes('已经提交')
           ? 'var(--warning)'
           : 'var(--negative)', fontSize: 'var(--fs-caption)', fontWeight: 'var(--fw-medium)', marginBottom: 'var(--sp-3)' }}>{actionMessage}</div>}
-      {event.batch.summary && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-secondary)', marginBottom: 'var(--sp-3)', overflowWrap: 'anywhere' }}>{event.batch.summary}</div>}
+      {event.batch.summary && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-secondary)', marginBottom: 'var(--sp-3)', overflowWrap: 'anywhere' }}>{event.batch.summary}</div>}
       {compensation && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-tertiary)', marginBottom: 'var(--sp-3)' }}>影响范围：{affectedEntitySummary(compensation)}</div>}
-      {event.logs.length > 0 && <details className="zc-history-expand"><summary>查看 {event.logs.length} 条具体变更</summary>
-        <div className="zc-history-batch-logs">
-          {event.logs.map((log) => (
-            <details key={log.id} className="zc-history-expand"><summary>{historyListSummary({ kind: 'operation', id: `op:${log.id}`, at: log.at, log }, snap)}</summary><DiffTable diff={parseDiff(log)} compact snap={snap} entityType={log.entityType} /></details>
+      {displayLogs.length > 0 ? (
+        <div className="zc-history-batch-direct">
+          {displayLogs.map((log) => (
+            <div key={log.id} className="zc-history-batch-entry">
+              <div className="zc-history-batch-entry-head">
+                <span className={`zc-history-op-tag${log.op !== 'update' ? ` is-${log.op}` : ''}`}>{OP_LABEL[log.op]}</span>
+                <strong>{entityLabel(log.entityType)}「{historyObjectName(log, snap)}」</strong>
+              </div>
+              <OperationChangesView log={log} snap={snap} compact />
+            </div>
           ))}
         </div>
-      </details>}
-      {event.logs.length === 0 && <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>这个批次暂无可展开的操作日志</div>}
-      <details className="zc-history-expand"><summary>技术信息</summary><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>设备：{event.batch.deviceId ?? '未知设备'}</div></details>
+      ) : (
+        <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>这个批次暂无可展开的操作日志</div>
+      )}
+      <details className="zc-history-expand"><summary>技术信息</summary><div style={{ fontSize: 'var(--fs-meta)', color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>设备：{event.batch.deviceId ?? '未知设备'} · 批次：{event.batch.label}</div></details>
     </div>
   );
 }
@@ -525,7 +586,7 @@ function DiffTable({ diff, compact = false, snap, entityType }: { entityType?: s
   const rows = Object.entries(diff);
   if (!rows.length) return <div style={{ color: 'var(--text-tertiary)', fontSize: 'var(--fs-body)' }}>没有业务字段变化</div>;
   return (
-    <div className="zc-history-diff-list" style={{ marginTop: compact ? 8 : 0 }}>
+    <div className="zc-history-diff-list" style={{ marginTop: compact ? 6 : 0 }}>
       {rows.map(([key, value]) => (
         <div className="zc-history-diff-row" key={key}>
           <div className="zc-history-diff-label">{fieldLabel(key)}</div>
@@ -548,176 +609,11 @@ function JsonBlock({ title, value }: { title: string; value?: string }) {
   );
 }
 
-function parseJson(value?: string): unknown {
-  if (!value) return null;
-  try { return JSON.parse(value); } catch { return value; }
-}
-
-function parseDiff(log: OperationLogEntry): Record<string, { before: unknown; after: unknown }> {
-  if (log.diffJson) {
-    const parsed = parseJson(log.diffJson);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, { before: unknown; after: unknown }>;
-  }
-  const before = parseJson(log.beforePayload);
-  const after = parseJson(log.afterPayload ?? log.payload);
-  if (!before || !after || typeof before !== 'object' || typeof after !== 'object') return {};
-  const keys = new Set([...Object.keys(before as Record<string, unknown>), ...Object.keys(after as Record<string, unknown>)]);
-  const diff: Record<string, { before: unknown; after: unknown }> = {};
-  for (const key of keys) {
-    const a = (before as Record<string, unknown>)[key];
-    const b = (after as Record<string, unknown>)[key];
-    if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) diff[key] = { before: a ?? null, after: b ?? null };
-  }
-  return diff;
-}
-
-function resolutionDetail(resolution: SyncConflictResolution): Record<string, unknown> {
-  const parsed = parseJson(resolution.detailJson);
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
-}
-
-function resolutionAggregates(resolution: SyncConflictResolution): { type: string; id: string }[] {
-  const values = resolutionDetail(resolution)['aggregates'];
-  if (!Array.isArray(values)) return [];
-  return values.flatMap((value) => {
-    if (typeof value !== 'string') return [];
-    const separator = value.indexOf('\u0000');
-    if (separator < 1) return [];
-    return [{ type: value.slice(0, separator), id: value.slice(separator + 1) }];
-  });
-}
-
-function resolutionEntityTypes(resolution: SyncConflictResolution): string[] {
-  return [...new Set(resolutionAggregates(resolution).map((row) => row.type))];
-}
-
-function resolutionChangedPaths(resolution: SyncConflictResolution): string[] {
-  const values = resolutionDetail(resolution)['changedPaths'];
-  return Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : [];
-}
-
-function eventEntityTypes(event: HistoryEvent): string[] {
-  if (event.kind === 'batch') return [...new Set(event.logs.map((l) => l.entityType))];
-  if (event.kind === 'operation') return [event.log.entityType];
-  return resolutionEntityTypes(event.resolution);
-}
-
-function eventChangedKeys(event: HistoryEvent): string[] {
-  if (event.kind === 'batch') return [...new Set(event.logs.flatMap((l) => l.changedKeys ?? []))];
-  if (event.kind === 'operation') return event.log.changedKeys ?? Object.keys(parseDiff(event.log));
-  return resolutionChangedPaths(event.resolution);
-}
-
-function eventSearchText(event: HistoryEvent): string {
-  return [
-    eventKindLabel(event), eventObjectLabel(event), eventSummary(event), eventChangedKeys(event).join(' '),
-    event.kind === 'operation' ? `${event.log.deviceId ?? ''} ${event.log.actorName ?? ''}` : '',
-    event.kind === 'batch' ? `${event.batch.deviceId ?? ''} ${event.batch.actorName ?? ''}` : '',
-    event.kind === 'resolution' ? `${event.resolution.resolverDeviceId ?? ''}` : '',
-  ].join(' ').toLowerCase();
-}
-
-function eventSource(event: HistoryEvent): Exclude<SourceFilter, 'user' | 'all'> {
-  if (event.kind === 'operation') return event.log.source ?? 'local';
-  if (event.kind === 'resolution') return 'conflict_resolution';
-  if (event.batch.type === 'system') return 'system';
-  if (event.batch.type === 'import') return 'import';
-  if (event.batch.type === 'sync') return 'remote_sync';
-  if (event.batch.type === 'conflict_resolution') return 'conflict_resolution';
-  return 'local';
-}
-
 function isInitializationBurst(event: HistoryEvent, burstSeconds: Set<string>): boolean {
   return event.kind === 'operation'
     && event.log.op === 'create'
     && !event.log.batchId
     && burstSeconds.has(event.log.at.slice(0, 19));
-}
-
-function isNoBusinessChange(event: HistoryEvent): boolean {
-  if (event.kind === 'resolution') return false;
-  if (event.kind === 'batch') return event.logs.length > 0 && event.logs.every(isTechnicalLog);
-  return isTechnicalLog(event.log);
-}
-
-function isTechnicalLog(log: OperationLogEntry): boolean {
-  const keys = log.changedKeys ?? Object.keys(parseDiff(log));
-  if (keys.length === 0) return true;
-  const technicalKeys = new Set(['createdAt', 'updatedAt', 'version']);
-  return keys.every((key) => technicalKeys.has(key));
-}
-
-function eventKindLabel(event: HistoryEvent): string {
-  if (event.kind === 'batch') return '批量操作';
-  if (event.kind === 'resolution') return '冲突解决';
-  return OP_LABEL[event.log.op];
-}
-
-function eventObjectLabel(event: HistoryEvent): string {
-  if (event.kind === 'batch') return `${event.logs.length || event.batch.entityCount} 条变更`;
-  if (event.kind === 'resolution') return `冲突组 · ${event.resolution.groupId.slice(0, 8)}`;
-  return `${entityLabel(event.log.entityType)} · ${objectName(event.log)}`;
-}
-
-function eventSummary(event: HistoryEvent): string {
-  if (event.kind === 'batch') return event.batch.summary ?? event.batch.label;
-  if (event.kind === 'resolution') return `${resolutionActionLabel(event.resolution.action)}，${resolutionAggregates(event.resolution).length} 个聚合`;
-  return `${OP_LABEL[event.log.op]} ${entityLabel(event.log.entityType)} ${objectName(event.log)}`;
-}
-
-function historyListSummary(event: HistoryEvent, snap: Snapshot | null): string {
-  if (event.kind === 'batch') return `${historyBatchLabel(event.batch)} · ${event.logs.length || event.batch.entityCount} 条变更`;
-  if (event.kind === 'resolution') return `解决同步冲突 · ${resolutionActionLabel(event.resolution.action)}`;
-
-  const { log } = event;
-  const action = `${OP_LABEL[log.op]}「${historyObjectName(log)}」`;
-  if (log.op !== 'update') return action;
-
-  const diff = parseDiff(log);
-  const preferred = ['amount', 'transferAmount', 'name', 'title', 'description', 'date', 'category', 'accountId', 'assetId', 'status', 'note'];
-  const key = [...preferred, ...Object.keys(diff)].find((candidate) => {
-    const change = diff[candidate];
-    return change && candidate in FIELD_LABELS
-      && !['id', 'createdAt', 'updatedAt', 'version'].includes(candidate)
-      && [change.before, change.after].every((value) => value === null || ['string', 'number', 'boolean'].includes(typeof value));
-  });
-  if (!key) return action;
-  const change = diff[key]!;
-  const before = shortValue(change.before, key, snap, log.entityType).slice(0, 24);
-  const after = shortValue(change.after, key, snap, log.entityType).slice(0, 24);
-  return `${action} · ${fieldLabel(key)} ${before} → ${after}`;
-}
-
-function historyBatchLabel(batch: AuditBatch): string {
-  return batch.type === 'sync' ? '同步提交' : batch.label;
-}
-
-function historyObjectName(log: OperationLogEntry): string {
-  if (log.entityType === 'setting') return '账本设置';
-  const name = objectName(log);
-  return name === log.entityId || name === log.entityId.slice(0, 8) ? entityLabel(log.entityType) : name;
-}
-
-function formatHistoryClock(iso: string): string {
-  const date = new Date(iso);
-  return Number.isFinite(date.getTime()) ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : iso;
-}
-
-function formatHistoryListTime(iso: string): string {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return iso;
-  return `${localDateOfInstant(iso)} ${date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
-}
-
-function objectName(log: OperationLogEntry): string {
-  const obj = parseJson(log.afterPayload ?? log.payload ?? log.beforePayload) as Record<string, unknown> | null;
-  if (!obj || typeof obj !== 'object') return log.entityId.slice(0, 8);
-  const name = obj['name'] ?? obj['title'] ?? obj['description'] ?? obj['merchant'] ?? obj['code'] ?? obj['id'];
-  return String(name ?? log.entityId).slice(0, 32);
-}
-
-function entityLabel(type: string): string {
-  return ENTITY_LABELS[type] ?? type;
 }
 
 function affectedEntitySummary(compensation: BusinessCompensationRecord): string {
@@ -731,70 +627,7 @@ function affectedEntitySummary(compensation: BusinessCompensationRecord): string
     .join('、') || '无业务对象';
 }
 
-function fieldLabel(key: string): string {
-  return FIELD_LABELS[key] ?? key;
-}
-
-function nameById<T extends { id: string }>(rows: T[] | undefined, id: unknown, pick: (row: T) => string): string | undefined {
-  if (typeof id !== 'string') return undefined;
-  const row = rows?.find((x) => x.id === id);
-  return row ? pick(row) : undefined;
-}
-
-function humanValue(key: string, value: unknown, snap: Snapshot | null, entityType = ''): string {
-  if (value === undefined || value === null || value === '') return '空';
-  if (Array.isArray(value)) return value.map((v) => humanValue(key, v, snap, entityType)).join(' / ') || '空';
-  if (typeof value === 'boolean') return value ? '是' : '否';
-  if (key === 'status' && entityType === 'fixed_asset' && String(value) in FIXED_STATUS_LABELS) return FIXED_STATUS_LABELS[value as keyof typeof FIXED_STATUS_LABELS];
-  if (key === 'type' && entityType === 'fixed_asset_event' && String(value) in FIXED_EVENT_LABELS) return FIXED_EVENT_LABELS[value as keyof typeof FIXED_EVENT_LABELS];
-  if (VALUE_LABELS[key]?.[String(value)]) return VALUE_LABELS[key]![String(value)]!;
-  if (!snap) return typeof value === 'string' ? value : JSON.stringify(value);
-  const id = String(value);
-  if (key === 'category' || key === 'parentId') return categoryLabel(id, snap.categories);
-  if (key === 'assetId' || key.endsWith('AssetId') || key === 'settlementAssetId' || key === 'finalAssetId') {
-    return nameById(snap.assets, id, (a) => `${a.code} · ${a.name}`) ?? id;
-  }
-  if (key === 'accountId' || key.endsWith('AccountId')) return nameById(snap.accounts, id, (a) => a.name) ?? id;
-  if (key === 'payeeId') return nameById(snap.payees, id, (p) => p.name) ?? id;
-  if (key === 'locationId') return nameById(snap.transactionLocations, id, (l) => l.name) ?? id;
-  if (key === 'tagIds') return nameById(snap.transactionTags, id, (t) => t.groupName ? `${t.groupName} / ${t.name}` : t.name) ?? id;
-  if (key === 'gameId') return nameById(snap.games, id, (g) => g.name) ?? id;
-  if (key === 'seasonId') return nameById(snap.seasons, id, (s) => s.name) ?? id;
-  return typeof value === 'string' ? value : JSON.stringify(value);
-}
-
-function resolutionActionLabel(action: SyncConflictResolution['action']): string {
-  if (action === 'keep_local') return '保留本地';
-  if (action === 'keep_branch') return '采用所选分支';
-  if (action === 'manual_merge') return '手动合并';
-  if (action === 'accept_remote_merge') return '接受远端合并';
-  return '仅导出';
-}
-
-function formatTime(iso: string): string {
-  return formatDateTime(iso) || iso;
-}
-
 function prettyJson(value: string): string {
   const parsed = parseJson(value);
   return typeof parsed === 'string' ? parsed : JSON.stringify(parsed, null, 2);
-}
-
-function shortValue(value: unknown, key = '', snap: Snapshot | null = null, entityType = ''): string {
-  if (value === undefined || value === null || value === '') return '空';
-  const text = humanValue(key, value, snap, entityType);
-  return text.length > 120 ? `${text.slice(0, 120)}...` : text;
-}
-
-function eventsToCsv(events: HistoryEvent[]): string {
-  return buildCsv(
-    ['时间', '类型', '对象', '摘要', '变更字段'],
-    events.map((event) => [
-      formatTime(event.at),
-      eventKindLabel(event),
-      eventObjectLabel(event),
-      eventSummary(event),
-      eventChangedKeys(event).map(fieldLabel).join(' | '),
-    ]),
-  );
 }
