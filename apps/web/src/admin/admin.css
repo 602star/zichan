@@ -218,12 +218,15 @@
 }
 
 /* Every management page shares the same heading, actions and always-visible filters. */
-.zc-admin-page-header { display: flex; align-items: start; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 18px; }
-.zc-admin-page-header h2 { margin: 0 0 6px; font-size: var(--fs-heading); }
-.zc-admin-page-header p { margin: 0; font-size: var(--fs-body); }
+.zc-admin-page-header { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 10px; }
+.zc-admin-page-heading { min-width: 0; }
+.zc-admin-page-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.zc-admin-page-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--text-secondary); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.zc-admin-page-header h2 { margin: 0; font-size: var(--fs-heading); }
+.zc-admin-page-header p { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--text-secondary); }
 .zc-admin-page-actions, .zc-admin-view-switch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.zc-admin-workspace-nav { display: flex; gap: 2px; max-width: 100%; margin: 4px 0 20px; overflow-x: auto; border-bottom: 1px solid var(--border); }
-.zc-admin-workspace-nav a, .zc-admin-root .zc-admin-workspace-nav button { display: grid; gap: 1px; flex: none; min-width: 136px; padding: 10px 16px 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-secondary); text-align: left; text-decoration: none; }
+.zc-admin-workspace-nav { display: flex; gap: 4px; max-width: 100%; margin: 0 0 12px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.zc-admin-workspace-nav a, .zc-admin-root .zc-admin-workspace-nav button { display: inline-flex; align-items: center; flex: none; padding: 8px 14px 9px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-secondary); text-align: left; text-decoration: none; white-space: nowrap; }
 .zc-admin-workspace-nav a strong, .zc-admin-workspace-nav button strong { color: inherit; font-size: var(--fs-body); font-weight: var(--fw-medium); }
 .zc-admin-workspace-nav a span, .zc-admin-workspace-nav button span { color: var(--text-tertiary); font-size: var(--fs-caption); }
 .zc-admin-workspace-nav a[aria-current="page"], .zc-admin-root .zc-admin-workspace-nav button[aria-current="page"] { border-bottom-color: var(--accent); color: var(--accent); }
@@ -243,9 +246,17 @@
 .zc-admin-time-boundary input[type="time"]:not(.zc-datetime-input) { width: 108px; max-width: 100%; }
 .zc-admin-time-boundary .zc-datetime-field.zc-datetime-field { width: auto; max-width: 100%; }
 .zc-admin-time-boundary .zc-datetime-trigger { width: auto; min-width: 108px; max-width: 100%; }
-.zc-admin-trend-range { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); width: 100%; min-width: 0; margin-bottom: var(--sp-3); }
+.zc-admin-trend-range { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); width: 100%; min-width: 0; margin-bottom: 0; }
 .zc-admin-trend-range > [role="group"] { width: 100%; min-width: 0; }
-.zc-admin-history-note { color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.zc-admin-history-note { margin: 4px 0 0; color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.zc-admin-subline { margin: 10px 0 0; color: var(--text-secondary); font-size: var(--fs-caption); font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
+.zc-admin-disclosure { display: inline-block; color: var(--text-secondary); font-size: var(--fs-caption); }
+.zc-admin-disclosure[open] { flex-basis: 100%; width: 100%; }
+.zc-admin-disclosure summary { width: fit-content; cursor: pointer; color: var(--text-secondary); user-select: none; }
+.zc-admin-disclosure summary:hover { color: var(--accent); }
+.zc-admin-disclosure > div { margin-top: 6px; padding: 8px 0 4px; border-top: 1px solid var(--border); line-height: 1.55; }
+.zc-admin-disclosure > div p { margin: 0 0 4px; }
+.zc-admin-disclosure > div p:last-child { margin-bottom: 0; }
 .zc-admin-table table { width: 100%; border-collapse: collapse; }
 .zc-admin-table th { text-align: left; padding: 10px; border-bottom: 1px solid var(--border-strong); color: var(--text-secondary); font-size: var(--fs-caption); font-weight: var(--fw-medium); }
 .zc-admin-table th.zc-admin-selection-head { width: 1px; }
@@ -291,11 +302,11 @@
 .zc-admin-monitor-stats > button:hover .zc-admin-stat, .zc-admin-monitor-stats > button:focus-visible .zc-admin-stat { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zc-admin-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: stretch; }
 .zc-admin-monitor-grid > * { min-width: 0; }
-.zc-admin-monitor-section { margin-top: 28px; scroll-margin-top: 20px; }
+.zc-admin-monitor-section { margin-top: 8px; scroll-margin-top: 20px; }
 .zc-admin-monitor-section > h2 { margin: 0 0 8px; }
-.zc-admin-ops-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 16px 0; }
+.zc-admin-ops-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; }
 .zc-admin-ops-toolbar > span { color: var(--text-secondary); font-size: var(--fs-caption); }
-.zc-admin-ops-provenance { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 16px 0; color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.zc-admin-ops-provenance { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 12px; color: var(--text-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .zc-admin-ops-band { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-top: 2px solid var(--border-strong); border-radius: var(--r-md); box-shadow: inset 0 2px 0 var(--surface), inset 0 3px 0 var(--border); overflow: hidden; }
 .zc-admin-ops-band > .zc-admin-stat { border: 0; border-radius: 0; background: var(--surface); }
 .zc-admin-panel .zc-admin-ops-band,

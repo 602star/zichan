@@ -1,5 +1,5 @@
 /** Shared filters: a time window and an account picker, used by the diagnostic pages. */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
 import { DateTimeInput } from '../ui/DateTimeInput.js';
 import { TimeRangeSelect } from '../ui/TimeRangeSelect.js';
@@ -14,7 +14,7 @@ import type { AccountRow } from './types.js';
  * The parent keeps `from`/`until` in ISO in the URL; local drafts and the preset label
  * never change the query until applied (quick presets apply immediately).
  */
-export function TimeRangeFilter({ from, until, onApply, label = '时间范围', showPresets = true, help, showDraftStatus = false, presetControl }: {
+export function TimeRangeFilter({ from, until, onApply, label = '时间范围', showPresets = true, showDraftStatus = false, presetControl, extra }: {
   from: string;
   until: string;
   onApply: (range: { from: string | undefined; until: string | undefined }) => void;
@@ -23,6 +23,7 @@ export function TimeRangeFilter({ from, until, onApply, label = '时间范围', 
   help?: string;
   showDraftStatus?: boolean;
   presetControl?: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void };
+  extra?: ReactNode;
 }) {
   const [fromDraft, setFromDraft] = useState(isoToLocalInput(from, true));
   const [untilDraft, setUntilDraft] = useState(isoToLocalInput(until, true));
@@ -49,8 +50,7 @@ export function TimeRangeFilter({ from, until, onApply, label = '时间范围', 
 
   return (
     <div role="group" aria-label={label}>
-      <span style={muted}>{label}</span>
-      <div style={row}>
+      <div className="zc-admin-time-row" style={row}>
         {showPresets && <TimeRangeSelect label={presetControl?.label} value={presetControl ? draftsMatch ? presetControl.value : 'custom' : presetValue} onChange={(value) => {
           if (presetControl) { presetControl.onChange(value); return; }
           if (value === 'all') { clear(); return; }
@@ -77,11 +77,9 @@ export function TimeRangeFilter({ from, until, onApply, label = '时间范围', 
         </div>
         <Button disabled={Boolean(problem)} onClick={() => onApply({ from: localInputToIso(fromDraft), until: localInputToIso(untilDraft) })}>应用</Button>
         <Button onClick={clear}>清除</Button>
+        {extra}
       </div>
-      <div style={{ ...row, marginTop: 6 }}>
-        <span style={muted}>{help ?? '显示与保存都按本地时间，发给服务端的仍是 UTC；快捷区间为「从某时刻起」，之后的新记录会继续出现。'}</span>
-      </div>
-      {showDraftStatus && !draftsMatch && <p role="status" style={muted}>修改尚未应用，结果仍按已应用区间显示。</p>}
+      {showDraftStatus && !draftsMatch && <p role="status" className="zc-admin-history-note">修改尚未应用，结果仍按已应用区间显示。</p>}
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
     </div>
   );

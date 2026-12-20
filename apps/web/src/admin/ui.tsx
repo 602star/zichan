@@ -222,11 +222,21 @@ export function useCursorPager({ query, path, navigate }: { query: URLSearchPara
  * separately, because a second name for the same section is a second thing to
  * keep in step - and a duplicate id would silently break the jump target.
  */
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ title, description, meta, actions }: { title: string; description?: string; meta?: ReactNode; actions?: ReactNode }) {
   return <div className="zc-admin-page-header">
-    <div><h2>{title}</h2>{description ? <p>{description}</p> : null}</div>
+    <div className="zc-admin-page-heading">
+      <div className="zc-admin-page-title-row">
+        <h2>{title}</h2>
+        {meta ? <div className="zc-admin-page-meta">{meta}</div> : null}
+      </div>
+      {description ? <p>{description}</p> : null}
+    </div>
     {actions ? <div className="zc-admin-page-actions">{actions}</div> : null}
   </div>;
+}
+
+export function InfoDisclosure({ label = '口径与来源', children }: { label?: string; children: ReactNode }) {
+  return <details className="zc-admin-disclosure"><summary>{label}</summary><div>{children}</div></details>;
 }
 
 export function FilterBar({ children, note }: { children: ReactNode; note?: string }) {
@@ -671,13 +681,13 @@ export function Pager({ hasNext, hasPrevious, onNext, onPrevious, page }: { hasN
   );
 }
 
-export function Loading({ loading, error, stale, loadedAt }: { loading: boolean; error: string; stale?: boolean; loadedAt?: string }) {
+export function Loading({ loading, error, stale }: { loading: boolean; error: string; stale?: boolean; loadedAt?: string }) {
+  if (!error && !stale && !loading) return null;
   return (
     <>
       {error ? <Notice tone="bad">{error}{stale ? '（显示的是上一次成功读取的数据，已过期）' : ''}</Notice> : null}
       {!error && stale ? <Notice tone="warn">数据已过期。</Notice> : null}
       {loading ? <p style={muted}>正在读取…</p> : null}
-      {!loading && loadedAt ? <p style={muted}>最后读取：{new Date(loadedAt).toLocaleTimeString()}</p> : null}
     </>
   );
 }

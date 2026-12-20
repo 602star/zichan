@@ -6,7 +6,7 @@ import { toneForRatio } from './metric-series.js';
 import { TrendTimeRange, trendQuery } from './TrendTimeRange.js';
 import { WorkspaceTabs } from './WorkspaceTabs.js';
 import type { Metrics, Overview, SystemMetrics, SystemMonitorReading } from './types.js';
-import { Badge, Button, DataTable, Loading, Notice, PageHeader, Panel, bytes, usePolling, useResource, when } from './ui.js';
+import { Badge, Button, DataTable, InfoDisclosure, Loading, Notice, PageHeader, Panel, bytes, usePolling, useResource, when } from './ui.js';
 
 const RANGES = ['1h','24h','7d','30d','90d'] as const;
 const ratioOf = (used: number | null | undefined, total: number | null | undefined) => used == null || !total ? null : used / total;
@@ -45,15 +45,24 @@ export function MonitorPage({ client, query, navigate }: { client: AdminClient; 
     (history.data?.buckets ?? []).map((row) => ({ at: row.bucketAt, value: pick(row) }));
   const heapRatio = ratioOf(current?.heapUsedBytes, current?.heapLimitBytes);
   const systemMemoryRatio = ratioOf(reading?.memoryUsedBytes, reading?.memoryTotalBytes);
+  const shortTime = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集';
+  const provenanceDetails = <InfoDisclosure label="口径与来源">
+    <p>来源：{view === 'application' ? 'Node process API' : reading?.scope === 'container' ? 'cgroup / 当前命名空间' : '操作系统'} · 采样：{when(overview.data?.snapshot.sampledAt)} · 时区：{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+    <p>顶部当前读数不受历史区间影响；趋势按完整 UTC 分钟／小时桶覆盖边界，历史值为分桶峰值，缺失采样断线不补零。{metrics.data ? `当前窗口：${when(metrics.data.from)} 至 ${when(metrics.data.until)}。` : ''}</p>
+  </InfoDisclosure>;
   return <>
-    <PageHeader title="运行监控" description="应用自身与当前可见系统资源。访问与请求、数据库分析使用各自的主入口。" actions={<Button onClick={refresh}>刷新</Button>} />
+    <PageHeader
+      title="运行监控"
+      meta={<><Badge tone={stale ? 'warn' : 'muted'}>{stale ? '数据过期' : overview.data ? '采样已更新' : '未采集'}</Badge><span>{shortTime(overview.data?.snapshot.sampledAt)}</span></>}
+      actions={<Button onClick={refresh}>刷新</Button>}
+    />
     <WorkspaceTabs path="/monitor" query={query} navigate={navigate} />
-    <TrendTimeRange label="历史趋势时间范围" query={query} presets={[...RANGES]} maxDays={90} onChange={update} />
+    <div className="zc-admin-ops-toolbar">
+      <TrendTimeRange label="历史趋势时间范围" query={query} presets={[...RANGES]} maxDays={90} onChange={update} extra={provenanceDetails} />
+    </div>
     <Loading loading={overview.loading || system.loading || metrics.loading || history.loading} error={overview.error || system.error || metrics.error || history.error} stale={Boolean(stale)} />
-    <div className="zc-admin-ops-provenance"><Badge tone={stale ? 'warn' : 'muted'}>{stale ? '数据过期' : overview.data ? '采样已更新' : '未采集'}</Badge><span>来源：{view === 'application' ? 'Node process API' : reading?.scope === 'container' ? 'cgroup / 当前命名空间' : '操作系统'}</span><span>采样：{when(overview.data?.snapshot.sampledAt)}</span><span>时区：{Intl.DateTimeFormat().resolvedOptions().timeZone} · {range === 'custom' ? '自定义区间' : `近 ${range}`}</span></div>
-    <p className="zc-admin-history-note">顶部当前读数不受历史区间影响；趋势按完整 UTC 分钟／小时桶覆盖边界，缺失采样不补零。{metrics.data && `${when(metrics.data.from)} 至 ${when(metrics.data.until)}`}</p>
     {view === 'metrics' ? <MetricCatalog metrics={metrics.data} system={history.data} reading={reading} range={range} /> : view === 'application' ? <>
-      <Panel title="Node 进程" note="每个指标先给当前读数，再给区间内的走势：纵轴从 0 起，缺失样本断线而不补零，历史值为分桶峰值。CPU 以单核 100% 为基准，可超过 100%。">
+      <Panel title="Node 进程">
         <div className="zc-admin-ops-band">
           <MetricTile label="进程内存 (RSS)" value={current ? bytes(current.rssBytes) : '未采集'} hint={current ? `V8 堆 ${bytes(current.heapUsedBytes)} / ${bytes(current.heapTotalBytes)}` : undefined} points={processSeries((row) => row.rssBytes)} bucketMs={bucketMs} formatValue={bytes} color="var(--cat-1)" seriesLabel="RSS" />
           <MetricTile label="V8 堆已用" value={current ? bytes(current.heapUsedBytes) : '未采集'} hint={current?.heapLimitBytes ? `堆上限 ${bytes(current.heapLimitBytes)}` : '堆上限未读取'} tone={toneForRatio(heapRatio)} points={processSeries((row) => row.heapUsedBytes)} bucketMs={bucketMs} formatValue={bytes} color="var(--cat-2)" limit={current?.heapLimitBytes ?? undefined} limitLabel="V8 堆上限" seriesLabel="V8 堆" />

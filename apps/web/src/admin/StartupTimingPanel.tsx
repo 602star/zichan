@@ -1,5 +1,5 @@
 import type { AdminClient } from './client.js';
-import { Loading, Panel, Stat, muted, usePolling, useResource } from './ui.js';
+import { InfoDisclosure, Loading, Panel, Stat, muted, usePolling, useResource } from './ui.js';
 
 const LIMITS = [100, 250, 500, 1_000, 2_000, 5_000, 10_000, 30_000, 60_000, 120_000, 300_000, 600_000];
 const LABELS: Record<string, string> = {
@@ -56,8 +56,8 @@ export function StartupTimingPanel({ client, range, windowQuery = `range=${range
       p95: p95 >= LIMITS.length ? '超过 10 分钟' : `≤ ${elapsed(LIMITS[p95]!)}` };
   }).sort((a, b) => a.stage === 'total' ? -1 : b.stage === 'total' ? 1
     : a.stage === 'first_restore_total' ? -1 : b.stage === 'first_restore_total' ? 1 : b.average - a.average);
-  return <Panel title="浏览器账本打开耗时" note={`${resource.data ? `${resource.data.fromDay} 至 ${resource.data.untilDay}（结束日不含）` : '正在读取日期范围'}；按 UTC 整天匿名汇总。新版总耗时从访问页面到界面可记账，包含登录页停留时间；旧版样本起点不同。失败样本在后续登录后补报，离线及未返回的访问可能缺失。P50/P95 为分桶上界近似值；阶段重叠，不能相加。`}>
-    <Loading loading={resource.loading} error={resource.error} stale={resource.stale} loadedAt={resource.loadedAt} />
+  return <Panel title="浏览器账本打开耗时" action={<InfoDisclosure label="口径说明"><p>按 UTC 整天匿名汇总。新版总耗时从访问页面到界面可记账，包含登录页停留时间；旧版样本起点不同。失败样本在后续登录后补报，离线及未返回的访问可能缺失。P50/P95 为分桶上界近似值；阶段重叠，不能相加。</p></InfoDisclosure>} note={resource.data ? `${resource.data.fromDay} 至 ${resource.data.untilDay}（UTC 整天匿名汇总，结束日不含）` : '正在读取日期范围'}>
+    <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
     <div className="zc-admin-monitor-mini-stats">
       <Stat label="成功打开样本" value={String(grouped.get('total')?.reduce((sum, item) => sum + item.samples, 0) ?? 0)} />
       <Stat label="其中首次恢复" value={String(grouped.get('first_restore_total')?.reduce((sum, item) => sum + item.samples, 0) ?? 0)} />

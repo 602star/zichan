@@ -32,9 +32,9 @@ export function LogWorkspaceNav({ current, query, navigate }: {
   return <nav className="zc-admin-workspace-nav zc-admin-log-nav" aria-label="日志与审计视图">
     {items.map((item) => {
       const path = `/${item.path}${windowQuery.size ? `?${windowQuery}` : ''}`;
-      return <a key={item.path} href={adminHref(basePath, path)} aria-current={current === item.path ? 'page' : undefined}
+      return <a key={item.path} href={adminHref(basePath, path)} title={item.description} aria-current={current === item.path ? 'page' : undefined}
         onClick={(event) => onClick(event, path)}>
-        <strong>{item.label}</strong><span>{item.description}</span>
+        <strong>{item.label}</strong>
       </a>;
     })}
   </nav>;

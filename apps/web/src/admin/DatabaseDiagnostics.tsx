@@ -5,7 +5,7 @@ import type { Overview, ResourcesPayload } from './types.js';
 import { adminIdempotencyKey } from './idempotency.js';
 import { UsageBar } from './MetricTile.js';
 import { toneForRatio } from './metric-series.js';
-import { Badge, Button, DataTable, Loading, Notice, Panel, Stat, bytes, canWrite, message, muted, row, useActionError, usePolling, useResource, when } from './ui.js';
+import { Badge, Button, DataTable, InfoDisclosure, Loading, Notice, Panel, Stat, bytes, canWrite, message, muted, row, useActionError, usePolling, useResource, when } from './ui.js';
 
 const ratioOf = (used: number | null | undefined, total: number | null | undefined) => used == null || !total ? null : used / total;
 
@@ -40,11 +40,19 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
   const totalScannedBytes = tables?.tables.reduce((sum, entry) => sum + entry.bytes, 0) ?? 0;
   return (<>
     <Loading loading={resources.loading} error={resources.error} stale={resources.stale} />
-    <div className="zc-admin-ops-provenance">SQLite · 来源：PRAGMA / 数据卷 · 采样：{when(resources.data?.sampledAt)}<Button onClick={resources.reload}>刷新数据库</Button></div>
+    <div className="zc-admin-ops-provenance" role="status">
+      <Badge tone={resources.stale ? 'warn' : 'muted'}>{resources.stale ? '数据过期' : resources.data ? 'PRAGMA 已更新' : '未采集'}</Badge>
+      <span>最近采样：{resources.data?.sampledAt ? new Date(resources.data.sampledAt).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集'}</span>
+      <Button onClick={resources.reload}>刷新</Button>
+      <InfoDisclosure label="口径与说明">
+        <p>数据来自 SQLite 常量时间 PRAGMA 与数据卷文件统计，完整采样时间：{when(resources.data?.sampledAt)}。</p>
+        <p>查询 P95、慢 SQL 和 BUSY / LOCKED 次数未接入统一 SQL 包装层，不用零代替未知。备份与恢复统一在“存储与备份”管理。</p>
+        <p>「可回收空间」是 SQLite 已释放但未归还给操作系统的页，回收需停服后执行 VACUUM；监控日志库已开启 auto_vacuum=incremental 会在清理后自动渐进回收。</p>
+      </InfoDisclosure>
+    </div>
     {actionError.error ? <Notice tone="bad">{actionError.error}</Notice> : null}
-    <Notice>查询 P95、慢 SQL 和 BUSY / LOCKED 次数未接入统一 SQL 包装层，不用零代替未知。备份与恢复统一在“存储与备份”管理。</Notice>
     <div className="zc-admin-resource-workspace">
-      <Panel title="主库状态（server.sqlite）" note="全部来自常量时间的 PRAGMA 读数，可以随页面一起刷新。"
+      <Panel title="主库状态（server.sqlite）"
         action={<div style={row}>
           <Button disabled={!writable} onClick={analyze}>重建查询计划统计</Button>
         </div>}>
@@ -87,10 +95,6 @@ export function DatabaseDiagnostics({ client, role, onJob, paused = false }: { c
         {walOver ? (
           <Notice tone="warn">WAL 文件（{bytes(wal)}）已超过配置上限（{bytes(walLimit)}）：通常意味着检查点没有完成，请确认没有长事务或长期只读连接占住快照。</Notice>
         ) : null}
-        <p style={muted}>
-          「可回收空间」是 SQLite 已释放但未归还给操作系统的页。它不是故障，只是磁盘占用偏高；回收需要停服后执行
-          <code> VACUUM</code>，因此后台不提供该按钮。
-        </p>
       </Panel>
 
       {obsDb ? (

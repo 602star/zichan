@@ -2,6 +2,14 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-20 — 精简管理后台顶部结构与口径说明（渐进披露）
+
+- **背景**：运维中心（请求分析、访问分析、打开性能、数据库、主机与采集任务）、运行监控与日志工作区在数据上方堆叠了 7 层元素（含双行标签副标题、时间范围长篇说明、重复的最后读取/响应/采样时间以及面板底部多段解释文字），导致首屏噪点过多。
+- **改动**：
+  - 共用层：`apps/web/src/admin/ui.tsx` 为 `PageHeader` 新增紧凑同行状态插槽 `meta` 与通用折叠组件 `InfoDisclosure`，并移除 `Loading` 独立打印的「最后读取」行；`WorkspaceTabs.tsx` 与 `LogWorkspaceNav.tsx` 改为清爽单行标签（副标题移至 `title` 提示）；`filters.tsx` 与 `TrendTimeRange.tsx` 移除顶行重复标签与默认摊开的长篇说明，新增 `extra` 同行扩展位。
+  - 页面层：统一收敛 `OperationsPage.tsx`、`TrafficPanel.tsx`、`StartupTimingPanel.tsx`、`DatabaseDiagnostics.tsx`、`MonitorPage.tsx`、`LogWorkspacePage.tsx` 的顶部为「单行页头 + 单行标签 + 单行时间/状态条」三层结构，重复时间去重，长篇口径与保留期说明收进 `InfoDisclosure`（默认折叠、按需展开）；`admin.css` 同步收紧间距并新增 `.zc-admin-disclosure` / `.zc-admin-subline`。
+- **验证**：`npm run typecheck -w @zichan/web` 与 `npm test -w @zichan/web` 全部通过。
+
 ## 2026-12-20 — 优化运行监控、请求分析与 SQLite 数据库页图表及宿主信息采集
 
 - **背景**：运行监控的趋势线只有折线和 3 档虚线网格，每条线单独取色，看不出数值大小；样本、均值、峰值散落在不同位置，数值卡与趋势图分离；同时缺少操作系统、CPU 型号与宿主负载字段，请求分析与 SQLite 数据库页也尚未同步新的可视化风格。

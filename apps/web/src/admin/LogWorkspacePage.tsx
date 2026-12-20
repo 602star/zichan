@@ -6,7 +6,7 @@ import { TrendTimeRange } from './TrendTimeRange.js';
 import { useFocusBoundary } from './focus-boundary.js';
 import { useBodyScrollLock } from '../ui/body-scroll-lock.js';
 import { SecurityEventsPage } from './SecurityEventsPage.js';
-import { Badge, Button, CopyValue, Field, FilterBar, Loading, Notice, PageHeader, Panel, Select, TextInput, usePolling, useResource, when } from './ui.js';
+import { Badge, Button, CopyValue, Field, FilterBar, InfoDisclosure, Loading, Notice, PageHeader, Panel, Select, TextInput, usePolling, useResource, when } from './ui.js';
 
 interface LogRecord { id: string; at: string; [key: string]: unknown }
 interface LogPage {
@@ -64,21 +64,27 @@ export function LogWorkspacePage({ client, category, query, navigate }: { client
     } catch (error) { setNotice(error instanceof Error ? error.message : String(error)); }
     finally { setExporting(false); }
   }
+  const sourceName = category === 'containers' ? '宿主机 Docker 快照' : category === 'login' ? 'SQLite 认证审计' : category === 'operations' ? 'SQLite 管理审计' : category === 'tasks' ? 'SQLite 任务记录' : category === 'access' ? 'SQLite 错误与慢请求' : 'SQLite 系统日志';
   return <>
-    <PageHeader title={definition.title} description={definition.description} actions={<>
-      <Button onClick={resource.reload}>刷新</Button>
-      <Button disabled={exporting || !rows.length} onClick={() => void download('json')}>导出 JSON</Button>
-      <Button disabled={exporting || !rows.length} onClick={() => void download('csv')}>导出 CSV</Button>
-    </>} />
+    <PageHeader
+      title={definition.title}
+      meta={<>
+        <Badge tone={resource.error || resource.stale || meta?.sourceState !== 'available' ? 'warn' : 'muted'}>{resource.error ? resource.stale ? '读取失败 · 旧数据' : '读取失败' : meta?.sourceState === 'stale' ? '宿主机快照过期' : meta?.sourceState === 'unconfigured' ? '未配置采集' : meta?.sourceState === 'error' ? '采集失败' : meta ? '已更新' : '读取中'}</Badge>
+        <span>{meta?.dataAsOf ? new Date(meta.dataAsOf).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集'}</span>
+        <InfoDisclosure label="来源与范围">
+          <p>来源：{sourceName} · 更新：{when(meta?.dataAsOf)} · 时区：{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+          {meta ? <p>窗口：{when(meta.from)} 至 {when(meta.until)}</p> : null}
+          {meta?.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+        </InfoDisclosure>
+      </>}
+      actions={<>
+        <Button onClick={resource.reload}>刷新</Button>
+        <Button disabled={exporting || !rows.length} onClick={() => void download('json')}>导出 JSON</Button>
+        <Button disabled={exporting || !rows.length} onClick={() => void download('csv')}>导出 CSV</Button>
+      </>}
+    />
     <LogWorkspaceNav current={navType[category]} query={query} navigate={navigate} />
     <Loading loading={resource.loading} error={resource.error} stale={resource.stale} />
-    <div className="zc-admin-log-provenance" role="status">
-      <Badge tone={resource.error || resource.stale || meta?.sourceState !== 'available' ? 'warn' : 'muted'}>{resource.error ? resource.stale ? '读取失败 · 旧数据' : '读取失败' : meta?.sourceState === 'stale' ? '宿主机快照过期' : meta?.sourceState === 'unconfigured' ? '未配置采集' : meta?.sourceState === 'error' ? '采集失败' : meta ? '查询已更新' : '等待读取'}</Badge>
-      <span>来源：{category === 'containers' ? '宿主机 Docker 快照' : category === 'login' ? 'SQLite 认证审计' : category === 'operations' ? 'SQLite 管理审计' : category === 'tasks' ? 'SQLite 任务记录' : category === 'access' ? 'SQLite 错误与慢请求' : 'SQLite 系统日志'}</span>
-      <span>更新：{meta?.dataAsOf ? new Date(meta.dataAsOf).toLocaleTimeString('zh-CN', { hour12: false }) : '未采集'}</span>
-      <span>{query.get('from') || query.get('until') ? '自定义时间' : ({ '1h': '近 1 小时', '24h': '近 24 小时', '7d': '近 7 天', '30d': '近 30 天', '90d': '近 90 天' }[query.get('range') ?? defaultRange])}</span>
-      <details><summary>来源与范围详情</summary><div><p>更新时间：{when(meta?.dataAsOf)} · 时区：{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>{meta ? <p>{when(meta.from)} 至 {when(meta.until)}</p> : null}{meta?.warnings.map((warning) => <p key={warning}>{warning}</p>)}</div></details>
-    </div>
     {meta?.sourceState === 'unconfigured' ? <Notice tone="warn">请在宿主机启用容器日志白名单采集，将 container-logs.json 通过数据卷提供给应用。</Notice> : meta?.sourceState === 'error' ? <Notice tone="bad">宿主机日志快照读取失败，请检查采集器后刷新重试。</Notice> : null}
     <FilterBar>
       <form onSubmit={(event) => { event.preventDefault(); update(draft); }}>
