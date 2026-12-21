@@ -383,14 +383,17 @@
   html[data-keyboard-open="true"] .zc-mobile-bottom-nav {
     display: none !important;
   }
-  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal) > .zc-dialog-head {
+  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal, .zc-quick-expense-dialog, .zc-calendar-editor, .zc-cost-opening) > .zc-dialog-head {
     padding: calc(4px + env(safe-area-inset-top)) var(--sp-4) 4px;
   }
-  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal) > .zc-dialog-foot {
+  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal, .zc-quick-expense-dialog, .zc-calendar-editor, .zc-cost-opening) > .zc-dialog-foot {
     display: none !important;
   }
-  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal) > .zc-dialog-body {
+  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal, .zc-quick-expense-dialog, .zc-calendar-editor, .zc-cost-opening) > .zc-dialog-body {
     padding-bottom: var(--sp-4);
+  }
+  html[data-keyboard-open="true"] :is(.zc-calendar-editor, .zc-cost-opening) {
+    max-height: var(--zc-vvh, 100dvh) !important;
   }
   html[data-keyboard-open="true"] .zc-page-content {
     padding-bottom: calc(24px + var(--zc-keyboard-inset, 0px));
@@ -407,7 +410,7 @@
 
   .zc-quick-expense-dialog {
     width: 100% !important;
-    max-height: min(90dvh, 760px) !important;
+    max-height: min(90dvh, var(--zc-vvh, 100dvh), 760px) !important;
     border-right: 0;
     border-bottom: 0;
     border-left: 0;
