@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-21 — 账户余额起点弹窗新增「直接重设起点」模式
+
+- **背景**：此前「修正余额起点」仅支持严格核对一致（差额必须为 `0`）的「从更早日期核算」前移流程；当用户在建账户时原起点日期或余额本身填错时，无法凑出零差额且无法直接修正。
+- **改动**：
+  - 数据库层：`packages/db/src/account-onboarding.ts` 新增 `previewResetOpeningBalance` 与 `applyResetOpeningBalance`，支持在无对账记录、无多币种冲突前提下直接重设余额起点并预览「当前账面余额 → 重设后预计余额（含变动额）」；`packages/db/src/repository.ts` 同步支持跨设备重放直接重设余额起点。
+  - 前端界面：`apps/web/src/ui/EarlierBalancePanel.tsx` 保留默认「核对一致前移」模式，新增「直接重设起点」切换按钮、重设效果预览与确认按钮；前移差额不为 0 时提示可切换直接重设。
+  - 测试：`packages/db/test/account-onboarding.test.ts` 补充直接重设余额起点、对账记录安全拦截及跨设备同步重放测试。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test -w @zichan/db -- test/account-onboarding.test.ts` 与 `npm run lint` 全部通过。
+
 ## 2026-12-20 — 优化用户「操作历史」列表可读性、双栏浏览与明细导出
 
 - **背景**：日常保存流水、物品及附件走 `runInAuditBatch`，导致操作历史列表满屏显示「批量操作 · 保存流水及附件 · 1 条变更」，不点进去看不出改了什么；桌面端查看详情时隐藏列表且变更嵌套在两层折叠中；导出 CSV/JSON 也缺少具体对象名与「改前 → 改后」明细。

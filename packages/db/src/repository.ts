@@ -2161,6 +2161,18 @@ export class SqlLedgerStore implements LedgerStore {
       await this.withValidatedRestore(['account:' + id], [], async (restore) => { await restore.accounts.put({ ...payload, id, createdAt: current.createdAt, updatedAt: current.updatedAt, version: current.version, isDeleted: false } as unknown as import('@zichan/core').Account); });
       return;
     }
+    if (type === 'account' && current && payload['isDeleted'] !== true && !payload['balanceCheckpoints']) {
+      const currentAccount = current as import('@zichan/core').Account;
+      const openingChanged = (['openingBalance', 'balanceStartAt', 'balanceStartDate'] as const)
+        .some((key) => payload[key] !== currentAccount[key]);
+      if (openingChanged && currentAccount.balanceStartAt && currentAccount.openingAssetId && payload['openingAssetId'] === currentAccount.openingAssetId && payload['kind'] === currentAccount.kind && payload['purpose'] === currentAccount.purpose) {
+        if ((await this.reconciliationSessions.list({ where: { accountId: id } })).length) throw new Error('同步的重设余额起点与本地对账记录冲突');
+        await this.withValidatedRestore(['account:' + id], [], async (restore) => {
+          await restore.accounts.put({ ...payload, id, createdAt: current.createdAt, updatedAt: current.updatedAt, version: current.version, isDeleted: false } as unknown as import('@zichan/core').Account);
+        });
+        return;
+      }
+    }
     if (type === 'account' && current && payload['isDeleted'] !== true) {
       const currentAccount = current as import('@zichan/core').Account;
       const nextKind = payload['kind'];

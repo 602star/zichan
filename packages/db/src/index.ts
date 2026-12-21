@@ -211,7 +211,7 @@ export {
   type IssueKind,
   type RecomputeResult,
 } from './doctor.js';
-export { ensureDefaultAccounts, createFundAccount, previewAccountAssignment, assignTransactionAccounts, previewEarlierBalance, applyEarlierBalance, type EarlierBalanceInput, type AccountAssignment } from './account-onboarding.js';
+export { ensureDefaultAccounts, createFundAccount, previewAccountAssignment, assignTransactionAccounts, previewEarlierBalance, applyEarlierBalance, previewResetOpeningBalance, applyResetOpeningBalance, type EarlierBalanceInput, type AccountAssignment } from './account-onboarding.js';
 
 export { normalizeIdentity, masterIdentity, duplicateMasterData, DuplicateMasterDataError } from './master-data-identity.js';
 

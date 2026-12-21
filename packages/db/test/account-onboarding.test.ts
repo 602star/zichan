@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { D, newId, accountOpeningPostings, accountTransactionPostings, computeBalances, type Account, type Transaction } from '@zichan/core';
 import { openLedger } from '../src/node.js';
-import { ensureDefaultAccounts, createFundAccount, saveAccountDetails, setDefaultTransactionAccounts, assignTransactionAccounts, previewAccountAssignment } from '../src/account-onboarding.js';
+import { ensureDefaultAccounts, createFundAccount, saveAccountDetails, setDefaultTransactionAccounts, assignTransactionAccounts, previewAccountAssignment, previewResetOpeningBalance, applyResetOpeningBalance } from '../src/account-onboarding.js';
 import { saveTransaction, previewReconciliation, exportLedger, restoreLedger } from '../src/services.js';
 
 const base = () => ({ id: newId(), createdAt: '', updatedAt: '', version: 1, isDeleted: false });
@@ -307,6 +307,69 @@ it('replays legacy default account kind and purpose migrations across sync witho
     expect(await remote.accounts.get(income.id)).toMatchObject({ kind: 'other', purpose: 'default_income' });
   } finally {
     await source.close();
+    await remote.close();
+  }
+});
+
+it('allows directly resetting a mistaken opening balance, blocks reconciled accounts, and syncs cleanly', async () => {
+  const { memoryCommitTransport, syncReplica } = await import('../src/sync.js');
+  const { store } = await setup();
+  const remote = await openLedger({ deviceId: 'remote-reset-opening-test' });
+  try {
+    const transport = memoryCommitTransport();
+    const account = await createFundAccount(store, {
+      account: {
+        ...fund('0'),
+        name: '闲鱼专项',
+        balanceStartDate: '2026-12-21',
+        balanceStartAt: '2026-12-21T00:00:00.000Z',
+      },
+    });
+    await saveTransaction(store, transaction('expense', '904.75', '2026-12-10', { accountId: account.id }));
+    await remote.adoptLedgerId(await store.getLedgerId());
+    await syncReplica(store, transport, 'memory');
+    await syncReplica(remote, transport, 'memory');
+
+    const input = {
+      accountId: account.id,
+      openingBalance: '0',
+      balanceStartDate: '2026-12-01',
+      balanceStartAt: '2026-11-30T16:00:00.000Z',
+    };
+    const preview = await previewResetOpeningBalance(store, input);
+    expect(preview.currentBalance).toBe('0');
+    expect(preview.projectedBalance).toBe('-904.75');
+    expect(preview.balanceDelta).toBe('-904.75');
+
+    const updated = await applyResetOpeningBalance(store, input, preview.signature);
+    expect(updated.balanceStartDate).toBe('2026-12-01');
+    expect(updated.openingBalance).toBe('0');
+    const bal = (await store.accountBalanceAggregates()).find((r) => r.accountId === account.id);
+    expect(bal?.amounts.reduce((sum, value) => sum.plus(value), D(0)).toString()).toBe('-904.75');
+
+    // Syncs to another device cleanly without tripping opening-balance mismatch.
+    await syncReplica(store, transport, 'memory');
+    const synced = await syncReplica(remote, transport, 'memory');
+    expect(synced).toMatchObject({ conflicts: 0, invalid: 0, pending: 0 });
+    expect((await remote.accounts.get(account.id))?.balanceStartDate).toBe('2026-12-01');
+
+    // Reconciled accounts stay protected.
+    await store.reconciliationSessions.put({
+      ...base(),
+      accountId: account.id,
+      assetId: 'CNY',
+      statementDate: '2026-12-21',
+      statementBalance: '0',
+      openingBalance: '0',
+      selectedTotal: '0',
+      clearedBalance: '0',
+      difference: '0',
+      status: 'closed',
+      closedAt: '2026-12-21T01:00:00.000Z',
+    });
+    await expect(previewResetOpeningBalance(store, input)).rejects.toThrow('已有对账记录');
+  } finally {
+    await store.close();
     await remote.close();
   }
 });

@@ -578,6 +578,8 @@
 .zc-reconciliation-note textarea { min-height: 80px; resize: vertical; }
 .zc-reconciliation-footer { border-top: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; align-items: center; padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); }
 .zc-reconciliation-footer > p { flex: 1 1 240px; margin: 0; }
+.zc-reconciliation-footer .zc-mobile-shortcuts { flex: 0 0 auto; justify-content: flex-end; }
+.zc-reconciliation-footer .zc-mobile-shortcuts > button { flex: 0 0 auto; white-space: nowrap; }
 .zc-workspace-editor.zc-reconciliation-modal > .zc-reconciliation-head { padding: 0 0 var(--sp-4); }
 .zc-workspace-editor.zc-reconciliation-modal > .zc-reconciliation-body { padding: var(--sp-5) 0; overflow: visible; }
 .zc-workspace-editor.zc-reconciliation-modal > .zc-reconciliation-footer { padding: var(--sp-4) 0 0; }

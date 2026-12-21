@@ -156,6 +156,82 @@ export async function applyEarlierBalance(store: SqlLedgerStore, input: EarlierB
   }, 'user', { undoable: false });
 }
 
+/** Preview a direct reset of an account's opening balance when the original start was entered incorrectly. */
+export async function previewResetOpeningBalance(store: SqlLedgerStore, input: EarlierBalanceInput) {
+  const account = await store.accounts.get(input.accountId);
+  if (!account || isLegacyExternalAccount(account) || !account.balanceStartAt || !account.openingAssetId) {
+    throw new Error('请选择已有余额起点的资金账户');
+  }
+  if (!Number.isFinite(Date.parse(input.balanceStartAt))) {
+    throw new Error('请填写有效的余额起点时间');
+  }
+  if ((await store.reconciliationSessions.list({ where: { accountId: account.id } })).length) {
+    throw new Error('该账户已有对账记录，请先按原流程撤销相关对账后再重设余额起点');
+  }
+  const next: Account = {
+    ...account,
+    openingBalance: D(input.openingBalance).toString(),
+    balanceStartAt: input.balanceStartAt,
+    balanceStartDate: input.balanceStartDate,
+    balanceCheckpoints: undefined,
+  };
+  const transactions = (await store.transactions.list()).filter(
+    (t) => t.recordState !== 'voided' && (t.accountId === account.id || t.transferAccountId === account.id),
+  );
+  let currentBalance = D(account.openingBalance ?? 0);
+  let projectedBalance = D(next.openingBalance!);
+  const updates: Transaction[] = [];
+  for (const t of transactions) {
+    const clean = t.balanceTimingAccountId === account.id ? { ...t, balanceTiming: undefined, balanceTimingAccountId: undefined } : t;
+    const newPostings = accountTransactionPostings(clean, [next]).filter((p) => p.accountId === account.id && p.assetId === account.openingAssetId);
+    const oldPostings = accountTransactionPostings(t, [account]).filter((p) => p.accountId === account.id && p.assetId === account.openingAssetId);
+    currentBalance = currentBalance.plus(oldPostings.reduce((sum, p) => sum.plus(p.amount), D(0)));
+    projectedBalance = projectedBalance.plus(newPostings.reduce((sum, p) => sum.plus(p.amount), D(0)));
+    const extraPostings = accountTransactionPostings(clean, [next]).filter((p) => p.accountId === account.id && p.assetId !== account.openingAssetId);
+    const oldExtra = accountTransactionPostings(t, [account]).filter((p) => p.accountId === account.id && p.assetId !== account.openingAssetId);
+    if (JSON.stringify(extraPostings) !== JSON.stringify(oldExtra)) {
+      throw new Error('这段历史涉及其他币种，请先核实各币种余额，暂不能重设单币种余额起点');
+    }
+    if (clean !== t) updates.push(clean);
+  }
+  const chains = await store.conversionChains.list();
+  for (const chain of chains) {
+    const aggregate = { chain, steps: await store.listStepsByChain(chain.id) };
+    const extra = (a: Account) => accountChainPostings(aggregate, [a]).filter((p) => p.accountId === account.id && p.assetId !== account.openingAssetId);
+    if (JSON.stringify(extra(next)) !== JSON.stringify(extra(account))) {
+      throw new Error('这段转换涉及其他币种，请先核实各币种余额，暂不能重设单币种余额起点');
+    }
+    for (const posting of accountChainPostings(aggregate, [account]).filter((p) => p.accountId === account.id && p.assetId === account.openingAssetId)) {
+      currentBalance = currentBalance.plus(posting.amount);
+    }
+    for (const posting of accountChainPostings(aggregate, [next]).filter((p) => p.accountId === account.id && p.assetId === account.openingAssetId)) {
+      projectedBalance = projectedBalance.plus(posting.amount);
+    }
+  }
+  const signature = JSON.stringify(['reset', account.version, input, transactions.map((t) => [t.id, t.version]), chains.map((c) => [c.id, c.version])]);
+  return {
+    account,
+    next,
+    updates,
+    currentBalance: currentBalance.toString(),
+    projectedBalance: projectedBalance.toString(),
+    balanceDelta: projectedBalance.minus(currentBalance).toString(),
+    signature,
+  };
+}
+
+export async function applyResetOpeningBalance(store: SqlLedgerStore, input: EarlierBalanceInput, expectedPreview: string) {
+  return store.runInAuditBatch('直接重设账户余额起点', async (tx) => {
+    const preview = await previewResetOpeningBalance(tx, input);
+    if (preview.signature !== expectedPreview) throw new Error('账户或记录已变化，请重新预览');
+    return tx.withValidatedRestore(['account:' + preview.next.id], [], async (restore) => {
+      const saved = await restore.accounts.put(preview.next);
+      for (const transaction of preview.updates) await saveTransactionAggregate(restore, { transaction, expectedVersion: transaction.version });
+      return saved;
+    });
+  }, 'user', { undoable: false });
+}
+
 
 /** Account metadata and default directions commit together; balance origins are preserved. */
 export async function saveAccountDetails(store: SqlLedgerStore, input: { account: Account; defaultExpense: boolean; defaultIncome: boolean; expectedSettingVersion?: number }): Promise<Account> {
