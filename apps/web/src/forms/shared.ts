@@ -11,6 +11,7 @@ import {
 } from '@zichan/core';
 import type { Snapshot } from '../db/snapshot.js';
 import type { FieldDef } from '../ui/EntityFormModal.js';
+import { formatAssetLabel } from '../assetPresets.js';
 import { moduleCurrencyId } from '../currencyPreferences.js';
 import type { AttachmentDraftData } from '../db/attachment-storage.js';
 
@@ -63,10 +64,10 @@ export const categoryPickerPreference = (s: Snapshot) => ({ categoryShowHiddenDe
 /** Asset options with the settlement currency first, so new forms default to it. */
 export const settlementOpts = (s: Snapshot, preferredId = s.setting?.baseCurrencyAssetId) => {
   const baseId = preferredId;
-  const all = s.assets.filter((a) => !a.isDeleted);
+  const all = s.assets.filter((a) => !a.isDeleted && ((a.isActive !== false && !a.mergedIntoId) || a.id === baseId));
   return [...all]
     .sort((a, b) => (b.id === baseId ? 1 : 0) - (a.id === baseId ? 1 : 0))
-    .map((a) => ({ value: a.id, label: a.code }));
+    .map((a) => ({ value: a.id, label: formatAssetLabel(a), code: a.code, name: a.name }));
 };
 export const gameOpts = (s: Snapshot) => s.games.filter((g) => !g.isDeleted && g.isActive !== false && !g.mergedIntoId).map((g) => ({ value: g.id, label: g.name }));
 export const seasonOpts = (s: Snapshot, gameId?: string) => s.seasons.filter((x) => !x.isDeleted && !x.archivedAt && !x.mergedIntoId && (!gameId || x.gameId === gameId)).map((x) => ({ value: x.id, label: formatGameSeasonLabel(x) }));

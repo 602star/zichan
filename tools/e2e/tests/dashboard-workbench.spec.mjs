@@ -14,7 +14,7 @@ test('workbench sheets show real pending bills, card dates and recent entries wi
   let form = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
   await form.getByRole('combobox', { name: '账户类型', exact: true }).selectOption('credit_card');
   await form.getByLabel('账户名称', { exact: true }).fill('生活信用卡');
-  await form.getByLabel('当前余额', { exact: true }).fill('-500');
+  await form.getByLabel('起始余额', { exact: true }).fill('-500');
   await form.getByLabel('账单日', { exact: true }).fill('10');
   await form.getByLabel('还款日', { exact: true }).fill('18');
   await form.getByRole('button', { name: '保存并开始使用', exact: true }).click();

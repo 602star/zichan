@@ -95,9 +95,9 @@ export function EarlierBalancePanel({ store, account, setting, onSaved, onClose 
       <p className="zc-meta">仅在原余额起点日期或金额本身填写有误时使用。确认后会直接覆盖原起点，按新起点重新累计账户余额；已有对账记录的账户需先撤销对账。</p>
     )}
     <LocalDateTimeInput
-      label={mode === 'earlier' ? '更早的余额截至时间' : '新的余额截至时间'}
-      dateLabel={mode === 'earlier' ? '更早的余额日期' : '新的余额日期'}
-      timeLabel={mode === 'earlier' ? '更早的余额时间' : '新的余额时间'}
+      label={mode === 'earlier' ? '更早的起始时间' : '新的起始时间'}
+      dateLabel={mode === 'earlier' ? '更早的起始日期' : '新的起始日期'}
+      timeLabel={mode === 'earlier' ? '更早的起始时间' : '新的起始时间'}
       value={at}
       disabled={busy}
       onChange={(next) => { setAt(next); clearPreview(); }}

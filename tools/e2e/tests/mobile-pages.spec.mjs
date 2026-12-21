@@ -188,8 +188,8 @@ test('accounts, budgets, bills and conversion review connect to the ledger', asy
   await page.getByRole('button', { name: '+ 添加账户', exact: true }).click();
   let form = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
   await form.getByLabel('账户名称', { exact: true }).fill('日常钱包');
-  await form.getByLabel('当前余额', { exact: true }).fill('100');
-  await select(page, form, '币种', 'CNY');
+  await form.getByLabel('起始余额', { exact: true }).fill('100');
+  await select(page, form, '币种', 'CNY · 人民币');
   await form.getByRole('button', { name: '保存并开始使用', exact: true }).click();
   await expect(form).toBeHidden();
   await go(page, 'assets');

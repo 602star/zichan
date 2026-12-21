@@ -66,7 +66,8 @@ import {
   type SafetyState,
 } from '../db/safety.js';
 import { moduleCurrencyId, moduleCurrencyPatch, type CurrencyModule } from '../currencyPreferences.js';
-import { ASSET_PRESETS, ASSET_PRESET_GROUPS, ensureAssetPreset } from '../assetPresets.js';
+import { ensureAssetPreset, formatAssetLabel, type AssetPresetCode } from '../assetPresets.js';
+import { AssetPicker } from '../ui/AssetPicker.js';
 import { importPortableLedger } from '../db/portable-backup.js';
 import { reconcileAttachmentStorage } from '../db/attachment-storage.js';
 import { checkAllAttachmentFiles, cleanupAllTestTransactions } from '../db/settings-maintenance.js';
@@ -249,21 +250,25 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
     setBaseSymbol(a?.symbol ?? a?.code ?? '£');
   }
 
+  async function onBaseCurrencyPreset(code: AssetPresetCode) {
+    const { asset } = await ensureAssetPreset(store, code);
+    await saveSetting({ baseCurrencyAssetId: asset.id }, { label: '调整全局默认货币' });
+    setBaseSymbol(asset.symbol ?? asset.code ?? '£');
+  }
+
   async function onModuleCurrency(module: CurrencyModule, assetId: string) {
-    const prefix = '__add_asset_preset__:';
-    if (module !== 'transaction' || !assetId.startsWith(prefix)) {
-      await saveSetting(moduleCurrencyPatch(module, assetId), { label: '调整模块默认货币' });
-      return;
-    }
-    const preset = ASSET_PRESETS.find((row) => row.code === assetId.slice(prefix.length));
-    if (!preset) return;
+    await saveSetting(moduleCurrencyPatch(module, assetId), { label: '调整模块默认货币' });
+  }
+
+  async function onModuleCurrencyPreset(module: CurrencyModule, code: AssetPresetCode) {
     setCurrencyPresetBusy(true);
     setCurrencyPresetError('');
     try {
-      const { asset } = await ensureAssetPreset(store, preset.code);
-      await saveSetting(moduleCurrencyPatch(module, asset.id), { label: '调整日常记账默认币种' });
+      const { asset } = await ensureAssetPreset(store, code);
+      await saveSetting(moduleCurrencyPatch(module, asset.id), { label: module === 'transaction' ? '调整日常记账默认币种' : '调整模块默认货币' });
     } catch (cause) {
       setCurrencyPresetError(cause instanceof Error ? cause.message : '添加默认币种失败，请重试');
+      throw cause;
     } finally {
       setCurrencyPresetBusy(false);
     }
@@ -692,11 +697,16 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
             <div className="zc-settings-grid">
               <div className="zc-field">
                 <label className="zc-label" htmlFor="zc-setting-base-currency">全局报表币种</label>
-                <select id="zc-setting-base-currency" aria-label="全局报表币种" className="zc-select" value={setting?.baseCurrencyAssetId ?? base?.id ?? ''} onChange={(e) => onBaseCurrency(e.target.value)}>
-                  {snap.assets.filter((a) => !a.isDeleted).map((a) => (
-                    <option key={a.id} value={a.id}>{a.code} · {a.name}</option>
-                  ))}
-                </select>
+                <AssetPicker
+                  id="zc-setting-base-currency"
+                  label="全局报表币种"
+                  value={setting?.baseCurrencyAssetId ?? base?.id ?? ''}
+                  options={snap.assets.filter((a) => !a.isDeleted && a.isActive !== false && !a.mergedIntoId).map((a) => ({
+                    value: a.id, code: a.code, name: a.name, label: formatAssetLabel(a),
+                  }))}
+                  onChange={(next) => void onBaseCurrency(next)}
+                  onAddAssetPreset={onBaseCurrencyPreset}
+                />
               </div>
               {([
                 ['transaction', '日常记账默认币种'],
@@ -711,17 +721,19 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
                 return (
                   <div key={module} className={`zc-field${module === 'transaction' ? '' : ' zc-settings-advanced-field'}`}>
                     <label className="zc-label" htmlFor={`zc-setting-currency-${module}`}>{label}</label>
-                    <select id={`zc-setting-currency-${module}`} aria-label={label} className="zc-select" value={fieldValue ?? ''} disabled={module === 'transaction' && currencyPresetBusy} onChange={(e) => void onModuleCurrency(module, e.target.value)}>
-                      <option value="">沿用全局 · {snap.assets.find((a) => a.id === moduleCurrencyId(setting, module))?.code ?? '未设置'}</option>
-                      {snap.assets.filter((a) => !a.isDeleted).map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
-                      {module === 'transaction' && ASSET_PRESET_GROUPS.map((group) => {
-                        const presets = ASSET_PRESETS.filter((preset) => group.codes.includes(preset.code)
-                          && !snap.assets.some((asset) => !asset.isDeleted && asset.code.trim().toUpperCase() === preset.code));
-                        return presets.length ? <optgroup key={group.label} label={`添加${group.label}`}>
-                          {presets.map((preset) => <option key={preset.code} value={`__add_asset_preset__:${preset.code}`}>{preset.code} · {preset.name}</option>)}
-                        </optgroup> : null;
-                      })}
-                    </select>
+                    <AssetPicker
+                      id={`zc-setting-currency-${module}`}
+                      label={label}
+                      value={fieldValue ?? ''}
+                      disabled={currencyPresetBusy}
+                      allowEmpty
+                      emptyLabel={`沿用全局 · ${snap.assets.find((a) => a.id === moduleCurrencyId(setting, module))?.code ?? '未设置'}`}
+                      options={snap.assets.filter((a) => !a.isDeleted && a.isActive !== false && !a.mergedIntoId).map((a) => ({
+                        value: a.id, code: a.code, name: a.name, label: formatAssetLabel(a),
+                      }))}
+                      onChange={(next) => void onModuleCurrency(module, next)}
+                      onAddAssetPreset={(code) => onModuleCurrencyPreset(module, code)}
+                    />
                     {module === 'transaction' && currencyPresetError && <div role="alert" className="zc-meta zc-settings-meta-error">{currencyPresetError}</div>}
                   </div>
                 );

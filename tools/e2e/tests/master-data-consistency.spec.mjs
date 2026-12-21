@@ -62,7 +62,7 @@ test('account creation and editing preserve metadata, balance origin and default
   await expect(form.getByLabel('账户类型').locator('option')).toHaveCount(8);
   await form.getByLabel('账户类型').selectOption('game_platform');
   await form.getByLabel('账户名称').fill('游戏平台余额');
-  await form.getByLabel('当前余额').fill('200');
+  await form.getByLabel('起始余额').fill('200');
   await form.getByText('更多信息', { exact: true }).click();
   await form.getByLabel('平台', { exact: true }).fill('Steam');
   await form.getByLabel('备注', { exact: true }).fill('账户资料');

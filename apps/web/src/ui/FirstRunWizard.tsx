@@ -1,5 +1,6 @@
 import { accountSessionStorage } from '../account-storage.js';
-import { ValuePicker } from './ValuePicker.js';
+import { formatAssetLabel } from '../assetPresets.js';
+import { AssetPicker } from './AssetPicker.js';
 import { accountProtection } from '../account-protection.js';
 import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import type { Setting } from '@zichan/core';
@@ -174,14 +175,14 @@ export function FirstRunWizard({ store, onInitialized }: FirstRunWizardProps) {
       <section style={{ width: 'min(920px, 100%)', margin: '0 auto' }}>
         <h1 className="zc-first-run-title" style={{ margin: '10px 0' }}>你希望怎样开始记账？</h1>
         <p>先决定要不要分开记录银行卡、微信和支付宝。以后随时可以添加账户。</p>
-        <div className="zc-field"><label htmlFor="first-run-currency">记账币种</label><ValuePicker id="first-run-currency" label="记账币种" value={baseCurrencyCode} options={BASE_CURRENCY_CHOICES.map((currency) => ({ value: currency.code, label: `${currency.name}（${currency.code}）` }))} onChange={(value) => setBaseCurrencyCode(value as BaseCurrencyChoice['code'])} /></div>
+        <div className="zc-field"><label htmlFor="first-run-currency">记账币种</label><AssetPicker id="first-run-currency" label="记账币种" value={baseCurrencyCode} presetScope="none" options={BASE_CURRENCY_CHOICES.map((currency) => ({ value: currency.code, code: currency.code, name: currency.name, label: formatAssetLabel(currency) }))} onChange={(value) => setBaseCurrencyCode(value as BaseCurrencyChoice['code'])} /></div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18, marginTop: 24 }}>
           <section className="zc-first-run-option is-primary">
             <h2>先记收支</h2><p>看赚了多少、花在哪里。系统准备好默认收入、默认支出两个“其他”类型资金账户，你直接记金额和分类。</p><p className="zc-meta">不确定就先选这个。</p>
             <button disabled={busy} className="zc-btn zc-btn--primary" onClick={() => void complete(() => initializeEmptyLedger(store, { baseCurrencyCode, ledgerMode: 'spending' }), 'spending')}>{busy ? '正在创建…' : '开始记账'}</button>
           </section>
           <section className="zc-first-run-option">
-            <h2>分账户记账</h2><p>还想知道每张卡、每个钱包剩多少钱。在“账户”添加银行卡或钱包，填写余额与截至时间，设置默认收支账户，之后可以转账和核对账单。</p>
+            <h2>分账户记账</h2><p>还想知道每张卡、每个钱包剩多少钱。在“账户”添加银行卡或钱包，填写起始余额与起始时间，设置默认收支账户，之后可以转账和核对账单。</p>
             <button disabled={busy} className="zc-btn" onClick={() => void complete(() => initializeEmptyLedger(store, { baseCurrencyCode, ledgerMode: 'accounts' }), 'accounts')}>{busy ? '正在创建…' : '添加常用账户'}</button>
           </section>
         </div>

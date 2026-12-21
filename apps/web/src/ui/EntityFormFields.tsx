@@ -1,12 +1,13 @@
 import { Camera, Paperclip } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { type Category, type Payee } from '@zichan/core';
-import { ASSET_PRESETS, ASSET_PRESET_GROUPS, type AssetPresetCode } from '../assetPresets.js';
+import { type AssetPresetCode, type AssetPresetScope } from '../assetPresets.js';
 import { loadAttachmentContent } from '../attachment-content.js';
 import { type AttachmentDraftData } from '../db/attachment-storage.js';
 import { useStore } from '../db/store.js';
 import { barcodeScannerAvailable } from '../device-capabilities.js';
 import { sanitizeNumericInput } from '../form-number.js';
+import { AssetPicker } from './AssetPicker.js';
 import { AttachmentPreview } from './AttachmentPreview.js';
 import { CalendarDatePicker } from './CalendarDatePicker.js';
 import { CategoryPicker, type FieldOption } from './CategoryPicker.js';
@@ -66,8 +67,11 @@ export interface FieldDef {
   defaultValue?: string;
   resetWhen?: string[];
   singleOptionSummary?: boolean;
+  /** Render with the shared searchable, grouped AssetPicker. */
+  assetPicker?: boolean;
   /** Offer presets that are added to the ledger only when selected. */
   assetPresetOptions?: boolean;
+  assetPresetScope?: AssetPresetScope;
   checkboxValues?: { checked: string; unchecked: string; label: string };
   half?: boolean; // render at half width (two-column grid)
   /** Auto-grow textarea that starts at one line and blocks bare Enter newlines. */
@@ -109,46 +113,49 @@ export function FormField(props: {
   fileControl?: ReactNode;
 }) {
   const { f, values, fieldId, options, value, selectedValues, fileRows, set, readFiles, setFileRows, deviceBusy, runDeviceAction, error, hint } = props;
-  const [presetBusy, setPresetBusy] = useState(false);
-  const [presetError, setPresetError] = useState('');
   const binding = f.payeeBinding;
   const suffix = typeof f.suffix === 'function' ? f.suffix(values) : f.suffix;
   const payeeType = typeof binding?.type === 'function' ? binding.type(values) : binding?.type ?? values[binding?.typeKey ?? 'type'] ?? 'expense';
-  const availablePresetGroups = props.onAddAssetPreset ? ASSET_PRESET_GROUPS.map((group) => ({
-    label: group.label,
-    presets: ASSET_PRESETS.filter((preset) => group.codes.includes(preset.code)
-      && !options.some((option) => option.label.trim().toUpperCase() === preset.code)),
-  })).filter((group) => group.presets.length > 0) : [];
-  const chooseSelect = async (next: string) => {
-    const prefix = '__add_asset_preset__:';
-    if (!next.startsWith(prefix)) { setPresetError(''); set(f.key, next); return; }
-    const preset = ASSET_PRESETS.find((row) => row.code === next.slice(prefix.length));
-    if (!preset || !props.onAddAssetPreset) return;
-    setPresetBusy(true);
-    setPresetError('');
-    try { await props.onAddAssetPreset(preset.code); }
-    catch (cause) { setPresetError(cause instanceof Error ? cause.message : '添加币种失败，请重试'); }
-    finally { setPresetBusy(false); }
-  };
 
   const errorId = `${fieldId}-error`;
   const hintId = `${fieldId}-hint`;
-  const hasError = !!(error || presetError);
+  const hasError = !!error;
   const describedBy = [
     error ? errorId : undefined,
     !error && hint ? hintId : undefined,
   ].filter(Boolean).join(' ') || undefined;
 
   const isSingleSummary = f.type === 'select' && f.singleOptionSummary && options.length === 1;
+  const useAssetPicker = f.type === 'select' && (f.assetPicker || f.assetPresetOptions);
 
   return (
     <div className={`zc-form-field${hasError ? ' has-error' : ''}`} key={f.key} data-form-field={fieldId} style={{ gridColumn: f.half ? 'span 1' : 'span 2' }}>
       <label className={props.compactContext ? 'zc-sr-only' : 'zc-label'} htmlFor={fieldId}>{f.type === 'payee' && payeeType === 'income' ? '付款方' : f.label}{f.required && !isSingleSummary && <span style={{ color: 'var(--negative)', marginLeft: 3 }}>*</span>}</label>
-      {isSingleSummary ? <output id={fieldId} aria-label={f.label} className="zc-input zc-input--readonly">{options[0]!.label}</output> : f.type === 'select' ? (
-        <ValuePicker id={fieldId} name={f.key} label={f.label} required={f.required} disabled={presetBusy} invalid={hasError} describedBy={describedBy} value={value} onChange={(next) => void chooseSelect(next)} options={[
+      {isSingleSummary ? <output id={fieldId} aria-label={f.label} className="zc-input zc-input--readonly">{options[0]!.label}</output> : useAssetPicker ? (
+        <AssetPicker
+          id={fieldId}
+          name={f.key}
+          label={f.label}
+          required={f.required}
+          invalid={hasError}
+          describedBy={describedBy}
+          value={value}
+          allowEmpty={f.allowEmpty}
+          onChange={(next) => set(f.key, next)}
+          onAddAssetPreset={props.onAddAssetPreset}
+          presetScope={f.assetPresetScope ?? (props.onAddAssetPreset ? 'all' : 'none')}
+          options={options.map((option) => ({
+            value: option.value,
+            label: option.label,
+            code: option.code,
+            name: option.name,
+            group: option.groupName,
+          }))}
+        />
+      ) : f.type === 'select' ? (
+        <ValuePicker id={fieldId} name={f.key} label={f.label} required={f.required} invalid={hasError} describedBy={describedBy} value={value} onChange={(next) => set(f.key, next)} options={[
           ...(f.allowEmpty ? [{ value: '', label: '（无）' }] : []),
           ...options.map((option) => ({ value: option.value, label: option.label, group: option.groupName })),
-          ...availablePresetGroups.flatMap((group) => group.presets.map((preset) => ({ value: `__add_asset_preset__:${preset.code}`, label: `${preset.code} · ${preset.name}`, group: `添加${group.label}` }))),
         ]} />
       ) : f.type === 'icon' ? (
         <EntityIconEditor disabled={props.iconDisabled} id={fieldId} value={value} platformId={f.iconKind === 'payee' ? props.entityId : undefined} platformName={f.iconKind === 'payee' ? values.name : undefined}
@@ -319,7 +326,6 @@ export function FormField(props: {
         </div>
       )}
       {error && <div id={errorId} className="zc-entry-field-error" role="alert">{error}</div>}
-      {presetError && <div role="alert" className="zc-entry-field-error">{presetError}</div>}
       {!error && hint && <div id={hintId} className="zc-field-hint">{hint}</div>}
       {props.afterControl}
     </div>

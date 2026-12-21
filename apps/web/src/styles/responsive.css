@@ -632,6 +632,8 @@
 .zc-account-setup-fields > .zc-meta, .zc-account-setup-fields > .zc-account-balance-time { grid-column: 1 / -1; }
 .zc-account-credit-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); grid-column: 1 / -1; }
 .zc-account-credit-dates .zc-field { margin: 0; }
+.zc-account-opening-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-4); }
+.zc-account-active-toggle { display: inline-flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4); }
 .zc-account-default-choices { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--border); }
 .zc-account-setup details { margin-top: var(--sp-4); }
 @media (max-width: 767px) {

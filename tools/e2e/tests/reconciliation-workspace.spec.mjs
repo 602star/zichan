@@ -15,9 +15,9 @@ async function ownAccount(page, name, kind = 'bank') {
   const setup = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
   await setup.getByLabel('账户类型', { exact: true }).selectOption(kind);
   await setup.getByLabel('账户名称', { exact: true }).fill(name);
-  await setup.getByLabel('当前余额', { exact: true }).fill('0');
-  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), '2026-11-15');
-  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '08:00');
+  await setup.getByLabel('起始余额', { exact: true }).fill('0');
+  await fillDateTime(setup.getByLabel('起始日期', { exact: true }), '2026-11-15');
+  await fillDateTime(setup.getByLabel('起始时间', { exact: true }), '08:00');
   await setup.getByLabel('今后支出默认使用这个账户', { exact: true }).check();
   await setup.getByLabel('今后收入默认使用这个账户', { exact: true }).check();
   await setup.getByRole('button', { name: '保存并开始使用', exact: true }).click();
@@ -89,9 +89,9 @@ test('reconciliation explains outstanding postings, resets adjustment consent an
   await page.getByRole('button', { name: '添加银行卡 / 钱包', exact: true }).click();
   const setup = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
   await setup.getByLabel('账户名称', { exact: true }).fill('核对用钱包');
-  await setup.getByLabel('当前余额', { exact: true }).fill('1000');
-  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), '2026-11-15');
-  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '08:00');
+  await setup.getByLabel('起始余额', { exact: true }).fill('1000');
+  await fillDateTime(setup.getByLabel('起始日期', { exact: true }), '2026-11-15');
+  await fillDateTime(setup.getByLabel('起始时间', { exact: true }), '08:00');
   await setup.getByLabel('今后支出默认使用这个账户', { exact: true }).check();
   await setup.getByRole('button', { name: '保存并开始使用', exact: true }).click();
   await expect(setup).toBeHidden();

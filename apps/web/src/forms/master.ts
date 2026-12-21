@@ -89,7 +89,7 @@ export function priceMarkForm(snap: Snapshot): EntityFormSpec<PriceMark> {
     title: '价格',
     fields: [
       { key: 'assetId', label: '资产', type: 'select', half: true, options: opts, required: true },
-      { key: 'quoteAssetId', label: '计价币种', type: 'select', half: true, options: settlementOpts(snap), required: true },
+      { key: 'quoteAssetId', label: '计价币种', type: 'select', half: true, options: settlementOpts(snap), assetPicker: true, assetPresetOptions: true, required: true },
       { key: 'price', label: '价格', type: 'number', half: true, required: true },
       { key: 'date', label: '日期', type: 'date', half: true, defaultValue: asOf, required: true },
       { key: 'note', label: '备注', type: 'text', half: true },
@@ -112,8 +112,8 @@ export function dcaPlanForm(snap: Snapshot): EntityFormSpec<DcaPlan> {
     moreInitiallyOpen: false,
     fields: [
       { key: 'name', label: '名称', type: 'text', half: true, placeholder: '如 BTC 每周定投', required: true },
-      { key: 'targetAssetId', label: '目标资产', type: 'select', half: true, options: targetAssetOpts, assetPresetOptions: true, required: true, hint: '下拉可直接启用常用加密/外币预设；基金或 ETF 可先点「新建资产」。' },
-      { key: 'baseCurrencyAssetId', label: '投入币种', type: 'select', half: true, options: settlementOpts(snap, investmentCurrencyId), assetPresetOptions: true, defaultValue: investmentCurrencyId, required: true },
+      { key: 'targetAssetId', label: '目标资产', type: 'select', half: true, options: targetAssetOpts, assetPicker: true, assetPresetOptions: true, required: true, hint: '下拉可直接启用常用加密/外币预设；基金或 ETF 可先点「新建资产」。' },
+      { key: 'baseCurrencyAssetId', label: '投入币种', type: 'select', half: true, options: settlementOpts(snap, investmentCurrencyId), assetPicker: true, assetPresetOptions: true, defaultValue: investmentCurrencyId, required: true },
       { key: 'plannedAmount', label: '每期计划金额', type: 'number', half: true, required: true,
         placeholder: '0.00，支持如 1000-50',
         hint: (v) => amountExpressionHint(v.plannedAmount) },
@@ -267,7 +267,7 @@ export function transactionTemplateForm(snap: Snapshot, options: LedgerFormOptio
       { key: 'amount', label: '常用金额', type: 'number', half: true,
         placeholder: '0.00，支持如 20-1.37',
         hint: (v) => amountExpressionHint(v.amount, { inflow: v.type === 'income' }) },
-      { key: 'assetId', label: '币种', type: 'select', half: true, defaultValue: defaultSettlementAssetId(snap), options: settlementOpts(snap), allowEmpty: true },
+      { key: 'assetId', label: '币种', type: 'select', half: true, defaultValue: defaultSettlementAssetId(snap), options: settlementOpts(snap), assetPicker: true, assetPresetOptions: true, allowEmpty: true },
       ...accountFields,
       ...payeeFields(snap),
       { key: 'tagIds', label: '标签', type: 'tags', options: snap.transactionTags.filter((t) => !t.isDeleted).map((t) => ({ value: t.id, label: t.groupName ? `${t.groupName} / ${t.name}` : t.name, name: t.name, groupName: t.groupName, inactive: !t.isActive })) },

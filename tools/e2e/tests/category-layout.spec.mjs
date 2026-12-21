@@ -37,7 +37,7 @@ test.describe('touch category selection', () => {
     await expect(entry.getByLabel(/^币种/)).toBeHidden();
     await entry.getByRole('button', { name: '字段模式：完整', exact: true }).click();
     await expect(entry.getByLabel(/^币种/)).toBeVisible();
-    await selectValue(page, entry.getByLabel(/^币种/), '__add_asset_preset__:USD', /USD · 美元$/);
+    await selectValue(page, entry.getByLabel(/^币种/), '__add_asset_preset__:USD', /^USD · 美元/);
     await expect(entry.getByLabel('当前币种')).toHaveText('美元');
     await expect(entry.getByLabel(/^币种/)).toContainText('USD');
     await entry.getByLabel(/^分类/).click();
@@ -61,8 +61,8 @@ test.describe('touch category selection', () => {
     await page.getByRole('button', { name: '记账', exact: true }).click();
     const currency = page.getByLabel('日常记账默认币种');
     await expect(currency).toBeVisible();
-    await currency.selectOption('__add_asset_preset__:USD');
-    await expect(currency.locator('option:checked')).toHaveText('USD · 美元');
+    await selectValue(page, currency, '__add_asset_preset__:USD', /^USD · 美元/);
+    await expect(currency).toContainText('USD · 美元');
     await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: /流水|收支/ }).click();
     await page.getByRole('button', { name: '快速记账' }).click();
     await expect(page.getByRole('dialog', { name: '新增 · 日常收支' }).getByLabel('当前币种')).toHaveText('美元');

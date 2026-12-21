@@ -20,32 +20,32 @@ for (const device of [
       await page.getByRole('button', { name: device.hasTouch ? '+ 添加账户' : '添加银行卡 / 钱包', exact: true }).click();
       const form = page.getByRole('dialog', { name: '添加银行卡或钱包', exact: true });
       await form.getByLabel('账户名称', { exact: true }).fill('日期适配钱包');
-      await form.getByLabel('当前余额', { exact: true }).fill('100');
-      const date = form.getByLabel('余额日期', { exact: true });
-      const time = form.getByLabel('余额时间', { exact: true });
-      const openTime = () => device.hasTouch ? time.click() : form.getByRole('button', { name: '选择余额时间', exact: true }).click();
+      await form.getByLabel('起始余额', { exact: true }).fill('100');
+      const date = form.getByLabel('起始日期', { exact: true });
+      const time = form.getByLabel('起始时间', { exact: true });
+      const openTime = () => device.hasTouch ? time.click() : form.getByRole('button', { name: '选择起始时间', exact: true }).click();
       if (!device.hasTouch) {
         await fillDateTime(time, '10:20:30');
         await time.click();
-        await expect(page.getByRole('dialog', { name: '选择余额时间', exact: true })).toBeHidden();
+        await expect(page.getByRole('dialog', { name: '选择起始时间', exact: true })).toBeHidden();
         await expectDateTimeValue(time, '10:20:30');
       }
       await openTime();
-      let picker = page.getByRole('dialog', { name: '选择余额时间', exact: true });
+      let picker = page.getByRole('dialog', { name: '选择起始时间', exact: true });
       await picker.getByRole('button', { name: '12时', exact: true }).click();
       await picker.getByRole('button', { name: '34分', exact: true }).click();
       await picker.getByRole('button', { name: '56秒', exact: true }).click();
       await page.screenshot({ path: testInfo.outputPath('balance-time.png') });
       await picker.getByRole('button', { name: '确定时间', exact: true }).click();
       if (device.hasTouch) await expectDateTimeFocused(time);
-      else await expect(form.getByRole('button', { name: '选择余额时间', exact: true })).toBeFocused();
+      else await expect(form.getByRole('button', { name: '选择起始时间', exact: true })).toBeFocused();
       if (device.hasTouch) await date.click();
-      else await form.getByRole('button', { name: '选择余额日期', exact: true }).click();
-      picker = page.getByRole('dialog', { name: '选择余额日期', exact: true });
+      else await form.getByRole('button', { name: '选择起始日期', exact: true }).click();
+      picker = page.getByRole('dialog', { name: '选择起始日期', exact: true });
       await picker.getByRole('button', { name: '昨天', exact: true }).click();
       await picker.getByRole('button', { name: /^确定日期/ }).click();
       await openTime();
-      picker = page.getByRole('dialog', { name: '选择余额时间', exact: true });
+      picker = page.getByRole('dialog', { name: '选择起始时间', exact: true });
       await expect(picker.locator('output')).toHaveText('12:34:56');
       await picker.getByRole('button', { name: '取消', exact: true }).click();
       if (!device.hasTouch) {

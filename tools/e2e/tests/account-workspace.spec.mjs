@@ -10,11 +10,10 @@ const detail = (page) => page.locator('.zc-account-workspace-detail');
 
 async function choose(page, scope, label, choice) {
   const control = scope.getByRole('combobox', { name: label, exact: true });
-  await expect(control).toHaveJSProperty('tagName', page.viewportSize().width < 768 ? 'BUTTON' : 'SELECT');
   if (await control.evaluate((node) => node.tagName) === 'SELECT') await control.selectOption({ label: choice });
   else {
     await control.click();
-    await page.getByRole('dialog').last().getByRole('option', { name: choice, exact: true }).click();
+    await page.getByRole('dialog').last().getByRole('option', { name: choice, exact: typeof choice === 'string' }).click();
   }
 }
 
@@ -24,9 +23,9 @@ async function addAccount(page, name, amount, kind = 'bank') {
   await expect(form).toHaveAttribute('aria-modal', 'false');
   await form.getByRole('combobox', { name: '账户类型', exact: true }).selectOption(kind);
   await form.getByLabel('账户名称', { exact: true }).fill(name);
-  await form.getByLabel('当前余额', { exact: true }).fill(amount);
-  await fillDateTime(form.getByLabel('余额日期', { exact: true }), '2026-11-15');
-  await fillDateTime(form.getByLabel('余额时间', { exact: true }), '08:00');
+  await form.getByLabel('起始余额', { exact: true }).fill(amount);
+  await fillDateTime(form.getByLabel('起始日期', { exact: true }), '2026-11-15');
+  await fillDateTime(form.getByLabel('起始时间', { exact: true }), '08:00');
   await form.getByRole('button', { name: '保存并开始使用', exact: true }).click();
   await expect(form).toBeHidden();
 }
@@ -187,7 +186,7 @@ test('seeded accounts keep editing and transfers while only their reconciliation
   await entry.getByLabel(/^类型/).selectOption('transfer');
   await choose(page, entry, '收付款账户', '默认支出账户');
   await choose(page, entry, '转入账户', '默认收入账户');
-  await choose(page, entry, '转入币种', 'CNY');
+  await choose(page, entry, '转入币种', /^CNY/);
   await entry.getByLabel(/^金额/).fill('5');
   await entry.getByLabel(/^转入金额/).fill('5');
   await entry.getByLabel('描述', { exact: true }).fill('普通账户间转账');

@@ -13,6 +13,7 @@ export interface FieldOption {
   color?: string;
   value: string;
   label: string;
+  code?: string;
   /**
    * 分类选项自带的结构：自己的名字与父级名（见 `@zichan/core` 的 `CategoryOption`）。
    *

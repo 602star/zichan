@@ -51,6 +51,32 @@ export const FEATURED_ASSET_PRESET_CODES: readonly AssetPresetCode[] = [
   'USD', 'HKD', 'EUR', 'USDT', 'USDC', 'BTC', 'ETH', 'SOL',
 ];
 
+export type AssetPresetScope = 'none' | 'fiat' | 'all';
+
+export function formatAssetLabel(asset: { code: string; name?: string }): string {
+  const code = asset.code.trim();
+  const name = asset.name?.trim() ?? '';
+  if (!name || name.toUpperCase() === code.toUpperCase()) return code;
+  return `${code} · ${name}`;
+}
+
+export function assetPresetGroupsForScope(
+  scope: AssetPresetScope,
+  existingCodes: readonly string[],
+): { label: string; presets: AssetPreset[] }[] {
+  if (scope === 'none') return [];
+  const existing = new Set(existingCodes.map((code) => code.trim().toUpperCase()).filter(Boolean));
+  const groups = scope === 'fiat'
+    ? ASSET_PRESET_GROUPS.filter((group) => group.label === '法币')
+    : ASSET_PRESET_GROUPS;
+  return groups
+    .map((group) => ({
+      label: group.label,
+      presets: ASSET_PRESETS.filter((preset) => group.codes.includes(preset.code) && !existing.has(preset.code)),
+    }))
+    .filter((group) => group.presets.length > 0);
+}
+
 export function assetPreset(code: AssetPresetCode): AssetPreset {
   const preset = ASSET_PRESETS.find((row) => row.code === code);
   if (!preset) throw new Error(`不支持的常用资产：${code}`);

@@ -238,7 +238,7 @@ export function fixedAssetForm(snap: Snapshot, attachments: Attachment[] = [], p
       { key: 'purchaseAmount', label: '购买金额', type: 'number', half: true, defaultValue: '0', required: true,
         placeholder: '0.00，支持如 200-10-4',
         hint: (v) => fixedAmountExpressionHint(v.purchaseAmount, false) },
-      { key: 'baseCurrencyAssetId', label: '记账币种', type: 'select', half: true, options: currencyOptions, required: true },
+      { key: 'baseCurrencyAssetId', label: '记账币种', type: 'select', half: true, options: currencyOptions, assetPicker: true, assetPresetOptions: true, required: true },
       { key: 'storageLocationId', label: '存放位置', type: 'select', half: true, allowEmpty: true, options: workspace.locations.filter((row) => !row.archived).map((row) => ({ value: row.id, label: fixedLocationPath(workspace.locations, row.id) })), hint: '在物品页“管理位置”中添加卧室、厨房或更细的位置。' },
       { key: 'status', label: '使用状态', type: 'select', half: true,
         options: (values) => FIXED_STATUS.filter((option) => option.value === 'active' || option.value === 'stored' || option.value === values.status),

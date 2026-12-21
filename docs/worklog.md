@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-21 — 统一全站可搜索分组币种选择器并优化账户余额起点表单
+
+- **背景**：全站存在四套不同实现的币种选择控件，桌面端 `ValuePicker` 丢失分组、已启用资产仅显示代码而预设资产带中文名且存在 `XRP · XRP` 重复文案、添加账户无法直接启用预设外币；同时新建账户表单中「余额截至 / 当前余额」与全站「起始余额 / 余额起点」术语不一致，编辑账户弹窗中的「修正余额起点」按钮与上方下拉框焦点框及币种文字存在遮挡。
+- **改动**：
+  - 统一币种选择器：新增 `apps/web/src/ui/AssetPicker.tsx`、`formatAssetLabel` 与 `assetPresetGroupsForScope`（`apps/web/src/assetPresets.ts`），桌面端锚定弹出可搜索分组面板、移动端使用 `ActionSheet`，按 `已启用` 与 `添加法币 / 稳定币 / 加密资产 / Meme 币` 分组，按 `code` 严格去重并消除重复名称；接入账户新建、通用表单（收支/转账/预算/模板/物品/游戏/价格/定投/周期计划）、快速记一笔、设置页及首次引导。
+  - 账户表单文案与布局：`AccountSetupPanel.tsx`、`EarlierBalancePanel.tsx` 与引导文案统一使用「起始余额 / 起始时间」；为编辑账户的余额起点行与启用复选框补充 flex 间距（`.zc-account-opening-summary`、`.zc-account-active-toggle`）修复遮挡问题。
+  - 测试：新增 `apps/web/test/asset-picker-helpers.test.ts`，同步更新受影响的 Playwright E2E 选择器。
+- **验证**：`npm run typecheck` 与 `npm test -w @zichan/web`（151 个测试文件、1124 项测试）全部通过。
+
 ## 2026-12-21 — 升级标签选择器为展开式可搜索面板
 
 - **背景**：`TagPicker` 原先常驻平铺最多 20 个标签按钮，未聚焦时也会撑高表单，且超过 20 个后只能搜索，交互与「商家 / 平台」不一致。

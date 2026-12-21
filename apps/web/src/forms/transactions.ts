@@ -52,7 +52,7 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
       visibleWhen: (v) => { const a = snap.accounts.find((a) => a.id === v.accountId); return !!a?.balanceStartAt && a.openingAssetId === v.assetId && accountBalanceTiming(a, { date: v.date ?? '', time: v.time || undefined, timezone: v.timezone || undefined }) === 'unknown'; },
       hint: '旧记录时间不够精确时，请确认是否已经包含在填写的余额中。', lockedVisible: true },
     { key: 'transferAccountId', label: '转入账户', type: 'select', half: true, options: snap.accounts.filter((a) => !isLegacyExternalAccount(a) && a.isActive !== false).map((a) => ({ value: a.id, label: a.name })), allowEmpty: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
-    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap), allowEmpty: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
+    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap), assetPicker: true, assetPresetOptions: true, allowEmpty: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
     { key: 'transferAmount', label: '转入金额', type: 'number', half: true, required: true, lockedVisible: true, visibleWhen: (v) => v.type === 'transfer' },
   ] : [];
   const accountOptionalFields: FieldDef[] = usesAccounts ? [
@@ -151,7 +151,7 @@ export function transactionForm(snap: Snapshot, options: LedgerFormOptions = {})
       { key: 'refundAllocationDrafts', label: '指定退款项目金额', type: 'allocation', options: refundAllocationOptions, lockedVisible: true, hidden: expenseOnly, visibleWhen: (v) => v.type === 'refund' && v.refundAllocationMode === 'specified' },
       { key: 'description', label: '描述', type: 'textarea', singleLine: true, placeholder: '如午餐、工资、房租（选填）', lockedVisible: true },
       { key: 'attachmentDrafts', label: '附件 / 图片', type: 'file', accept: 'image/*,application/pdf', multiple: true, capture: 'environment', lockedVisible: true },
-      { key: 'assetId', label: '币种', type: 'select', half: true, options: settlementOpts(snap), assetPresetOptions: true, defaultValue: defaultAssetId, section: 'more', keepInMore: true, lockedVisible: true, required: true },
+      { key: 'assetId', label: '币种', type: 'select', half: true, options: settlementOpts(snap), assetPicker: true, assetPresetOptions: true, defaultValue: defaultAssetId, section: 'more', keepInMore: true, lockedVisible: true, required: true },
       ...payeeFields(snap, 'payeeId', 'merchant', { half: true, section: 'more' }),
       { key: 'tagIds', label: '标签', type: 'tags', half: true, options: snap.transactionTags.filter((t) => !t.isDeleted).map((t) => ({ value: t.id, label: t.groupName ? `${t.groupName} / ${t.name}` : t.name, name: t.name, groupName: t.groupName, inactive: !t.isActive })), section: 'more' },
       { key: 'locationId', label: '地点', type: 'location', half: true, relatedValueKeys: ['locationName', 'latitude', 'longitude'], options: locationOpts(snap), section: 'more', deviceAction: 'current-location' },
@@ -355,7 +355,7 @@ export function budgetCategoryForm(snap: Snapshot, selectedMonth = currentDate()
       { key: 'plannedAmount', label: '预算金额', type: 'number', half: true, required: true,
         placeholder: '0.00，支持如 3000-500',
         hint: (v) => amountExpressionHint(v.plannedAmount) },
-      { key: 'assetId', label: '预算币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap, defaultAssetId), required: true },
+      { key: 'assetId', label: '预算币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap, defaultAssetId), assetPicker: true, assetPresetOptions: true, required: true },
       { key: 'rolloverMode', label: '结转方式', type: 'select', half: true, options: [
         { value: 'none', label: '不结转' },
         { value: 'positive_only', label: '仅结余结转' },
@@ -384,7 +384,7 @@ export function scheduledTransactionForm(snap: Snapshot, options: LedgerFormOpti
   const accountFields: FieldDef[] = usesAccounts ? [
     { key: 'linkAccount', label: '关联资金账户（可选）', type: 'checkbox', half: true, defaultValue: 'false', visibleWhen: (v) => v.type !== 'transfer', hint: '不使用账户系统也可以保存和处理账单。' },
     { key: 'accountId', label: '账户', type: 'select', half: true, resetWhen: ['type'], options: (v) => directionAccountOpts(snap, v.type ?? 'expense'), allowEmpty: true, visibleWhen: (v) => v.linkAccount === 'true' || v.type === 'transfer' },
-    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap), allowEmpty: true, visibleWhen: (v) => v.type === 'transfer' },
+    { key: 'transferAssetId', label: '转入币种', type: 'select', half: true, defaultValue: defaultAssetId, options: settlementOpts(snap), assetPicker: true, assetPresetOptions: true, allowEmpty: true, visibleWhen: (v) => v.type === 'transfer' },
     { key: 'transferAccountId', label: '转入账户', type: 'select', half: true, options: directionAccountOpts(snap, 'transfer'), allowEmpty: true, visibleWhen: (v) => v.type === 'transfer' },
     { key: 'transferAmount', label: '转入金额', type: 'number', half: true, visibleWhen: (v) => v.type === 'transfer' },
   ] : [];
@@ -399,7 +399,7 @@ export function scheduledTransactionForm(snap: Snapshot, options: LedgerFormOpti
       { key: 'amount', label: '金额', type: 'number', half: true, required: true,
         placeholder: '0.00，支持如 200-10-4',
         hint: (v) => amountExpressionHint(v.amount, { inflow: v.type === 'income', fallback: '填写本次或每期计划金额；保存计划不会立即增加收支。' }) },
-      { key: 'assetId', label: '币种', type: 'select', half: true, options: settlementOpts(snap), required: true },
+      { key: 'assetId', label: '币种', type: 'select', half: true, options: settlementOpts(snap), assetPicker: true, assetPresetOptions: true, required: true },
       ...accountFields,
       ...payeeFields(snap),
       { key: 'frequency', label: '频率', type: 'select', half: true, defaultValue: 'monthly', options: [{ value: 'once', label: '仅一次' }, ...SCHEDULE_FREQ] },

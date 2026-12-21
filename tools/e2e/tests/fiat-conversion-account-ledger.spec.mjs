@@ -26,14 +26,14 @@ test('fiat conversion appears in account ledger without becoming daily income or
   await page.getByRole('button', { name: '添加银行卡 / 钱包', exact: true }).click();
   const setup = page.getByRole('dialog', { name: '添加银行卡或钱包' });
   await setup.getByLabel('账户名称').fill('外币账户');
-  await setup.getByLabel('当前余额').fill('1000');
+  await setup.getByLabel('起始余额').fill('1000');
   const yesterday = await page.evaluate(() => {
     const date = new Date();
     date.setDate(date.getDate() - 1);
     return date.toLocaleDateString('sv-SE');
   });
-  await fillDateTime(setup.getByLabel('余额日期', { exact: true }), yesterday);
-  await fillDateTime(setup.getByLabel('余额时间', { exact: true }), '00:00');
+  await fillDateTime(setup.getByLabel('起始日期', { exact: true }), yesterday);
+  await fillDateTime(setup.getByLabel('起始时间', { exact: true }), '00:00');
   await setup.getByRole('button', { name: '保存并开始使用' }).click();
   await expect(setup).toBeHidden();
 

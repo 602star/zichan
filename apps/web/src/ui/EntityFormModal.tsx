@@ -21,7 +21,7 @@ import { useCompactView } from './useCompactView.js';
 import { useCategoryDefault } from '../use-category-default.js';
 import { buildSyncBaseUrl, loadSyncConnections } from '../sync-config.js';
 import { currentDevicePosition, scanBarcode } from '../device-capabilities.js';
-import { ensureAssetPreset, type AssetPresetCode } from '../assetPresets.js';
+import { formatAssetLabel, ensureAssetPreset, type AssetPresetCode } from '../assetPresets.js';
 import { sanitizeNumericInput } from '../form-number.js';
 import {
   type FormDraft,
@@ -353,7 +353,7 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
   const addAssetPreset = async (fieldKey: string, code: AssetPresetCode) => {
     const { asset } = await ensureAssetPreset(store, code);
     const prior = createdAssetOptions.current[fieldKey] ?? [];
-    createdAssetOptions.current[fieldKey] = [...prior.filter((option) => option.value !== asset.id), { value: asset.id, label: asset.code }];
+    createdAssetOptions.current[fieldKey] = [...prior.filter((option) => option.value !== asset.id), { value: asset.id, label: formatAssetLabel(asset), code: asset.code, name: asset.name }];
     setCreatedAssetRevision((revision) => revision + 1);
     set(fieldKey, asset.id);
     bump();

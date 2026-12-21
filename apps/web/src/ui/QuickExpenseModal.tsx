@@ -13,8 +13,9 @@ import { ConfirmDialog } from './ConfirmDialog.js';
 import { DialogShell } from './DialogShell.js';
 import { DateTimeInput } from './DateTimeInput.js';
 import { FormDraftStatus, useFormDraftAutosave } from './FormDraftStatus.js';
+import { AssetPicker } from './AssetPicker.js';
 import { CategoryPicker, type FieldOption } from './EntityFormModal.js';
-import { ASSET_PRESETS, ASSET_PRESET_GROUPS, ensureAssetPreset } from '../assetPresets.js';
+import { ensureAssetPreset, formatAssetLabel, type AssetPresetCode } from '../assetPresets.js';
 import { useStore } from '../db/store.js';
 import { recommendExpenseCategory, type CategoryRecommendation } from '../category-defaults.js';
 import { readCategoryDefaultPreferences } from '../category-default-preferences.js';
@@ -167,29 +168,18 @@ export function QuickExpenseModal({
   const [assetPresetBusy, setAssetPresetBusy] = useState(false);
 
   const expenseTemplates = templates.filter((template) => template.type === 'expense' && !template.isDeleted && template.isActive);
-  const activeAssets = [...assets.filter((asset) => !asset.isDeleted && asset.isActive),
+  const activeAssets = [...assets.filter((asset) => !asset.isDeleted && asset.isActive && !asset.mergedIntoId),
     ...(addedAsset && !assets.some((asset) => asset.id === addedAsset.id) ? [addedAsset] : [])];
   const selectedAsset = activeAssets.find((asset) => asset.id === assetId);
-  const availablePresetGroups = ASSET_PRESET_GROUPS.map((group) => ({
-    label: group.label,
-    presets: ASSET_PRESETS.filter((preset) => group.codes.includes(preset.code)
-      && !activeAssets.some((asset) => asset.code.trim().toUpperCase() === preset.code)),
-  })).filter((group) => group.presets.length > 0);
-  async function chooseAsset(next: string) {
-    const prefix = '__add_asset_preset__:';
-    if (!next.startsWith(prefix)) { touched.current = true; setAssetId(next); return; }
-    const preset = ASSET_PRESETS.find((row) => row.code === next.slice(prefix.length));
-    if (!preset) return;
+  async function addPresetAsset(code: AssetPresetCode) {
     setAssetPresetBusy(true);
     setError('');
     try {
-      const { asset } = await ensureAssetPreset(store, preset.code);
+      const { asset } = await ensureAssetPreset(store, code);
       setAddedAsset(asset);
       touched.current = true;
       setAssetId(asset.id);
       bump();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '添加币种失败，请重试');
     } finally {
       setAssetPresetBusy(false);
     }
@@ -476,14 +466,16 @@ export function QuickExpenseModal({
           <div className="zc-quick-expense-split" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10, marginTop: 12 }}>
             <label><span className="zc-label">日期</span><DateTimeInput className="zc-input" aria-label="支出日期" type="date" value={date} onChange={(next) => { touched.current = true; setDate(next); }} required /></label>
             <label><span className="zc-label">时间</span><DateTimeInput className="zc-input" aria-label="支出时间" type="time" value={time} onChange={(next) => { touched.current = true; setTime(next); }} /></label>
-            <label style={{ gridColumn: '1 / -1' }}><span className="zc-label">币种</span>
-              <select className="zc-select" aria-label="支出币种" value={assetId} disabled={assetPresetBusy} onChange={(event) => void chooseAsset(event.target.value)}>
-                {activeAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code}</option>)}
-                {availablePresetGroups.map((group) => <optgroup key={group.label} label={`添加${group.label}`}>
-                  {group.presets.map((preset) => <option key={preset.code} value={`__add_asset_preset__:${preset.code}`}>{preset.code} · {preset.name}</option>)}
-                </optgroup>)}
-              </select>
-            </label>
+            <div style={{ gridColumn: '1 / -1' }}><label className="zc-label" htmlFor={`${titleId}-asset`}>币种</label>
+              <AssetPicker
+                id={`${titleId}-asset`}
+                label="支出币种"
+                value={assetId}
+                options={activeAssets.map((asset) => ({ value: asset.id, code: asset.code, name: asset.name, label: formatAssetLabel(asset) }))}
+                onChange={(next) => { touched.current = true; setAssetId(next); }}
+                onAddAssetPreset={addPresetAsset}
+              />
+            </div>
           </div>
         </details>
 
