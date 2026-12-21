@@ -2,6 +2,16 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-21 — 后台新增邮件模板管理、全局发信外观与定向测试邮件
+
+- **背景**：此前全部邮件模板硬编码在服务端，后台既无法查看、预览或编辑模板，也没有按 SMTP 渠道或模板定向发送测试邮件的入口。
+- **改动**：
+  - 模板与外观引擎：新增 `apps/sync-server/src/email-templates.ts`（内置 10 套「有本 · 大福帳」模板与 `EmailBranding` 全局配置），扩展 `email-theme.ts`、`smtp-client.ts`（支持 UTF-8 发件人显示名与 `Reply-To`）及 `settings.ts`（`emailBranding` / `emailTemplates`）。
+  - 后台接口与事件触发：新增 `apps/sync-server/src/routes/admin/email-templates.ts`（模板读取/编辑/恢复、外观配置、实时预览、草稿/渠道定向测试邮件、邀请码发信、备份提醒发信）；现有验证码、重置码与系统通知统一走模板引擎，新增邮箱验证欢迎信、新设备登录提醒与密码修改安全确认触发器。
+  - 管理界面：新增 `apps/web/src/admin/EmailTemplatesPanel.tsx`（接入「系统设置 → 邮件模板与测试」，含变量插入、桌面/手机实时预览与测试发送）；`NotificationChannelsEditor.tsx` 增加 SMTP 卡片内草稿直测；`InvitesPage.tsx` 支持生成邀请码后直接邮件发送。
+  - 测试：新增 `apps/sync-server/test/email-templates.test.ts`。
+- **验证**：`npm run typecheck -w @zichan/web`、`npm run typecheck -w @zichan/sync-server`、`npm test -w @zichan/sync-server -- test/email-templates.test.ts test/smtp-client.test.ts` 与 `npm test -w @zichan/web -- test/design-scale.test.ts` 全部通过。
+
 ## 2026-12-21 — 统一全站可搜索分组币种选择器并优化账户余额起点表单
 
 - **背景**：全站存在四套不同实现的币种选择控件，桌面端 `ValuePicker` 丢失分组、已启用资产仅显示代码而预设资产带中文名且存在 `XRP · XRP` 重复文案、添加账户无法直接启用预设外币；同时新建账户表单中「余额截至 / 当前余额」与全站「起始余额 / 余额起点」术语不一致，编辑账户弹窗中的「修正余额起点」按钮与上方下拉框焦点框及币种文字存在遮挡。

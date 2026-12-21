@@ -3,7 +3,7 @@ import type { EncryptedBlobStore } from '../../blob-store.js';
 import type { JobRunner } from '../../jobs.js';
 import { cursorMatchesSort, readCursor, resolveSort, type ResolvedSort, type SortOption } from '../../list-sort.js';
 import type { MaintenanceState, WriteTracker } from '../../maintenance-mode.js';
-import { maskChannel, parseAlertChannels } from '../../alert-channels.js';
+import { maskChannel, parseAlertChannels, type EmailChannel } from '../../alert-channels.js';
 import type { MetricsService } from '../../metrics.js';
 import type { SettingsFacade } from '../../settings.js';
 import {
@@ -91,6 +91,11 @@ export interface AdminRouterDeps {
   allowInsecureHttp: boolean;
   accessTokenMinutes: number;
   sessionDays: number;
+  /** Optional SMTP transport override for deterministic testing. */
+  emailSender?: (
+    channel: EmailChannel,
+    message: { to: string[]; subject: string; body: string; html?: string; fromName?: string; replyTo?: string },
+  ) => Promise<void>;
 }
 
 export interface AdminAuth {

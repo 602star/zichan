@@ -38,6 +38,9 @@ export function InvitesPage({ client, role, query, navigate }: { client: AdminCl
   const [days, setDays] = useState('7');
   const range = query.get('growth') ?? '90d';
   const [issued, setIssued] = useState<Invite>();
+  const [inviteEmailTo, setInviteEmailTo] = useState('');
+  const [inviteEmailSending, setInviteEmailSending] = useState(false);
+  const [inviteEmailResult, setInviteEmailResult] = useState<{ tone: 'info' | 'bad'; text: string } | null>(null);
   const [pendingMode, setPendingMode] = useState<string | null>(null);
   const [error, setError] = useState('');
   const actionError = useActionError();
@@ -124,8 +127,36 @@ export function InvitesPage({ client, role, query, navigate }: { client: AdminCl
         </div>
         {issued ? (
           <Notice tone="warn">
-            <span>新邀请码（离开本页后仍可在列表中看到）：<code>{issued.code}</code></span>{' '}
-            <CopyValue value={issued.code} />
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div>
+                <span>新邀请码（离开本页后仍可在列表中看到）：<code>{issued.code}</code></span>{' '}
+                <CopyValue value={issued.code} />
+              </div>
+              {writable ? (
+                <div style={{ ...row, alignItems: 'flex-end' }}>
+                  <Field label="通过邮件发送给受邀人（可选）">
+                    <TextInput value={inviteEmailTo} disabled={inviteEmailSending} placeholder="friend@example.com"
+                      onChange={(event) => setInviteEmailTo(event.target.value)} />
+                  </Field>
+                  <Button disabled={inviteEmailSending || !inviteEmailTo.trim()} onClick={() => {
+                    setInviteEmailSending(true);
+                    setInviteEmailResult(null);
+                    void client.request<{ ok: boolean; to: string }>('/email/send-invite', {
+                      inviteCode: issued.code,
+                      to: inviteEmailTo.trim(),
+                      expiresAt: issued.expiresAt ? when(issued.expiresAt) : '长期有效',
+                      serverUrl: window.location.origin,
+                    }).then((res) => {
+                      setInviteEmailResult({ tone: 'info', text: `邀请邮件已发送至 ${res.to}。` });
+                      setInviteEmailTo('');
+                    }).catch((caught) => {
+                      setInviteEmailResult({ tone: 'bad', text: message(caught) });
+                    }).finally(() => setInviteEmailSending(false));
+                  }}>{inviteEmailSending ? '发送中…' : '发送邀请邮件'}</Button>
+                </div>
+              ) : null}
+              {inviteEmailResult ? <Notice tone={inviteEmailResult.tone}>{inviteEmailResult.text}</Notice> : null}
+            </div>
           </Notice>
         ) : null}
         {error ? <Notice tone="bad">{error}</Notice> : null}

@@ -68,8 +68,11 @@ async function command(
   return reply;
 }
 
-/** Minimal quoting for a display name, per RFC 5322's atom rules. */
+/** Minimal quoting / RFC 2047 UTF-8 encoding for a display name. */
 function quoteDisplayName(value: string): string {
+  if (/[^\x20-\x7E]/.test(value)) {
+    return `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`;
+  }
   return /^[A-Za-z0-9 ._-]+$/.test(value) ? value : `"${value.replace(/["\\]/g, '\\$&')}"`;
 }
 
@@ -107,6 +110,7 @@ export function extractInlineImages(html: string): { html: string; images: { cid
 export function buildMessage(input: {
   from: string;
   fromName?: string;
+  replyTo?: string;
   to: string[];
   subject: string;
   body: string;
@@ -124,6 +128,7 @@ export function buildMessage(input: {
   const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;
   const commonHeaders = [
     header('From', formatAddress(input.from, input.fromName)),
+    ...(input.replyTo?.trim() ? [header('Reply-To', formatAddress(input.replyTo.trim()))] : []),
     header('To', recipients.join(', ')),
     header('Subject', encodedSubject),
     header('Date', input.date),
@@ -213,13 +218,14 @@ function upgradeToTls(socket: Socket, channel: EmailChannel, timeoutMs: number):
 /** Sends one plain-text or multipart HTML message through a configured SMTP transport. */
 export async function sendEmail(
   channel: EmailChannel,
-  message: { to: string[]; subject: string; body: string; html?: string },
+  message: { to: string[]; subject: string; body: string; html?: string; fromName?: string; replyTo?: string },
   options: SmtpOptions = {},
 ): Promise<void> {
   const timeoutMs = options.timeoutMs ?? 15_000;
   const payload = buildMessage({
     from: channel.from,
-    fromName: 'Zichan',
+    fromName: message.fromName?.trim() || 'Zichan',
+    ...(message.replyTo?.trim() ? { replyTo: message.replyTo.trim() } : {}),
     to: message.to,
     subject: message.subject,
     body: message.body,

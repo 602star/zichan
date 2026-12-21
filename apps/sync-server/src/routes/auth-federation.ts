@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as opaque from '@serenity-kit/opaque';
 import { normalizeSyncUsername } from '@zichan/core';
-import { renderVerificationCodeEmailHtml } from '../email-theme.js';
 import { signFederatedCredential } from '../federated-credential.js';
 import { createFederatedLoginIntent, decodeFederatedLoginIntent, encodeFederatedLoginIntent, verifyFederatedLoginIntent } from '../federated-login.js';
 import { AUTH_BODY_BYTES, isRecord, readBody, send } from '../http-util.js';
@@ -13,7 +12,7 @@ import type { RouteRequest, SyncServerRouteContext } from './context.js';
 
 export async function handleAuthFederationRoutes(request: RouteRequest, ctx: SyncServerRouteContext): Promise<void> {
   const { req, res, url, apiPath, ip } = request;
-  const { store, serverId, basePath, secret, ownerSetupToken, origin, browserSession, mfa, getNodeIdentity, getOpaqueServerSetup, getOpaqueServerPublicKey, log, ledgerWebAccess, requireAdminMfa, publicSession, issueAccessToken, createRefreshToken, completeLogin, startupBundle, deviceIdentityOf, accountEmailAvailable, sendAccountMessage } = ctx;
+  const { store, serverId, basePath, secret, ownerSetupToken, origin, browserSession, mfa, getNodeIdentity, getOpaqueServerSetup, getOpaqueServerPublicKey, log, ledgerWebAccess, requireAdminMfa, publicSession, issueAccessToken, createRefreshToken, completeLogin, startupBundle, deviceIdentityOf, accountEmailAvailable, renderConfiguredEmail, sendAccountMessage, sendTemplateEmail } = ctx;
       if (req.method === 'GET' && apiPath === '/api/auth/federation/providers') {
         const links = await store.listNodeReplicationLinks();
         const peers = links.map((link) => ({ issuerNodeId: link.peerNodeId,
@@ -135,18 +134,12 @@ export async function handleAuthFederationRoutes(request: RouteRequest, ctx: Syn
           new Date(Date.now() + 15 * 60_000).toISOString());
         if (issued) {
           try {
-            const resetHtml = renderVerificationCodeEmailHtml({
-              badge: '账号安全验证',
-              sealText: '安全核验',
-              title: '重置账号密码',
-              lead: '您正在请求重置有本账号的登录密码，请在页面中输入下方一次性重置码：',
+            const rendered = renderConfiguredEmail('password_reset', {
               code,
-              validityNote: '该重置码 15 分钟内有效，且仅可使用一次。',
-              safetyNote: '若您没有发起密码重置，请忽略此邮件并检查账号安全。',
+              username,
+              expiresMinutes: 15,
             });
-            await sendAccountMessage(issued.email, '资产账本账号密码重置码',
-              `您的账号密码重置码：${code}\n\n15 分钟内有效，只能使用一次。若您没有请求重置，请忽略此邮件。`,
-              resetHtml);
+            await sendAccountMessage(issued.email, rendered.subject, rendered.text, rendered.html);
           } catch (error) {
             await store.revokeEmailPasswordReset(issued.accountId, codeHash);
             await log('error', 'password_reset_email_failed', 'Password reset email delivery failed',
@@ -262,6 +255,19 @@ export async function handleAuthFederationRoutes(request: RouteRequest, ctx: Syn
           if (typeof claims.passwordResetHash !== 'string') return send(res, 400, { error: 'invalid password reset completion' });
           await store.completePasswordReset(claims.username, claims.passwordResetHash,
             registrationRecord, registrationSetup);
+          if (accountEmailAvailable()) {
+            void store.accountEmail(claims.username).then(async (acctEmail) => {
+              if (!acctEmail.email || !acctEmail.verifiedAt) return;
+              await sendTemplateEmail(acctEmail.email, 'password_changed', {
+                username: claims.username,
+                ip: ip || '未知',
+                time: new Date().toISOString().replace('T', ' ').slice(0, 19),
+              }, { tone: 'warning' });
+            }).catch((error) => log('warn', 'password_changed_email_failed', 'Password changed email delivery failed', {
+              username: claims.username,
+              detail: { reason: error instanceof Error ? error.message : String(error) },
+            }));
+          }
           res.setHeader('Cache-Control', 'no-store');
           return send(res, 200, { ok: true, serverId, role: await store.roleForUser(claims.username) });
         }

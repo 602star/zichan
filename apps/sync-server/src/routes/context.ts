@@ -11,6 +11,7 @@ import type { createRequestOrigin } from '../request-origin.js';
 import type { createAdminRouter } from '../admin.js';
 import type { createSettings } from '../settings.js';
 import type { UserReportRunnerDeps } from '../user-reports.js';
+import type { EmailTemplateKey } from '../email-templates.js';
 import type { AccountRole, JsonRecord, ServerLog, SyncServerStore, SyncSession, SyncUser } from '../store.js';
 
 export interface RouteRequest {
@@ -74,5 +75,16 @@ export interface SyncServerRouteContext {
   deviceIdentityOf: (body: JsonRecord) => { deviceId: string; deviceName: string } | undefined;
   accountEmailAvailable: () => boolean;
   sendAccountMessage: (to: string, subject: string, body: string, html?: string) => Promise<void>;
+  renderConfiguredEmail: (
+    key: EmailTemplateKey,
+    vars: Record<string, string | number | undefined>,
+    opts?: { detailBlock?: string; tone?: 'accent' | 'warning' | 'danger' | 'positive' },
+  ) => { enabled: boolean; subject: string; text: string; html: string };
+  sendTemplateEmail: (
+    to: string,
+    key: EmailTemplateKey,
+    vars: Record<string, string | number | undefined>,
+    opts?: { detailBlock?: string; tone?: 'accent' | 'warning' | 'danger' | 'positive' },
+  ) => Promise<boolean>;
   userReportDeps: UserReportRunnerDeps;
 }

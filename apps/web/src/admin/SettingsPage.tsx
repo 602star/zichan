@@ -7,6 +7,7 @@ import { PageHeader, Badge, Button, Loading, Notice, Panel, Select, Stat, TextIn
 import { SETTING_GROUPS, settingGroup, mergeSettingDrafts } from './setting-groups.js';
 import type { SettingsField, SettingsPayload } from './types.js';
 import { ServerGroupPanel } from './ServerGroupPanel.js';
+import { EmailTemplatesPanel } from './EmailTemplatesPanel.js';
 import { NotificationChannelsEditor } from './NotificationChannelsEditor.js';
 import { adminBasePath } from './router.js';
 import { useTabSet } from '../ui/useTabSet.js';
@@ -176,8 +177,12 @@ export function SettingsPage({ client, role, query, navigate }: { client: AdminC
       {group.id === 'security' && role === 'owner' ? <div style={{ ...row, marginBottom: 16 }}>
         <Button onClick={() => navigate('/invites')}>管理注册策略与邀请</Button>
       </div> : null}
+      {group.id === 'notifications' ? <div style={{ ...row, marginBottom: 16 }}>
+        <Button onClick={() => navigate('/settings?group=email-templates')}>管理邮件模板与外观</Button>
+      </div> : null}
       {group.id === 'sync-group' ? <ServerGroupPanel client={client} role={role} />
         : group.id === 'updates' ? <UpdatePanel client={client} role={role} version={data.version.server} />
+        : group.id === 'email-templates' ? <EmailTemplatesPanel client={client} role={role} />
         : group.id === 'environment' ? (
           <div className="zc-admin-deployment">
             <Panel title="版本与安全设置">
@@ -221,6 +226,7 @@ export function SettingsPage({ client, role, query, navigate }: { client: AdminC
             ? <div className="zc-admin-setting" key={field.name}>
               <h3>邮件与推送渠道</h3>
               <NotificationChannelsEditor value={draft[field.name] ?? String(field.value)}
+                client={client} role={role}
                 disabled={saving || !field.editable || role !== 'owner'}
                 onChange={(value) => setDraft((current) => ({ ...current, [field.name]: value }))} />
               <p style={muted}><Badge tone="muted">{field.source === 'env' ? '部署初始值' : field.source === 'database' ? '已保存设置' : '默认值'}</Badge>

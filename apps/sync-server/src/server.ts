@@ -33,7 +33,12 @@ import { createJobRunner } from './jobs.js';
 import { createHashOffload } from './hash-offload.js';
 import { parseAlertChannels, type EmailChannel } from './alert-channels.js';
 import { sendEmail } from './smtp-client.js';
-import { renderNoticeEmailHtml } from './email-theme.js';
+import {
+  parseEmailBranding,
+  parseEmailTemplateOverrides,
+  renderEmailTemplate,
+  type EmailTemplateKey,
+} from './email-templates.js';
 import {
   runDueUserNotifications,
   type PushDeliverer,
@@ -341,7 +346,31 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
     if (options.accountEmailSender) return options.accountEmailSender(to, subject, body, html);
     const channel = accountEmailChannel();
     if (!channel) throw new Error('服务器尚未配置邮件发送渠道');
-    await sendEmail({ ...channel, requireTls: true }, { to: [to], subject, body, ...(html ? { html } : {}) });
+    const branding = parseEmailBranding(settings.effective('emailBranding'));
+    await sendEmail(
+      { ...channel, requireTls: true },
+      { to: [to], subject, body, ...(html ? { html } : {}), fromName: branding.fromName, replyTo: branding.replyTo || undefined },
+    );
+  };
+  const renderConfiguredEmail = (
+    key: EmailTemplateKey,
+    vars: Record<string, string | number | undefined>,
+    opts: { detailBlock?: string; tone?: 'accent' | 'warning' | 'danger' | 'positive' } = {},
+  ) => renderEmailTemplate(key, vars, {
+    branding: parseEmailBranding(settings.effective('emailBranding')),
+    overrides: parseEmailTemplateOverrides(settings.effective('emailTemplates')),
+    ...opts,
+  });
+  const sendTemplateEmail = async (
+    to: string,
+    key: EmailTemplateKey,
+    vars: Record<string, string | number | undefined>,
+    opts: { detailBlock?: string; tone?: 'accent' | 'warning' | 'danger' | 'positive' } = {},
+  ): Promise<boolean> => {
+    const rendered = renderConfiguredEmail(key, vars, opts);
+    if (!rendered.enabled) return false;
+    await sendAccountMessage(to, rendered.subject, rendered.text, rendered.html);
+    return true;
   };
 
   /**
@@ -421,6 +450,8 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
     const cookieSession = browserSession.requested(input.request);
     const sessionId = `session-${randomBytes(16).toString('hex')}`;
     const refreshToken = createRefreshToken(sessionId);
+    const existingSessions = await store.listSessions(input.user.username);
+    const isNewDevice = existingSessions.length > 0 && !existingSessions.some((item) => item.deviceId === input.deviceId);
     const session = await store.createSession({
       expectedRegistrationRecord: input.user.opaqueRegistrationRecord,
       id: sessionId,
@@ -433,6 +464,20 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
       kind: input.adminContext ? 'admin' : 'ledger',
     });
     await store.noteLogin(input.user.username);
+    if (isNewDevice && accountEmailAvailable()) {
+      void store.accountEmail(input.user.username).then(async (acctEmail) => {
+        if (!acctEmail.email || !acctEmail.verifiedAt) return;
+        await sendTemplateEmail(acctEmail.email, 'new_device_login', {
+          username: input.user.username,
+          deviceName: input.deviceName,
+          ip: input.ip || '未知',
+          time: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        }, { tone: 'warning' });
+      }).catch((error) => log('warn', 'new_device_login_email_failed', 'New device login email failed', {
+        username: input.user.username,
+        detail: { reason: error instanceof Error ? error.message : String(error) },
+      }));
+    }
     await log('info', 'login_success', 'Sync user logged in', { ip: input.ip, username: input.user.username, detail: { sessionId: session.id, deviceId: session.deviceId, deviceName: session.deviceName, accountId: input.user.accountId, actorType: input.adminContext ? 'administrator' : 'user', mfa: ['totp', 'recovery_code'].includes(logRequestContext.getStore()?.authMethod ?? '') } });
     const replica = await store.getReplica(input.user.username);
     if (cookieSession) browserSession.write(input.request, input.response, refreshToken, session.kind === 'ledger' ? session.expiresAt : undefined);
@@ -550,6 +595,11 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
     allowInsecureHttp,
     accessTokenMinutes: ACCESS_TOKEN_TTL_MS / 60_000,
     sessionDays: LEDGER_SESSION_IDLE_TTL_MS / 86_400_000,
+    ...(options.accountEmailSender ? {
+      emailSender: async (_channel, message) => {
+        for (const to of message.to) await options.accountEmailSender!(to, message.subject, message.body, message.html);
+      },
+    } : {}),
   });
   // Recovery, deployment-record import and sampling all start after the stores are ready.
   // The queue is also re-kicked on a slow timer: a task that stayed `queued` because the
@@ -564,15 +614,12 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
           continue;
         }
         try {
-          const html = renderNoticeEmailHtml({
-            badge: '账号容量通知',
-            sealText: '容量提醒',
+          const rendered = renderConfiguredEmail('general_notice', {
             title: item.subject,
-            tone: 'warning',
             body: item.body,
-            footerText: '有本 · 大福帳 · 可在「我的账号」查看当前存储用量与清理建议。',
-          });
-          await sendAccountMessage(item.email, item.subject, item.body, html);
+            time: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          }, { tone: 'warning' });
+          await sendAccountMessage(item.email, rendered.subject, rendered.text, rendered.html);
           await store.finishAccountEmail(item.id, 'sent', item.attempts);
         } catch (error) {
           await store.finishAccountEmail(item.id, 'failed', item.attempts);
@@ -668,6 +715,8 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
     deviceIdentityOf,
     accountEmailAvailable,
     sendAccountMessage,
+    renderConfiguredEmail,
+    sendTemplateEmail,
     userReportDeps,
   };
 

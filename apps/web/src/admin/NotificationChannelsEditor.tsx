@@ -1,4 +1,6 @@
-import { Button, Field, Notice, Select, TextInput, muted, row } from './ui.js';
+import { useState } from 'react';
+import type { AdminClient } from './client.js';
+import { Button, Field, Notice, Select, TextInput, message, muted, row } from './ui.js';
 
 type ChannelDraft = Record<string, unknown>;
 const formats = ['generic', 'slack', 'discord', 'feishu', 'dingtalk', 'wecom', 'text', 'bark'];
@@ -11,11 +13,17 @@ function nextName(channels: ChannelDraft[], prefix: string): string {
   return name;
 }
 
-export function NotificationChannelsEditor({ value, disabled, onChange }: {
+export function NotificationChannelsEditor({ value, disabled, onChange, client, role }: {
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
+  client?: AdminClient;
+  role?: string;
 }) {
+  const [testEmails, setTestEmails] = useState<Record<number, string>>({});
+  const [testingIndex, setTestingIndex] = useState<number | null>(null);
+  const [testResults, setTestResults] = useState<Record<number, { tone: 'info' | 'bad'; text: string }>>({});
+
   let channels: ChannelDraft[];
   try {
     const parsed: unknown = value ? JSON.parse(value) : [];
@@ -24,6 +32,40 @@ export function NotificationChannelsEditor({ value, disabled, onChange }: {
   } catch {
     return <Notice tone="bad">已保存的通知渠道格式无效，请在部署配置中修正 ADMIN_ALERT_CHANNELS。</Notice>;
   }
+
+  const testSmtpChannel = async (index: number, channel: ChannelDraft) => {
+    if (!client) return;
+    const rawTo = (testEmails[index] ?? '').trim() || (Array.isArray(channel['to']) ? String(channel['to'][0] ?? '') : stringValue(channel['to']).split(',')[0]?.trim() ?? '');
+    if (!rawTo) {
+      setTestResults((prev) => ({ ...prev, [index]: { tone: 'bad', text: '请先输入测试收件邮箱地址。' } }));
+      return;
+    }
+    setTestingIndex(index);
+    setTestResults((prev) => { const next = { ...prev }; delete next[index]; return next; });
+    try {
+      const normalized = {
+        ...channel,
+        to: typeof channel['to'] === 'string'
+          ? channel['to'].split(/[,;\s]+/).map((item) => item.trim()).filter(Boolean)
+          : Array.isArray(channel['to']) ? channel['to'] : [],
+      };
+      const res = await client.request<{ ok: boolean; durationMs?: number; to?: string; error?: string }>('/email/test', {
+        to: rawTo,
+        templateKey: 'general_notice',
+        draftChannel: normalized,
+      });
+      setTestResults((prev) => ({
+        ...prev,
+        [index]: res.ok
+          ? { tone: 'info', text: `SMTP 测试成功：已投递至 ${res.to}（耗时 ${res.durationMs ?? 0} ms）。` }
+          : { tone: 'bad', text: `SMTP 测试失败（${res.durationMs ?? 0} ms）：${res.error ?? '未知原因'}` },
+      }));
+    } catch (caught) {
+      setTestResults((prev) => ({ ...prev, [index]: { tone: 'bad', text: message(caught) } }));
+    } finally {
+      setTestingIndex(null);
+    }
+  };
   const commit = (next: ChannelDraft[]) => onChange(next.length ? JSON.stringify(next) : '');
   const update = (index: number, patch: ChannelDraft) => commit(channels.map((channel, position) => position === index ? { ...channel, ...patch } : channel));
   const addEmail = () => commit([...channels, {
@@ -76,6 +118,21 @@ export function NotificationChannelsEditor({ value, disabled, onChange }: {
             <Field label="告警收件邮箱（可选，逗号分隔）"><TextInput value={Array.isArray(channel['to']) ? channel['to'].join(', ') : stringValue(channel['to'])}
               disabled={disabled} placeholder="ops@example.com" style={{ width: '100%' }}
               onChange={(event) => update(index, { to: event.target.value })} /></Field>
+            {client && role === 'owner' ? (
+              <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border)', paddingTop: 10, display: 'grid', gap: 8 }}>
+                <div style={{ ...row, alignItems: 'flex-end' }}>
+                  <Field label="测试收件邮箱（支持直接测当前草稿）">
+                    <TextInput value={testEmails[index] ?? ''} disabled={testingIndex === index}
+                      placeholder={Array.isArray(channel['to']) && channel['to'][0] ? String(channel['to'][0]) : 'test@example.com'}
+                      onChange={(event) => setTestEmails((prev) => ({ ...prev, [index]: event.target.value }))} />
+                  </Field>
+                  <Button disabled={testingIndex === index} onClick={() => { void testSmtpChannel(index, channel); }}>
+                    {testingIndex === index ? '测试发送中…' : '测试此 SMTP 渠道'}
+                  </Button>
+                </div>
+                {testResults[index] ? <Notice tone={testResults[index]!.tone}>{testResults[index]!.text}</Notice> : null}
+              </div>
+            ) : null}
           </> : <>
             <Field label={format === 'bark' ? 'Bark 服务地址（以 /push 结尾）' : 'Webhook 地址'}>{input(index, channel, 'url', format === 'bark' ? 'https://api.day.app/push' : 'https://example.com/hook')}</Field>
             <Field label="请求格式"><Select value={format} disabled={disabled} onChange={(event) => update(index, { format: event.target.value })}>

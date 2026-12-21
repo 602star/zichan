@@ -1,6 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 import { normalizeSyncUsername } from '@zichan/core';
-import { renderVerificationCodeEmailHtml } from '../email-theme.js';
 import { readBody, send } from '../http-util.js';
 import { logRequestContext } from '../log-context.js';
 import { parseStartupTiming } from '../startup-timing.js';
@@ -19,7 +18,7 @@ import type { AuthRouteRequest, SyncServerRouteContext } from './context.js';
 
 export async function handleAccountProfileRoutes(request: AuthRouteRequest, ctx: SyncServerRouteContext): Promise<void> {
   const { req, res, apiPath, ip, requestId, auth, user, session, isAdmin } = request;
-  const { store, blobStore, secret, browserSession, admin, log, allow, publicSession, accountEmailAvailable, sendAccountMessage, userReportDeps } = ctx;
+  const { store, blobStore, secret, browserSession, admin, log, allow, publicSession, accountEmailAvailable, renderConfiguredEmail, sendAccountMessage, sendTemplateEmail, userReportDeps } = ctx;
       if (req.method === 'GET' && apiPath === '/api/auth/me') {
         const replica = await store.getReplica(user.username, session.replicaId);
         const federatedIdentity = await store.federatedAccount(user.username);
@@ -115,16 +114,12 @@ export async function handleAccountProfileRoutes(request: AuthRouteRequest, ctx:
         const hash = createHmac('sha256', secret).update(`${user.username}:${code}`).digest('hex');
         await store.startEmailVerification(user.username, email, hash);
         try {
-          const verifyHtml = renderVerificationCodeEmailHtml({
-            badge: '邮箱身份验证',
-            sealText: '邮箱核验',
-            title: '验证绑定邮箱',
-            lead: '您正在为有本账号绑定或验证电子邮箱，请在页面中输入下方验证码：',
+          const rendered = renderConfiguredEmail('email_verify', {
             code,
-            validityNote: '该验证码 10 分钟内有效。',
-            safetyNote: '若您没有请求验证此邮箱，请忽略此邮件。',
+            username: user.username,
+            expiresMinutes: 10,
           });
-          await sendAccountMessage(email, '资产账本邮箱验证码', `您的邮箱验证码是：${code}\n\n验证码 10 分钟内有效。若您没有请求验证，请忽略此邮件。`, verifyHtml);
+          await sendAccountMessage(email, rendered.subject, rendered.text, rendered.html);
         } catch (error) {
           await store.clearPendingEmailVerification(user.username, hash);
           await log('warn', 'account_email_verification_send_failed', 'Account email verification delivery failed', { username: user.username, detail: { reason: error instanceof Error ? error.message : String(error) } });
@@ -139,7 +134,18 @@ export async function handleAccountProfileRoutes(request: AuthRouteRequest, ctx:
         const hash = createHmac('sha256', secret).update(`${user.username}:${body.code}`).digest('hex');
         await store.completeEmailVerification(user.username, hash);
         await log('info', 'account_email_verified', 'Account email verified', { username: user.username });
-        return send(res, 200, await store.accountEmail(user.username));
+        const verified = await store.accountEmail(user.username);
+        if (verified.email && accountEmailAvailable()) {
+          const serverUrl = `${req.headers['x-forwarded-proto'] ?? 'http'}://${req.headers.host ?? ''}`;
+          void sendTemplateEmail(verified.email, 'welcome', {
+            username: user.username,
+            serverUrl,
+          }).catch((error) => log('warn', 'welcome_email_failed', 'Welcome email delivery failed', {
+            username: user.username,
+            detail: { reason: error instanceof Error ? error.message : String(error) },
+          }));
+        }
+        return send(res, 200, verified);
       }
       if (req.method === 'PUT' && apiPath === '/api/auth/email/preferences') {
         const body = await readBody(req, 1024);

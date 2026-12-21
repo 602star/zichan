@@ -14,6 +14,7 @@ import {
   type AdminRouteRequest,
   type AdminRouterDeps,
 } from './routes/admin/helpers.js';
+import { handleAdminEmailRoutes } from './routes/admin/email-templates.js';
 import { handleAdminOpsRoutes } from './routes/admin/ops-updates.js';
 import { handleAdminMonitoringRoutes } from './routes/admin/monitoring.js';
 import { handleAdminSettingsAuditRoutes } from './routes/admin/settings-audit.js';
@@ -136,6 +137,8 @@ export function createAdminRouter(deps: AdminRouterDeps) {
       assertManageTarget, requireLedgerPreview, previewSummary, assertJobAuthorized, withOutcome,
     };
 
+    await handleAdminEmailRoutes(request, ctx);
+    if (res.writableEnded) return;
     await handleAdminOpsRoutes(request, ctx);
     if (res.writableEnded) return;
     await handleAdminMonitoringRoutes(request, ctx);

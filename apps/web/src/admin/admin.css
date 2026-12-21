@@ -593,3 +593,115 @@
   .zc-admin-log-table td[data-column="at"], .zc-admin-log-table td[data-column="startedAt"], .zc-admin-log-table td[data-column="jobName"], .zc-admin-log-table td[data-column="route"], .zc-admin-log-table td[data-column="requestId"] { grid-column: 1 / -1; }
   .zc-admin-root .zc-admin-log-table td small { font-size: var(--fs-caption); }
 }
+
+.zc-admin-email-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.zc-admin-email-list {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px;
+  background: var(--surface-2);
+}
+.zc-admin-email-group {
+  display: grid;
+  gap: 4px;
+}
+.zc-admin-email-group-title {
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  color: var(--text-tertiary);
+  padding: 2px 6px;
+}
+.zc-admin-email-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+.zc-admin-email-item:hover { background: var(--surface); border-color: var(--border); }
+.zc-admin-email-item.is-active {
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: var(--fw-medium);
+}
+.zc-admin-email-item-badges { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.zc-admin-email-editor { display: grid; gap: 12px; min-width: 0; }
+.zc-admin-var-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.zc-admin-var-chip {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--fg);
+  padding: 2px 8px;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.zc-admin-var-chip:hover { border-color: var(--accent); color: var(--accent); }
+.zc-admin-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+.zc-admin-email-testbar {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 12px;
+  background: var(--surface-2);
+}
+.zc-admin-email-preview-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 12px;
+  background: var(--surface);
+}
+.zc-admin-email-preview-stage {
+  display: flex;
+  justify-content: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 12px;
+  overflow-x: auto;
+}
+.zc-admin-email-preview-frame {
+  height: 460px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: #ebe7dc;
+}
+@media (max-width: 900px) {
+  .zc-admin-email-layout { grid-template-columns: minmax(0, 1fr); }
+}
