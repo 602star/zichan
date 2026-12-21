@@ -1,6 +1,6 @@
 {
   "name": "@zichan/core",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Platform-agnostic core: data model + lifecycle calculations",
   "type": "module",
   "main": "./dist/index.js",
