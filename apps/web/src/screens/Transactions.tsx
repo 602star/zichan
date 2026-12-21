@@ -1248,20 +1248,26 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
     if (rows.some((row) => row.type === 'adjustment' || transactionIsReconciled(readySnap, row.id))) {
       throw new Error('余额调整和已对账流水不能批量修改，请先在对账详情中解除对账');
     }
-    const updates = rows.map((tx) => applyBatchPatch(tx, patch, readySnap, usesAccounts));
+    // Validate before creating the audit batch.
+    rows.map((tx) => applyBatchPatch(tx, patch, readySnap, usesAccounts));
     const batch = await store.createAuditBatch({
       id: newId(),
       type: 'bulk_update',
-      label: `批量修改 ${updates.length} 条流水`,
-      entityCount: updates.length,
+      label: `批量修改 ${rows.length} 条流水`,
+      entityCount: rows.length,
       summary: batchSummary(patch, readySnap),
     });
     await store.withAuditContext({ batchId: batch.id, source: 'local' }, async (store) => {
       await store.transaction(async (store) => {
-        for (const next of updates) await persistTransaction(store, next);
+        const resolvedAddTagIds = patch.addTagIds?.length ? await resolveTransactionTags(store, patch.addTagIds) : [];
+        const resolvedPatch: BatchPatch = { ...patch, addTagIds: resolvedAddTagIds };
+        for (const tx of rows) {
+          const next = applyBatchPatch(tx, resolvedPatch, readySnap, usesAccounts);
+          await persistTransaction(store, next);
+        }
       });
     });
-    await store.finishAuditBatch(batch.id, { entityCount: updates.length, summary: batch.summary });
+    await store.finishAuditBatch(batch.id, { entityCount: rows.length, summary: batch.summary });
     setBatchOpen(false);
     setSelectedIds([]);
     bump();

@@ -2,6 +2,14 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-21 — 改造「批量修改流水」标签选择交互与追加/移除互斥
+
+- **背景**：批量修改流水原先使用原生 `<select multiple>` 选择追加与移除标签，不支持搜索和新建标签，且允许同时选中同一标签造成预览矛盾、移除列表也会列出所选流水未挂载的无关标签。
+- **改动**：
+  - 弹窗交互：`apps/web/src/screens/transactions/BatchEditModal.tsx` 将「追加标签」改为复用 `TagPicker`（支持搜索、点选胶囊及直接输入创建新标签）；「移除标签」改为仅列出本次所选流水实际已挂载的标签胶囊并显示出现次数；追加与移除自动互斥联动，预览摘要准确展示新建/恢复标签名。
+  - 事务保存：`apps/web/src/screens/Transactions.tsx` 的 `saveBatchEdits` 在批量事务内调用 `resolveTransactionTags` 原子创建或恢复追加的新标签后再写入各条流水。
+- **验证**：`npm run typecheck -w @zichan/web`、`npm test -w @zichan/web -- test/responsive-contract.test.ts test/design-scale.test.ts` 与 `npm run lint` 全部通过。
+
 ## 2026-12-21 — 账户余额起点弹窗新增「直接重设起点」模式
 
 - **背景**：此前「修正余额起点」仅支持严格核对一致（差额必须为 `0`）的「从更早日期核算」前移流程；当用户在建账户时原起点日期或余额本身填错时，无法凑出零差额且无法直接修正。
