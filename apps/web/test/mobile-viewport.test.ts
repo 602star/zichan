@@ -147,4 +147,23 @@ describe('mobile viewport sync', () => {
     vi.advanceTimersByTime(250);
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
+
+  it('keeps keyboard-open active on Android resizes-content even when height shrinks below width', () => {
+    installMobileViewportSync();
+    // Simulate Android Chrome/Edge where opening the soft keyboard shrinks both
+    // innerHeight and visualViewport.height below innerWidth (390x350) in portrait.
+    win.innerHeight = 350;
+    vv.height = 350;
+    focusInput(true);
+    expect(root.attrs.get('data-keyboard-open')).toBe('true');
+    expect(root.props.get('--zc-keyboard-inset')).toBe('450px');
+
+    // A genuine rotation changes innerWidth and resets the baseline height.
+    win.innerWidth = 800;
+    win.innerHeight = 390;
+    vv.height = 390;
+    win.emit('resize');
+    expect(root.attrs.has('data-keyboard-open')).toBe(false);
+    expect(root.props.get('--zc-keyboard-inset')).toBe('0px');
+  });
 });

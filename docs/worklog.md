@@ -2,6 +2,15 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-21 — 修复安卓软键盘弹起时误判横屏导致底栏未隐藏及底部露底色块
+
+- **背景**：在安卓浏览器（带底部地址栏与五排输入法）打开全屏记账弹窗并聚焦商家输入框时，可视高度会被压到小于屏幕宽度（如 `390×350`），`mobile-viewport.ts` 原先用 `window.innerWidth > window.innerHeight` 判断横竖屏，导致把软键盘弹起误判为旋转横屏并把 `baselineHeight` 重置为当前高度，`data-keyboard-open="true"` 未生效，底栏「再记一笔 / 保存」未能隐藏，下方也露出 `body` 的米色底（`--bg`）。
+- **改动**：
+  - `apps/web/src/ui/mobile-viewport.ts`：改用 `screen.orientation.type` 变化或 `window.innerWidth` 变化超过 80px 判断真正旋转，软键盘压缩高度时不再重置基准高度，稳定触发 `data-keyboard-open="true"`。
+  - `apps/web/src/styles/screens.css` 与 `apps/web/src/styles/modals.css`：移动端打开全屏记账/转换/附件弹窗时同步将 `html` 与 `body` 底色切为 `var(--surface)`，消除底部米色色块；统一全站弹窗 `.zc-modal-header` 垂直居中对齐（消除标题与「常用 / 完整」、关闭钮高低不齐），并将移动端全屏顶栏上下内边距压缩至 `6px`（软键盘弹起时 `4px`），同时保留 `44px` 触控热区。
+  - `apps/web/test/mobile-viewport.test.ts`：补充安卓 `resizes-content` 竖屏高度低于宽度时的软键盘检测与真旋转重置回归测试。
+- **验证**：`mobile-viewport.test.ts`（6/6）、`npm run typecheck -w @zichan/web` 与 `npm run lint` 全部通过。
+
 ## 2026-12-21 — 网页端零额外请求版本感知、分阶段更新提示与同源同步保护
 
 - **背景**：旧版网页标签页在服务端升级后不会主动轮询 `sw.js`，且必须等 Service Worker 下载完全部资源进入 `waiting` 才弹出「更新此页」横幅；期间若旧版网页抢先拉取新版同步提交（如 `v1.1.9` 的「直接重设余额起点」），会因旧校验规则误判为 `invalid` 并连锁阻塞后续提交。

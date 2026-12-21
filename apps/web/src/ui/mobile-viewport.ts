@@ -28,10 +28,17 @@ function revealFocusedEditable(active: Element, viewportHeight: number, offsetTo
   }
 }
 
+function readScreenOrientation(): string {
+  const type = typeof window !== 'undefined' ? window.screen?.orientation?.type : undefined;
+  if (!type) return '';
+  return type.startsWith('landscape') ? 'landscape' : 'portrait';
+}
+
 export function installMobileViewportSync(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => undefined;
   const root = document.documentElement;
-  let lastOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+  let lastWidth = window.innerWidth;
+  let lastScreenOrientation = readScreenOrientation();
   let baselineHeight = Math.max(window.innerHeight, window.visualViewport?.height ?? window.innerHeight);
 
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
@@ -44,11 +51,18 @@ export function installMobileViewportSync(): () => void {
   };
 
   const sync = () => {
-    const orientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+    const currentWidth = window.innerWidth;
+    const screenOrientation = readScreenOrientation();
     const currentHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
     const offsetTop = Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
-    if (orientation !== lastOrientation) {
-      lastOrientation = orientation;
+    // Never infer rotation from `innerWidth > innerHeight`: on Android Chrome/Edge
+    // with `interactive-widget=resizes-content`, opening the soft keyboard shrinks
+    // `innerHeight` below `innerWidth` (e.g. 390x350) while still in portrait.
+    const rotated = (Boolean(screenOrientation) && screenOrientation !== lastScreenOrientation)
+      || Math.abs(currentWidth - lastWidth) > 80;
+    if (rotated) {
+      lastWidth = currentWidth;
+      lastScreenOrientation = screenOrientation;
       baselineHeight = currentHeight;
     } else if (currentHeight > baselineHeight) {
       baselineHeight = currentHeight;

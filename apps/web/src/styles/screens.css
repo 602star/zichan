@@ -319,6 +319,11 @@
     padding: 0;
   }
 
+  html:has(.zc-entity-modal, .zc-conversion-modal, .zc-attachment-mobile-page),
+  html:has(.zc-entity-modal, .zc-conversion-modal, .zc-attachment-mobile-page) body {
+    background: var(--surface);
+  }
+
   .zc-backdrop:has(> .zc-entity-modal),
   .zc-backdrop:has(> .zc-conversion-modal),
   .zc-backdrop:has(> .zc-attachment-mobile-page) {
@@ -338,11 +343,16 @@
   }
 
   .zc-modal-header {
-    align-items: flex-start;
+    align-items: center;
+    gap: var(--sp-2);
   }
-  .zc-dialog-head { padding: var(--sp-3) var(--sp-4); }
+  .zc-modal-title {
+    margin: 0;
+    line-height: 1.25;
+  }
+  .zc-dialog-head { padding: 8px var(--sp-4); }
   :is(.zc-entity-modal, .zc-conversion-modal, .zc-attachment-mobile-page) > .zc-dialog-head {
-    padding: calc(var(--sp-3) + env(safe-area-inset-top)) var(--sp-4) var(--sp-3);
+    padding: calc(6px + env(safe-area-inset-top)) var(--sp-4) 6px;
   }
   .zc-dialog-body { padding: var(--sp-4); }
   .zc-dialog-body:last-child { padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom)); }
@@ -372,6 +382,9 @@
   }
   html[data-keyboard-open="true"] .zc-mobile-bottom-nav {
     display: none !important;
+  }
+  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal) > .zc-dialog-head {
+    padding: calc(4px + env(safe-area-inset-top)) var(--sp-4) 4px;
   }
   html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal) > .zc-dialog-foot {
     display: none !important;
