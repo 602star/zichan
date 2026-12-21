@@ -266,7 +266,7 @@ export function CategoryPicker(props: {
         <div className="zc-category-picker-search" onKeyDown={handleKeyDown}>
           <input className="zc-input" value={search} onChange={(event) => { setSearch(event.target.value); setHighlightedIndex(0); }}
             placeholder="搜索分类或关键字（如 A4、瑞幸）" aria-label="搜索分类" />
-          {extraCount > 0 && <button type="button" className="zc-category-scope" aria-pressed={showHidden}
+          {!searching && extraCount > 0 && <button type="button" className="zc-category-scope" aria-pressed={showHidden}
             title="快捷键 Alt+H 切换显示隐藏与未启用分类"
             onClick={() => setShowHidden((current) => !current)}>{showHidden ? '只看常用' : `显示全部 (${extraCount})`}</button>}
           <button ref={closeButton} type="button" className="zc-category-close" aria-label="关闭分类选择" onClick={() => setOpen(false)}><X size={18} aria-hidden="true" /></button>

@@ -71,6 +71,8 @@ export function TagPicker({ id, options, value, onChange }: {
     onChange([...new Set([...selected.filter((item) => item !== restoreId), key])].join(','));
     setQuery('');
     setGroupName('');
+    setOpen(false);
+    setShowAll(false);
   }
 
   const listId = `${id}-suggestions`;
@@ -89,13 +91,10 @@ export function TagPicker({ id, options, value, onChange }: {
       id={id}
       className="zc-input"
       value={query}
-      role="combobox"
-      aria-expanded={open}
-      aria-controls={open ? listId : undefined}
-      aria-autocomplete="list"
       autoComplete="off"
       placeholder="输入以搜索或创建标签"
       onFocus={() => setOpen(true)}
+      onClick={() => setOpen(true)}
       onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;

@@ -57,15 +57,15 @@ test('keeps transactions of a disabled pack filterable without re-enabling it', 
   await expect(page.getByText('普通午餐', { exact: true })).toBeVisible();
 
   // 4. 读路径：停用分类跟「隐藏」同一套行为——默认列表里不占位置，
-  //    但搜得到，也能用「显示隐藏」翻出来，并带「已停用」徽标（不是「隐藏」）。
+  //    但搜得到，也能用「显示全部」翻出来，并带「已停用」徽标（不是「隐藏」）。
   await page.locator('.zc-ledger-searchbar .zc-transaction-filter-toggle').click();
   const filter = page.getByLabel('流水分类');
   const panel = page.locator('.zc-category-picker-panel');
   await filter.click();
   await expect(panel.getByRole('option', { name: /食堂/ })).toHaveCount(0);
-  await panel.getByRole('button', { name: /显示隐藏/ }).click();
+  await panel.getByRole('button', { name: /显示全部/ }).click();
   await expect(panel.getByRole('option', { name: /食堂/ }).first()).toContainText('已停用');
-  await panel.getByRole('button', { name: '只看高频' }).click();
+  await panel.getByRole('button', { name: '只看常用' }).click();
   await panel.getByLabel('搜索分类', { exact: true }).fill('食堂');
   const option = panel.getByRole('option', { name: /食堂/ }).first();
   await expect(option).toBeVisible();
