@@ -1,4 +1,5 @@
 import type { Category, TransactionCategory, TransactionCategoryType, TransactionType } from './types.js';
+import { categoryKeywordsFor } from './category-keywords.js';
 
 export const TYPE_LABEL: Record<TransactionType, string> = {
   income: '收入',
@@ -816,6 +817,8 @@ export interface CategoryOption {
   parentName?: string;
   hidden?: boolean;
   catalogOnly?: boolean;
+  /** Built-in + custom search/matching keywords derived from `Category.note`. */
+  keywords?: string[];
   /**
    * 已停用（如所属扩展包被停用），但账本里可能仍留有引用。
    *
@@ -871,6 +874,7 @@ export function categoryOptions(
         parentName: parent?.name,
         hidden: categoryIsHidden(c) || undefined,
         catalogOnly: c.catalogOnly || undefined,
+        keywords: categoryKeywordsFor(c),
         inactive: c.isActive === false || undefined,
       };
     });

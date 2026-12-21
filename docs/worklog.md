@@ -2,6 +2,16 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-21 — 分类关键字词库、自定义关键字、描述自动匹配与「显示全部」快捷切换
+
+- **背景**：分类选择器搜索仅匹配字面分类名，搜 `A4` 等常见实物/品牌词无法命中对应分类；且顶部的「显示隐藏」按钮未计入未启用扩展目录（`catalogOnly`），导致未手动隐藏分类时无按钮可点、只能靠盲搜，也缺少快捷键与键盘直选。
+- **改动**：
+  - 核心词库与匹配：`packages/core/src/category-keywords.ts` 新增内置高频分类关键字词库、`parseCategoryKeywords`（从 `Category.note` 零迁移解析自定义关键字）、`scoreCategoryMatch`（按名称与关键字相关度打分）与 `matchCategoryByText`；`category-catalog.ts` 的 `categoryOptions` 自动附带合并后的 `keywords`。
+  - 分类选择器：`apps/web/src/ui/CategoryPicker.tsx` 与 `apps/web/src/styles/modals.css` 将顶部按钮升级为带边框的「显示全部 (N) / 只看常用」（同时涵盖隐藏与未启用目录），新增 `Alt+H` 快捷键、搜索框 `↑/↓/Enter` 键盘直选、按相关度排序、关键字命中提示（`匹配：A4`）及桌面端底部快捷键提示条。
+  - 资料管理与描述自动匹配：`apps/web/src/forms/master.ts` 将分类备注字段升级为「关键字 / 备注」；`apps/web/src/screens/Manage.tsx` 支持按关键字搜索并展示已配关键字；`category-defaults.ts`、`use-category-default.ts`、`EntityFormModal.tsx` 与 `QuickExpenseModal.tsx` 在未手动选分类时自动按描述/备注关键字推荐分类。
+  - 测试：新增 `packages/core/test/category-keywords.test.ts`。
+- **验证**：`npm run build`、`npm test -w @zichan/core -- test/category-keywords.test.ts test/category-catalog.test.ts`、`npm test -w @zichan/web -- test/category-defaults.test.ts test/responsive-contract.test.ts test/design-scale.test.ts`、`npm run typecheck` 与 `npm run lint` 全部通过。
+
 ## 2026-12-21 — 改造「批量修改流水」标签选择交互与追加/移除互斥
 
 - **背景**：批量修改流水原先使用原生 `<select multiple>` 选择追加与移除标签，不支持搜索和新建标签，且允许同时选中同一标签造成预览矛盾、移除列表也会列出所选流水未挂载的无关标签。

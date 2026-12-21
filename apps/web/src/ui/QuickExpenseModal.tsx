@@ -156,7 +156,7 @@ export function QuickExpenseModal({
   const [date, setDate] = useState(initialValues.current.date);
   const [time, setTime] = useState(initialValues.current.time);
   const categoryProtected = useRef(!!initialTemplate);
-  const recommendation = useCategoryDefault(date, time, recommendationCategories, !categoryProtected.current);
+  const recommendation = useCategoryDefault(date, time, recommendationCategories, !categoryProtected.current, description);
   const [assetId, setAssetId] = useState(initialValues.current.assetId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

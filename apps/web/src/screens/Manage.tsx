@@ -7,7 +7,7 @@ import { accountSessionStorage } from '../account-storage.js';
 import { readOnboarding, updateOnboarding } from '../onboarding.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTabSet } from '../ui/useTabSet.js';
-import { formatGameSeasonLabel, isDateInRange, nextUnhandledScheduleOccurrence, type Category, type FixedAssetCategory } from '@zichan/core';
+import { categoryKeywordsFor, formatGameSeasonLabel, isDateInRange, nextUnhandledScheduleOccurrence, type Category, type FixedAssetCategory } from '@zichan/core';
 import {
   archiveMasterData,
   disableSystemCategories,
@@ -556,7 +556,7 @@ function CategorySection({ snap, store, bump }: {
     if (visibilityFilter === 'frequent' && (category.isActive === false || categoryIsHidden(category))) return false;
     if (visibilityFilter === 'hidden' && !categoryIsHidden(category)) return false;
     if (visibilityFilter === 'inactive' && category.isActive !== false) return false;
-    if (q && !norm(`${parent.name} ${category.name} ${category.id}`).includes(q)) return false;
+    if (q && !norm(`${parent.name} ${category.name} ${category.id} ${categoryKeywordsFor(category).join(' ')}`).includes(q)) return false;
     return true;
   };
 
@@ -575,7 +575,7 @@ function CategorySection({ snap, store, bump }: {
   if (showAvailable) {
     for (const category of availableExtensionCategories(snap.categories)) {
       if (!category.parentId) continue;
-      if (q && !norm(`${parentNameById.get(category.parentId) ?? ''} ${category.name} ${category.id}`).includes(q)) continue;
+      if (q && !norm(`${parentNameById.get(category.parentId) ?? ''} ${category.name} ${category.id} ${categoryKeywordsFor(category).join(' ')}`).includes(q)) continue;
       const rows = availableByParent.get(category.parentId);
       if (rows) rows.push(category);
       else availableByParent.set(category.parentId, [category]);
@@ -657,7 +657,7 @@ function CategorySection({ snap, store, bump }: {
       </div>
 
       <div className="zc-category-manage-toolbar">
-        <input aria-label="搜索收支分类" className="zc-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索分类名称或 ID" />
+        <input aria-label="搜索收支分类" className="zc-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索分类名称、关键字或 ID" />
         <select aria-label="分类类型" className="zc-select" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value as CategoryTypeFilter); setParentFilter('all'); }}>
           <option value="all">全部类型</option>
           <option value="expense">支出</option>
@@ -755,7 +755,7 @@ function CategorySection({ snap, store, bump }: {
                             <span className="zc-manage-name-bold">{category.name}</span>
                             {isDuplicate(category) && <span style={stateBadge('duplicate')}>重复</span>}
                           </span>
-                          <div className="zc-manage-id-sub">{category.id}</div>
+                          <div className="zc-manage-id-sub">{category.id}{category.note ? ` · 关键字：${category.note}` : ''}</div>
                         </td>
                         <td style={tdStyle}>
                           {category.isActive === false

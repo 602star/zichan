@@ -1,9 +1,10 @@
-import { addDays, isValidDay, type Transaction } from '@zichan/core';
+import { addDays, isValidDay, matchCategoryByText, type Transaction } from '@zichan/core';
 
 export interface DefaultCategoryOption {
   value: string;
   label: string;
   name?: string;
+  keywords?: readonly string[];
   hidden?: boolean;
   catalogOnly?: boolean;
   inactive?: boolean;
@@ -28,7 +29,7 @@ export interface CategoryRecommendation {
   category: string;
   label: string;
   description?: string;
-  source: 'rule' | 'personal' | 'time' | 'fixed' | 'recent' | 'fallback';
+  source: 'keyword' | 'rule' | 'personal' | 'time' | 'fixed' | 'recent' | 'fallback';
   reason: string;
 }
 export const DEFAULT_CATEGORY_PREFERENCES: CategoryDefaultPreferences = { enabled: true, fixedCategory: 'uncategorized', rules: [] };
@@ -54,18 +55,22 @@ export function recommendationCategories<T extends DefaultCategoryOption>(catego
 export function recommendExpenseCategory(
   history: readonly CategoryHistoryRow[],
   categories: readonly DefaultCategoryOption[],
-  context: { date: string; time?: string },
+  context: { date: string; time?: string; text?: string },
   preferences: CategoryDefaultPreferences = DEFAULT_CATEGORY_PREFERENCES,
 ): CategoryRecommendation {
   const available = recommendationCategories(categories);
   const allowed = new Map(available.map((row) => [row.value, row]));
   const result = (category: string, source: CategoryRecommendation['source'], reason: string, description?: string): CategoryRecommendation => ({
     category, source, reason, description,
-    label: allowed.get(category)?.name ?? allowed.get(category)?.label.split(' / ').at(-1) ?? '待分类',
+    label: allowed.get(category)?.name ?? categories.find((row) => row.value === category)?.name ?? allowed.get(category)?.label.split(' / ').at(-1) ?? '待分类',
   });
   const fixed = allowed.has(preferences.fixedCategory) ? preferences.fixedCategory : undefined;
   const fallback = () => result(fixed ?? (allowed.has('uncategorized') ? 'uncategorized' : available[0]?.value ?? ''), fixed && fixed !== 'uncategorized' ? 'fixed' : 'fallback', '使用默认支出分类');
   if (!preferences.enabled) return fallback();
+  const keywordHit = context.text ? matchCategoryByText(context.text, categories) : null;
+  if (keywordHit) {
+    return result(keywordHit.option.value, 'keyword', `按描述/备注关键字「${keywordHit.matchedKeyword}」匹配`);
+  }
   const targetDay = dayNumber(context.date);
   const minutes = timeMinutes(context.time);
   if (targetDay === null) return fallback();

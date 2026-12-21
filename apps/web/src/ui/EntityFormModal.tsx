@@ -269,8 +269,10 @@ export function EntityFormModal<T>({ spec, initial, isNew, onSave, onDelete, del
   const [, setCreatedAssetRevision] = useState(0);
   const creating = isNew ?? !initial;
   const categoryField = spec.fields.find((field) => field.key === 'category');
+  const categoryMatchText = [values.description, values.note].filter(Boolean).join(' ');
   const contextualDefault = useCategoryDefault(values.date ?? '', values.time ?? '', categoryField ? fieldOptions(categoryField, values) : [],
-    !!spec.expenseCategoryDefaults && !initial && creating && values.type === 'expense' && !manualFields.current.has('category'));
+    !!spec.expenseCategoryDefaults && !initial && creating && values.type === 'expense' && !manualFields.current.has('category'),
+    categoryMatchText);
   const showContextReason = spec.expenseCategoryDefaults && !initial && !pendingDraft && values.type === 'expense'
     && !manualFields.current.has('category') && contextualDefault.category === values.category;
 

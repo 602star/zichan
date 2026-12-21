@@ -179,7 +179,7 @@ export function categoryForm(snap?: Snapshot): EntityFormSpec<Category> {
       { key: 'isHidden', label: '在快速选择中隐藏', type: 'checkbox', half: true },
       { key: 'isActive', label: '启用', type: 'checkbox', half: true, defaultValue: 'true' },
       { key: 'icon', label: '图标', type: 'icon', categories: snap?.categories },
-      { key: 'note', label: '备注', type: 'text' },
+      { key: 'note', label: '关键字 / 备注', type: 'text', placeholder: '用于搜索和描述自动匹配，多个用空格或逗号分隔，如：A4 打印纸 墨盒' },
     ],
     toValues: (c) => ({
       icon: c.icon ?? '', name: c.name, type: c.type, parentId: c.parentId ?? '', color: c.color ?? '', sortOrder: c.sortOrder == null ? '100' : String(c.sortOrder),
