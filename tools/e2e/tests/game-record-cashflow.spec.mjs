@@ -33,9 +33,9 @@ test('game season saves an optional in-game fee and a paid record without a cash
   await form.getByLabel('游戏币名称').selectOption('通货');
   await form.getByLabel('游戏币数量').fill('1000');
   await form.getByLabel('游戏币手续费（可选）').fill('100');
-  const currency = form.getByLabel('实际收支币种');
-  const assetId = await currency.locator('option').nth(1).getAttribute('value');
-  await currency.selectOption(assetId);
+  const currency = form.getByRole('combobox', { name: '实际收支币种', exact: true });
+  await currency.click();
+  await page.getByRole('option', { name: /^CNY/ }).click();
   await form.getByLabel('实际收支金额').fill('25-5');
   await expect(form.locator('p[role="status"]')).toContainText('成交汇率：1 元 ≈ 50 通货；到账汇率：1 元 ≈ 45 通货');
   await expect(form.getByLabel('收支资金处理')).toHaveValue('create_transaction');
@@ -63,7 +63,8 @@ test('game season saves an optional in-game fee and a paid record without a cash
     await form.getByLabel('游戏币名称').selectOption('通货');
     await form.getByLabel('游戏币数量').fill(quantity);
     await form.getByLabel('当时汇率：1 计价币种可换游戏币').fill(rate);
-    await form.getByLabel('汇率计价币种').selectOption(assetId);
+    await form.getByRole('combobox', { name: '汇率计价币种', exact: true }).click();
+    await page.getByRole('option', { name: /^CNY/ }).click();
     await expect(form.locator('p[role="status"]')).toContainText(valuation.replace('估值 ', '本次 '));
     await form.getByLabel('备注', { exact: true }).fill(note);
     await form.getByRole('button', { name: '保存', exact: true }).click();

@@ -143,7 +143,8 @@ test('a desktop investment plan opens the existing conversion form with its real
   await page.getByRole('button', { name: '新增定投计划', exact: true }).click();
   form = page.getByRole('dialog', { name: '新增 · 定投计划', exact: true });
   await form.getByLabel(/^名称/).fill('每月稳定币投入');
-  await form.getByLabel('目标资产', { exact: true }).selectOption({ label: 'USDT · 泰达币' });
+  await form.getByRole('combobox', { name: '目标资产', exact: true }).click();
+  await page.getByRole('option', { name: /^USDT · 泰达币/ }).click();
   await form.getByLabel(/^每期计划金额/).fill('500');
   await form.getByLabel('频率', { exact: true }).selectOption('monthly');
   await form.getByRole('button', { name: '保存', exact: true }).click();

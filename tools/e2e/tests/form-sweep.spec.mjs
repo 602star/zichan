@@ -203,7 +203,8 @@ test('all modules enabled: a full record-keeping pass end to end', async ({ page
   const record = page.getByRole('dialog').last();
   await expect(record).toBeVisible();
   await record.getByLabel('记录类型').selectOption('other_expense');
-  await record.getByLabel('实际收支币种').selectOption('CNY');
+  await record.getByRole('combobox', { name: '实际收支币种', exact: true }).click();
+  await page.getByRole('option', { name: /^CNY/ }).click();
   await record.getByLabel('实际收支金额').fill('6');
   await record.getByRole('button', { name: '保存', exact: true }).click();
   await expect(record).toBeHidden({ timeout: 10_000 });

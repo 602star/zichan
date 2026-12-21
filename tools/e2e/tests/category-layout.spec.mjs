@@ -59,7 +59,7 @@ test.describe('touch category selection', () => {
     await page.getByRole('navigation', { name: '移动端主导航' }).getByRole('button', { name: /更多$/ }).click();
     await page.getByRole('dialog', { name: /^更多/ }).getByRole('button', { name: /设置$/ }).click();
     await page.getByRole('button', { name: '记账', exact: true }).click();
-    const currency = page.getByLabel('日常记账默认币种');
+    const currency = page.getByRole('combobox', { name: '日常记账默认币种', exact: true });
     await expect(currency).toBeVisible();
     await selectValue(page, currency, '__add_asset_preset__:USD', /^USD · 美元/);
     await expect(currency).toContainText('USD · 美元');

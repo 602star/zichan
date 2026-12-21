@@ -199,7 +199,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateDefinition[] = [
       { name: 'serverUrl', label: '服务地址', sample: 'https://ledger.example.com' },
     ],
     defaults: {
-      enabled: true,
+      enabled: false,
       subject: '欢迎使用有本账本',
       badge: '欢迎启用',
       sealText: '开卷记账',
