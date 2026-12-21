@@ -2,7 +2,7 @@
  * @zichan/db/sync — HTTP transport, OPAQUE authentication, and causal-DAG commit
  * synchronization client separated from pure local SQLite persistence.
  */
-export { requestJson, HttpRequestError, type HttpRequestOptions } from './http-request.js';
+export { requestJson, onHttpResponse, HttpRequestError, type HttpRequestOptions, type HttpResponseObservation } from './http-request.js';
 export {
   httpCommitTransport,
   assertSecureSyncUrl,

@@ -2,6 +2,16 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-21 — 网页端零额外请求版本感知、分阶段更新提示与同源同步保护
+
+- **背景**：旧版网页标签页在服务端升级后不会主动轮询 `sw.js`，且必须等 Service Worker 下载完全部资源进入 `waiting` 才弹出「更新此页」横幅；期间若旧版网页抢先拉取新版同步提交（如 `v1.1.9` 的「直接重设余额起点」），会因旧校验规则误判为 `invalid` 并连锁阻塞后续提交。
+- **改动**：
+  - 服务端响应头搭便车：`apps/sync-server/src/server.ts` 在所有 `/api/*` 响应附带内存常量头 `X-Zichan-Server-Version`，`server-helpers.ts` 通过 `Access-Control-Expose-Headers` 放行，零额外请求开销。
+  - 前端版本感知与同步保护：`packages/db/src/http-request.ts` 新增 `onHttpResponse` 观察钩子；`apps/web/src/version-check.ts` 监听响应头中的服务端版本，仅在同源浏览器环境且 `服务端版本 > 当前网页版本` 时记录过期状态并立即唤醒更新；`apps/web/src/sync-orchestrator.ts` 在 `connect` 前后检测到同源网页过期时暂缓拉取与重放（提示先点击顶部「更新此页」），避免旧版误标新版提交为无效。
+  - 分阶段更新横幅与切回前台保底：`apps/web/src/ui/OfflineShellStatus.tsx` 收到过期通知立即跳过空闲延迟触发 `registration.update()`，并在 `installing` 阶段即展示「发现新版本 vX.Y.Z，正在后台准备更新…」，就绪后切换为「更新此页」；补充 `visibilitychange` / `online`（10 分钟节流）异步检查保底。
+  - 测试：在 `packages/db/test/http-request.test.ts` 与 `apps/web/test/version-check.test.ts` 补充响应头观察、同源/跨源/原生端隔离单元测试。
+- **验证**：`npm run build -w @zichan/db`、`npm run typecheck`、`npm run lint` 及 `http-request.test.ts`、`version-check.test.ts`、`sync-orchestrator.test.ts` 全部通过。
+
 ## 2026-12-21 — 后台新增邮件模板管理、全局发信外观与定向测试邮件
 
 - **背景**：此前全部邮件模板硬编码在服务端，后台既无法查看、预览或编辑模板，也没有按 SMTP 渠道或模板定向发送测试邮件的入口。

@@ -745,6 +745,9 @@ export function createSyncServer(options: SyncServerOptions = {}): SyncServer {
     // Self-reported, informational only: an unreadable value is treated as "not reported".
     const client = clientIdentity(req);
     res.setHeader('X-Request-Id', requestId);
+    if (routedPath && routedPath.startsWith('/api')) {
+      res.setHeader('X-Zichan-Server-Version', serverVersion);
+    }
     res.once('finish', () => {
       if (!routedPath || !routedPath.startsWith('/api')) return;
       let sourceOrigin: string | undefined;

@@ -33,6 +33,7 @@ import { readBrowserReplicaInventory } from './browser-replica.js';
 import { accountLocalStorage } from './account-storage.js';
 import { fetchLedgerOpenSnapshot } from './ledger-open-snapshot.js';
 import { isTauriRuntime } from './tauri.js';
+import { outdatedWebShellVersionForUrl } from './version-check.js';
 
 const SNAPSHOT_CATCHUP_THRESHOLD = 100;
 
@@ -171,7 +172,18 @@ function authenticatedTransport(profile: SyncConnection): MeteredTransport {
 
   return {
     transport: {
-      connect: (ledgerId) => invoke((transport) => transport.connect(ledgerId)),
+      connect: async (ledgerId) => {
+        const preOutdated = outdatedWebShellVersionForUrl(urls[activeIndex]!);
+        if (preOutdated) {
+          throw new Error(`服务端已升级至 v${preOutdated}，请先点击顶部「更新此页」后再自动继续同步。`);
+        }
+        const result = await invoke((transport) => transport.connect(ledgerId));
+        const postOutdated = outdatedWebShellVersionForUrl(urls[activeIndex]!);
+        if (postOutdated) {
+          throw new Error(`服务端已升级至 v${postOutdated}，请先点击顶部「更新此页」后再自动继续同步。`);
+        }
+        return result;
+      },
       pullCommits: (identity, afterSeq, limit) => invoke((transport) => transport.pullCommits(identity, afterSeq, limit)),
       pushCommits: (identity, commits) => invoke((transport) => transport.pushCommits(identity, commits)),
     },

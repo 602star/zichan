@@ -13,6 +13,19 @@ interface JsonRequestInit {
   keepalive?: boolean;
 }
 
+export interface HttpResponseObservation {
+  url: string;
+  status: number;
+  headers: Headers;
+}
+
+const responseListeners = new Set<(observation: HttpResponseObservation) => void>();
+
+export function onHttpResponse(listener: (observation: HttpResponseObservation) => void): () => void {
+  responseListeners.add(listener);
+  return () => { responseListeners.delete(listener); };
+}
+
 export class HttpRequestError extends Error {
   constructor(readonly kind: 'network' | 'timeout' | 'http', message: string, readonly status = 0,
     readonly code?: string, options?: { cause?: unknown }) { super(message, options); }
@@ -41,6 +54,12 @@ export async function requestJson(url: string, init: JsonRequestInit = {}, optio
     catch (error) {
       if (controller.signal.aborted) throw error;
       throw new HttpRequestError('network', '无法连接服务器，请检查网络或服务器状态。', 0, undefined, { cause: error });
+    }
+    if (responseListeners.size > 0 && response.headers) {
+      const observation: HttpResponseObservation = { url, status: response.status, headers: response.headers };
+      for (const listener of responseListeners) {
+        try { listener(observation); } catch { /* Observer failures never affect transport calls. */ }
+      }
     }
     // Keep HTTP status even when a proxy serves HTML for an error response.
     let body: unknown;

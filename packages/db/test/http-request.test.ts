@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HttpRequestError, requestJson } from '../src/http-request.js';
+import { HttpRequestError, onHttpResponse, requestJson } from '../src/http-request.js';
 import { fetchAuthMe, refreshAccountSession } from '../src/http-transport.js';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -54,5 +54,25 @@ describe('bounded JSON requests', () => {
     const me = expect(fetchAuthMe('https://example.com', 'access')).rejects.toMatchObject({ kind: 'timeout' });
     await vi.advanceTimersByTimeAsync(15_000);
     await Promise.all([refresh, me]);
+  });
+
+  it('notifies response observers with headers without breaking requests if an observer throws', async () => {
+    const seen: { url: string; status: number; version: string | null }[] = [];
+    const offGood = onHttpResponse(({ url, status, headers }) => {
+      seen.push({ url, status, version: headers.get('X-Zichan-Server-Version') });
+    });
+    const offBad = onHttpResponse(() => { throw new Error('observer boom'); });
+    try {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', 'X-Zichan-Server-Version': '1.2.1' },
+      })));
+      const res = await requestJson('https://example.com/api/health');
+      expect(res.ok).toBe(true);
+      expect(seen).toEqual([{ url: 'https://example.com/api/health', status: 200, version: '1.2.1' }]);
+    } finally {
+      offGood();
+      offBad();
+    }
   });
 });

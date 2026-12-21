@@ -1,6 +1,86 @@
 import { buildSyncBaseUrl, loadSyncConnections } from './sync-config.js';
+import { isTauriRuntime } from './tauri.js';
+
+export const SERVER_VERSION_HEADER = 'X-Zichan-Server-Version';
 
 const SEMVER_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+const outdatedOriginVersions = new Map<string, string>();
+const serverUpdateListeners = new Set<(version: string) => void>();
+
+function resolveUrlOrigin(url: string): string | null {
+  try {
+    const base = typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)
+      ? window.location.href
+      : undefined;
+    return new URL(url, base).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isSameOriginUrl(url: string, currentOrigin?: string): boolean {
+  const origin = currentOrigin ?? (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol) ? window.location.origin : '');
+  if (!origin) return false;
+  return resolveUrlOrigin(url) === origin;
+}
+
+export function observeServerVersion(
+  url: string,
+  serverVersion: string | null | undefined,
+  options: { currentVersion?: string; currentOrigin?: string; isNative?: boolean } = {},
+): string | null {
+  const trimmed = serverVersion?.trim() ?? '';
+  if (!trimmed || (options.isNative ?? isTauriRuntime())) return null;
+  if (!isSameOriginUrl(url, options.currentOrigin)) return null;
+  const currentVersion = options.currentVersion ?? readShellVersion();
+  if (!currentVersion) return null;
+  const cmp = compareSemver(currentVersion, trimmed);
+  if (cmp === null || cmp >= 0) return null;
+  const origin = resolveUrlOrigin(url);
+  if (!origin) return null;
+  const previous = outdatedOriginVersions.get(origin);
+  const next = previous && compareSemver(previous, trimmed) === 1 ? previous : trimmed;
+  outdatedOriginVersions.set(origin, next);
+  for (const listener of serverUpdateListeners) {
+    try { listener(next); } catch { /* Listener errors must not affect callers. */ }
+  }
+  return next;
+}
+
+export function observeServerVersionHeader(
+  url: string,
+  headers: { get(name: string): string | null } | null | undefined,
+  options?: { currentVersion?: string; currentOrigin?: string; isNative?: boolean },
+): string | null {
+  if (!headers) return null;
+  return observeServerVersion(url, headers.get(SERVER_VERSION_HEADER), options);
+}
+
+export function outdatedWebShellVersionForUrl(
+  url: string,
+  options: { currentOrigin?: string; isNative?: boolean } = {},
+): string | null {
+  if (options.isNative ?? isTauriRuntime()) return null;
+  if (!isSameOriginUrl(url, options.currentOrigin)) return null;
+  const origin = resolveUrlOrigin(url);
+  return origin ? (outdatedOriginVersions.get(origin) ?? null) : null;
+}
+
+export function onOutdatedWebShell(listener: (serverVersion: string) => void): () => void {
+  serverUpdateListeners.add(listener);
+  if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
+    const existing = outdatedOriginVersions.get(window.location.origin);
+    if (existing) {
+      try { listener(existing); } catch { /* Ignore listener error. */ }
+    }
+  }
+  return () => { serverUpdateListeners.delete(listener); };
+}
+
+export function resetObservedServerVersionsForTests(): void {
+  outdatedOriginVersions.clear();
+  serverUpdateListeners.clear();
+}
 
 export function compareSemver(left: string, right: string): number | null {
   const a = SEMVER_PATTERN.exec(left.trim());
@@ -54,8 +134,10 @@ export async function fetchServerHealthVersion(
         signal: AbortSignal.timeout(5_000),
       });
       if (!response.ok) continue;
+      observeServerVersionHeader(url, response.headers);
       const body = await response.json() as { version?: unknown };
       if (typeof body?.version === 'string' && body.version.trim()) {
+        observeServerVersion(url, body.version);
         return { version: body.version.trim(), sourceUrl: url };
       }
     } catch {
