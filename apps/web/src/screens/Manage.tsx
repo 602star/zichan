@@ -8,6 +8,7 @@ import { readOnboarding, updateOnboarding } from '../onboarding.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTabSet } from '../ui/useTabSet.js';
 import { categoryKeywordsFor, formatGameSeasonLabel, isDateInRange, nextUnhandledScheduleOccurrence, type Category, type FixedAssetCategory } from '@zichan/core';
+import { fixedCategoryKeywordsFor, formatCategoryKeywordsPreview } from '../fixed-category-keywords.js';
 import {
   archiveMasterData,
   disableSystemCategories,
@@ -723,7 +724,9 @@ function CategorySection({ snap, store, bump }: {
                 </span>
               </summary>
               {compactView ? <div className="zc-manage-category-list">
-                {visibleChildren.map((category) => <article className="zc-manage-category-item" key={category.id}>
+                {visibleChildren.map((category) => {
+                  const kw = formatCategoryKeywordsPreview(categoryKeywordsFor(category));
+                  return <article className="zc-manage-category-item" key={category.id}>
                   <div className="zc-manage-category-head">
                     <CategoryMark id={category.id} categories={snap.categories} />
                     <strong>{category.name}</strong>
@@ -734,6 +737,7 @@ function CategorySection({ snap, store, bump }: {
                   <details className="zc-manage-category-more">
                     <summary>资料与操作</summary>
                     <div>预算：{category.budgetable ? '纳入' : '不纳入'} · 排序：{category.sortOrder ?? '—'}</div>
+                    {kw && <div className="zc-manage-category-id" title={kw.title}>关键字：{kw.text}</div>}
                     <div className="zc-manage-category-id">分类 ID：{category.id}</div>
                     <div className="zc-manage-category-actions">
                       <button type="button" onClick={() => void toggleHidden(category)}>{categoryIsHidden(category) ? '设为高频' : '设为隐藏'}</button>
@@ -741,13 +745,16 @@ function CategorySection({ snap, store, bump }: {
                       <button type="button" onClick={() => setEditing(category)}>编辑</button>
                     </div>
                   </details>
-                </article>)}
+                </article>;
+                })}
                 {visibleChildren.length === 0 && <div className="zc-meta">{availableChildren.length > 0 ? '该一级分类下没有匹配的已有分类' : '该一级分类下没有匹配的二级分类'}</div>}
               </div> : <div className="zc-manage-table-wrap">
                 <table className="zc-manage-table">
                   <thead><tr><th style={thStyle}>二级分类</th><th style={thStyle}>显示状态</th><th style={thStyle}>预算</th><th style={thStyle}>排序</th><th style={thStyle} className="zc-manage-th-right">操作</th></tr></thead>
                   <tbody>
-                    {visibleChildren.map((category) => (
+                    {visibleChildren.map((category) => {
+                      const kw = formatCategoryKeywordsPreview(categoryKeywordsFor(category));
+                      return (
                       <tr key={category.id}>
                         <td style={tdStyle}>
                           <span className="zc-manage-name-wrap">
@@ -755,7 +762,7 @@ function CategorySection({ snap, store, bump }: {
                             <span className="zc-manage-name-bold">{category.name}</span>
                             {isDuplicate(category) && <span style={stateBadge('duplicate')}>重复</span>}
                           </span>
-                          <div className="zc-manage-id-sub">{category.id}{category.note ? ` · 关键字：${category.note}` : ''}</div>
+                          <div className="zc-manage-id-sub" title={kw?.title}>{category.id}{kw ? ` · 关键字：${kw.text}` : ''}</div>
                         </td>
                         <td style={tdStyle}>
                           {category.isActive === false
@@ -774,7 +781,8 @@ function CategorySection({ snap, store, bump }: {
                           <button type="button" onClick={() => setEditing(category)} className="zc-manage-link-btn zc-manage-link-btn--ml">编辑</button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     {visibleChildren.length === 0 && <tr><td style={tdStyle} className="zc-manage-td-empty" colSpan={5}>{availableChildren.length > 0 ? '该一级分类下没有匹配的已有分类' : '该一级分类下没有匹配的二级分类'}</td></tr>}
                   </tbody>
                 </table>
@@ -889,7 +897,7 @@ function FixedCategorySection({ snap, store, bump }: {
     if (visibility === 'frequent' && (category.isHidden || !category.isActive)) return false;
     if (visibility === 'hidden' && !category.isHidden) return false;
     if (visibility === 'inactive' && category.isActive) return false;
-    return !q || norm(`${parent.name} ${category.name}`).includes(q);
+    return !q || norm(`${parent.name} ${category.name} ${category.id} ${fixedCategoryKeywordsFor(category).join(' ')}`).includes(q);
   };
   const groups = parents.map((parent) => {
     const children = categories.filter((category) => category.parentId === parent.id).sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100));
@@ -926,7 +934,7 @@ function FixedCategorySection({ snap, store, bump }: {
         <button onClick={() => setEditing('new')} className="zc-manage-cat-add">+ 新增物品分类</button>
       </div>
       <div className="zc-manage-toolbar zc-manage-fixed-toolbar">
-        <input aria-label="搜索物品资产分类" className="zc-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索一级或二级分类" />
+        <input aria-label="搜索物品资产分类" className="zc-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索分类名称、关键字或 ID" />
         <select aria-label="物品分类显示状态" className="zc-select" value={visibility} onChange={(event) => setVisibility(event.target.value as typeof visibility)}>
           <option value="all">全部显示状态</option><option value="frequent">高频</option><option value="hidden">隐藏</option><option value="inactive">停用</option>
         </select>
@@ -947,7 +955,9 @@ function FixedCategorySection({ snap, store, bump }: {
                 </span>
               </summary>
               {compactView ? <div className="zc-manage-category-list">
-                {shown.map((category) => <article className="zc-manage-category-item" key={category.id}>
+                {shown.map((category) => {
+                  const kw = formatCategoryKeywordsPreview(fixedCategoryKeywordsFor(category));
+                  return <article className="zc-manage-category-item" key={category.id}>
                   <div className="zc-manage-category-head">
                     <span className="zc-entity-name"><EntityIcon icon={categoryIconValue(category.id, categories)} color={category.color ?? parent.color} /><strong>{category.name}</strong></span>
                     {!category.isActive ? <span style={stateBadge('inactive')}>停用</span> : category.isHidden ? <span style={stateBadge('hidden')}>隐藏</span> : <span style={stateBadge('frequent')}>高频</span>}
@@ -955,6 +965,7 @@ function FixedCategorySection({ snap, store, bump }: {
                   <details className="zc-manage-category-more">
                     <summary>资料与操作</summary>
                     <div>排序：{category.sortOrder ?? 100}</div>
+                    {kw && <div className="zc-manage-category-id" title={kw.title}>关键字：{kw.text}</div>}
                     <div className="zc-manage-category-id">分类 ID：{category.id}</div>
                     <div className="zc-manage-category-actions">
                       <button type="button" onClick={() => void toggleHidden(category)}>{category.isHidden ? '设为高频' : '设为隐藏'}</button>
@@ -962,17 +973,21 @@ function FixedCategorySection({ snap, store, bump }: {
                       <button type="button" onClick={() => setEditing(category)}>编辑</button>
                     </div>
                   </details>
-                </article>)}
+                </article>;
+                })}
                 {shown.length === 0 && <div className="zc-meta">没有匹配的二级分类</div>}
               </div> : <div className="zc-scroll-x"><table className="zc-manage-table">
                 <thead><tr><th style={thStyle}>二级分类</th><th style={thStyle}>显示</th><th style={thStyle}>排序</th><th style={thStyle} className="zc-manage-th-right">操作</th></tr></thead>
                 <tbody>
-                  {shown.map((category) => <tr key={category.id}>
-                    <td style={tdStyle}><span className="zc-entity-name"><EntityIcon icon={categoryIconValue(category.id, categories)} color={category.color ?? parent.color} /><b>{category.name}</b></span><div className="zc-manage-id-sub--flush">{category.id}</div></td>
+                  {shown.map((category) => {
+                    const kw = formatCategoryKeywordsPreview(fixedCategoryKeywordsFor(category));
+                    return <tr key={category.id}>
+                    <td style={tdStyle}><span className="zc-entity-name"><EntityIcon icon={categoryIconValue(category.id, categories)} color={category.color ?? parent.color} /><b>{category.name}</b></span><div className="zc-manage-id-sub--flush" title={kw?.title}>{category.id}{kw ? ` · 关键字：${kw.text}` : ''}</div></td>
                     <td style={tdStyle}>{!category.isActive ? <span style={stateBadge('inactive')}>停用</span> : category.isHidden ? <span style={stateBadge('hidden')}>隐藏</span> : <span style={stateBadge('frequent')}>高频</span>}</td>
                     <td style={tdStyle}>{category.sortOrder ?? 100}</td>
                     <td style={tdStyle} className="zc-manage-td-right"><button onClick={() => void toggleHidden(category)} className="zc-manage-link-btn">{category.isHidden ? '设为高频' : '设为隐藏'}</button><button onClick={() => setLifecycle(category)} className="zc-manage-link-btn zc-manage-link-btn--ml">归档/合并</button><button onClick={() => setEditing(category)} className="zc-manage-link-btn zc-manage-link-btn--ml">编辑</button></td>
-                  </tr>)}
+                  </tr>;
+                  })}
                   {shown.length === 0 && <tr><td colSpan={4} style={tdStyle} className="zc-manage-td-empty">没有匹配的二级分类</td></tr>}
                 </tbody>
               </table></div>}

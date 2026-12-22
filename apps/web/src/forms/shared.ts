@@ -9,6 +9,7 @@ import {
   type FixedAssetCashflowMode, type FixedAssetConsumable, type FixedAssetEvent,
   type Transaction,
 } from '@zichan/core';
+import { fixedCategoryKeywordsFor } from '../fixed-category-keywords.js';
 import type { Snapshot } from '../db/snapshot.js';
 import type { FieldDef } from '../ui/EntityFormModal.js';
 import { formatAssetLabel } from '../assetPresets.js';
@@ -101,6 +102,7 @@ export const fixedCategoryOpts = (s: Snapshot, parentsOnly = false) => {
         parentIcon: parent?.icon,
         parentColor: parent?.color,
         hidden: category.isHidden,
+        keywords: fixedCategoryKeywordsFor(category),
       };
     });
 };

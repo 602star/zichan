@@ -28,7 +28,7 @@ export function fixedAssetCategoryForm(snap: Snapshot): EntityFormSpec<FixedAsse
       { key: 'isHidden', label: '默认隐藏', type: 'checkbox', half: true },
       { key: 'isActive', label: '启用', type: 'checkbox', half: true, defaultValue: 'true' },
       { key: 'icon', label: '图标', type: 'icon', iconCategories: snap.fixedAssetCategories },
-      { key: 'note', label: '备注', type: 'text' },
+      { key: 'note', label: '关键字 / 备注', type: 'text', placeholder: '用于搜索物品分类，多个用空格或逗号分隔，如：iPhone MacBook 显卡' },
     ],
     toValues: (category) => ({
       icon: category.icon ?? '', name: category.name, parentId: category.parentId ?? '', color: category.color ?? '',
