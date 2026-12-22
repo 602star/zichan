@@ -23,6 +23,7 @@ import {
   archiveScheduledTransaction,
   deleteBudgetCategory,
   deleteTransactionSavedView,
+  enableSystemCategory,
   materializeScheduledTransaction,
   acknowledgeScheduledTransaction,
   previewScheduledBacklog,
@@ -1906,7 +1907,12 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
             if (!isLeafCategory(e.category)) throw new Error('请选择二级分类，不能直接选择一级分类');
             await store.runInAuditBatch(
               `${editingBudget === 'new' ? '新增' : '编辑'}分类预算`,
-              (transactionStore) => transactionStore.budgetCategories.put(e),
+              async (transactionStore) => {
+                if (e.category && !(await transactionStore.categories.get(e.category))) {
+                  await enableSystemCategory(transactionStore, e.category);
+                }
+                return transactionStore.budgetCategories.put(e);
+              },
             );
             bump();
           }}
@@ -1932,7 +1938,12 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
             if (e.type !== 'transfer' && !isLeafCategory(e.category)) throw new Error('请选择二级分类，不能直接选择一级分类');
             await store.runInAuditBatch(
               `${editingSchedule === 'new' ? '新增' : '编辑'}定期交易`,
-              async (transactionStore) => transactionStore.scheduledTransactions.put(await withRememberedPayee(transactionStore, e)),
+              async (transactionStore) => {
+                if (e.type !== 'transfer' && e.category && !(await transactionStore.categories.get(e.category))) {
+                  await enableSystemCategory(transactionStore, e.category);
+                }
+                return transactionStore.scheduledTransactions.put(await withRememberedPayee(transactionStore, e));
+              },
             );
             bump();
           }}

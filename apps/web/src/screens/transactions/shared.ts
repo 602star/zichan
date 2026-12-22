@@ -1,4 +1,4 @@
-import type { TransactionType } from '@zichan/core';
+import { systemCategory, type TransactionType } from '@zichan/core';
 import type { Snapshot } from '../../db/snapshot.js';
 import type { TransactionFilters } from '../../selectors/transactions.js';
 import { selectBase } from '../../ui/styles.js';
@@ -36,7 +36,9 @@ export const buttonCls = 'zc-btn';
 export const primaryCls = 'zc-btn zc-btn--primary';
 
 export function isLeafTransactionCategory(category: string, snap: Snapshot): boolean {
-  return snap.categories.some((item) => !item.isDeleted && item.id === category && Boolean(item.parentId));
+  const stored = snap.categories.find((item) => item.id === category);
+  if (stored) return !stored.isDeleted && Boolean(stored.parentId);
+  return Boolean(systemCategory(category)?.parentId);
 }
 
 export function tagLabel(id: string, snap: Snapshot): string {
