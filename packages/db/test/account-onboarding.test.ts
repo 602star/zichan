@@ -373,3 +373,52 @@ it('allows directly resetting a mistaken opening balance, blocks reconciled acco
     await remote.close();
   }
 });
+
+it('allows changing opening currency before any financial records exist and blocks once referenced', async () => {
+  const { memoryCommitTransport, syncReplica } = await import('../src/sync.js');
+  const { store } = await setup();
+  const remote = await openLedger({ deviceId: 'remote-opening-currency-test' });
+  try {
+    const transport = memoryCommitTransport();
+    await store.assets.put({
+      ...base(),
+      id: 'USD',
+      code: 'USD',
+      name: '美元',
+      type: 'fiat',
+      decimals: 2,
+      isActive: true,
+    });
+    const account = await createFundAccount(store, {
+      account: { ...fund('100'), name: '外币账户' },
+      defaultExpense: true,
+    });
+    await remote.adoptLedgerId(await store.getLedgerId());
+    await syncReplica(store, transport, 'memory');
+    await syncReplica(remote, transport, 'memory');
+
+    // No transactions/conversions/reconciliations yet: changing openingAssetId succeeds even when set as default expense.
+    const updated = await saveAccountDetails(store, {
+      account: { ...account, openingAssetId: 'USD' },
+      defaultExpense: true,
+      defaultIncome: false,
+    });
+    expect(updated.openingAssetId).toBe('USD');
+
+    await syncReplica(store, transport, 'memory');
+    const synced = await syncReplica(remote, transport, 'memory');
+    expect(synced).toMatchObject({ conflicts: 0, invalid: 0, pending: 0 });
+    expect((await remote.accounts.get(account.id))?.openingAssetId).toBe('USD');
+
+    // Once a transaction references the account, changing openingAssetId is rejected.
+    await saveTransaction(store, transaction('expense', '12.5', '2026-12-22', { accountId: account.id, assetId: 'USD' }));
+    await expect(saveAccountDetails(store, {
+      account: { ...updated, openingAssetId: 'CNY' },
+      defaultExpense: true,
+      defaultIncome: false,
+    })).rejects.toThrow('不能直接修改起始币种');
+  } finally {
+    await store.close();
+    await remote.close();
+  }
+});

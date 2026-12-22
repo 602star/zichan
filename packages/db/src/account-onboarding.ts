@@ -233,13 +233,47 @@ export async function applyResetOpeningBalance(store: SqlLedgerStore, input: Ear
 }
 
 
-/** Account metadata and default directions commit together; balance origins are preserved. */
+/** Whether an account already has transactions, conversion steps, or reconciliation records. */
+export async function accountHasFinancialRecords(store: SqlLedgerStore, accountId: string): Promise<boolean> {
+  const [txs, recs] = await Promise.all([
+    store.transactions.list(),
+    store.reconciliationSessions.list({ where: { accountId } }),
+  ]);
+  if (recs.length > 0) return true;
+  if (txs.some((t) => !t.isDeleted && (t.accountId === accountId || t.transferAccountId === accountId))) return true;
+  const chains = await store.conversionChains.list();
+  for (const chain of chains) {
+    if (chain.isDeleted) continue;
+    const steps = await store.listStepsByChain(chain.id);
+    if (steps.some((step) => step.accountFromId === accountId || step.accountToId === accountId
+      || (step.fees ?? []).some((fee) => fee.accountId === accountId))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Account metadata and default directions commit together; balance origins are preserved unless unreferenced by financial records. */
 export async function saveAccountDetails(store: SqlLedgerStore, input: { account: Account; defaultExpense: boolean; defaultIncome: boolean; expectedSettingVersion?: number }): Promise<Account> {
   return store.runInAuditBatch('编辑账户资料与默认用途', async (tx) => {
     const current = await tx.accounts.get(input.account.id);
     if (!current || current.isDeleted || current.version !== input.account.version) throw new Error('账户已变化，请重新打开');
-    const account = await tx.accounts.put({ ...input.account, openingBalance: current.openingBalance, openingAssetId: current.openingAssetId,
-      balanceStartAt: current.balanceStartAt, balanceStartDate: current.balanceStartDate, balanceCheckpoints: current.balanceCheckpoints, purpose: current.purpose });
+    const openingAssetChanged = Boolean(current.openingAssetId && input.account.openingAssetId && input.account.openingAssetId !== current.openingAssetId);
+    if (openingAssetChanged && await accountHasFinancialRecords(tx, current.id)) {
+      throw new Error('已有流水、转换或对账记录的账户不能直接修改起始币种');
+    }
+    const nextAccount: Account = {
+      ...input.account,
+      openingBalance: current.openingBalance,
+      openingAssetId: openingAssetChanged ? input.account.openingAssetId : current.openingAssetId,
+      balanceStartAt: current.balanceStartAt,
+      balanceStartDate: current.balanceStartDate,
+      balanceCheckpoints: current.balanceCheckpoints,
+      purpose: current.purpose,
+    };
+    const account = openingAssetChanged
+      ? await tx.withValidatedRestore(['account:' + current.id], [], (restore) => restore.accounts.put(nextAccount))
+      : await tx.accounts.put(nextAccount);
     const setting = (await tx.settings.list())[0];
     if (setting) {
       if (input.expectedSettingVersion !== undefined && setting.version !== input.expectedSettingVersion) throw new Error('默认收支设置已变化，请重新打开账户');

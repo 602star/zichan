@@ -3,7 +3,7 @@
  * mutation bumps version, stamps updatedAt, and writes an operation_log row
  * (the audit trail). Collections are generated from the table registry.
  */
-import { previewEarlierBalance } from './account-onboarding.js';
+import { accountHasFinancialRecords, previewEarlierBalance } from './account-onboarding.js';
 import {
   D,
   isDefaultAccount,
@@ -2165,6 +2165,14 @@ export class SqlLedgerStore implements LedgerStore {
       const currentAccount = current as import('@zichan/core').Account;
       const openingChanged = (['openingBalance', 'balanceStartAt', 'balanceStartDate'] as const)
         .some((key) => payload[key] !== currentAccount[key]);
+      const openingAssetOnlyChanged = !openingChanged
+        && Boolean(currentAccount.openingAssetId && payload['openingAssetId'] && payload['openingAssetId'] !== currentAccount.openingAssetId);
+      if (openingAssetOnlyChanged && payload['kind'] === currentAccount.kind && payload['purpose'] === currentAccount.purpose && !(await accountHasFinancialRecords(this, id))) {
+        await this.withValidatedRestore(['account:' + id], [], async (restore) => {
+          await restore.accounts.put({ ...payload, id, createdAt: current.createdAt, updatedAt: current.updatedAt, version: current.version, isDeleted: false } as unknown as import('@zichan/core').Account);
+        });
+        return;
+      }
       if (openingChanged && currentAccount.balanceStartAt && currentAccount.openingAssetId && payload['openingAssetId'] === currentAccount.openingAssetId && payload['kind'] === currentAccount.kind && payload['purpose'] === currentAccount.purpose) {
         if ((await this.reconciliationSessions.list({ where: { accountId: id } })).length) throw new Error('同步的重设余额起点与本地对账记录冲突');
         await this.withValidatedRestore(['account:' + id], [], async (restore) => {

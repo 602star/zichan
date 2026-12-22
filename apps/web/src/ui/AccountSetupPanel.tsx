@@ -1,8 +1,8 @@
 import { ACCOUNT_KINDS } from '../account-fields.js';
 import { EarlierBalancePanel } from './EarlierBalancePanel.js';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { D, newId, dayOfInstant, normalizeOccurrence, type Account, type Asset, type Setting } from '@zichan/core';
-import { createFundAccount, saveAccountDetails, type SqlLedgerStore } from '@zichan/db';
+import { accountHasFinancialRecords, createFundAccount, saveAccountDetails, type SqlLedgerStore } from '@zichan/db';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { DateTimeInput, LocalDateTimeInput } from './DateTimeInput.js';
@@ -21,7 +21,16 @@ export function AccountSetupPanel({ store, assets, accounts = [], setting, initi
   const [kind, setKind] = useState<Account['kind']>(initial?.kind ?? 'bank');
   const [amount, setAmount] = useState('');
   const [createdAssets, setCreatedAssets] = useState<Asset[]>([]);
-  const [assetId, setAssetId] = useState(setting?.transactionDefaultAssetId ?? setting?.baseCurrencyAssetId ?? assets[0]?.id ?? '');
+  const [assetId, setAssetId] = useState(initial?.openingAssetId ?? setting?.transactionDefaultAssetId ?? setting?.baseCurrencyAssetId ?? assets[0]?.id ?? '');
+  const [hasFinancialRecords, setHasFinancialRecords] = useState(Boolean(initial));
+  useEffect(() => {
+    if (!initial?.id) return;
+    let activeFlag = true;
+    void accountHasFinancialRecords(store, initial.id).then((has) => {
+      if (activeFlag) setHasFinancialRecords(has);
+    }).catch(() => undefined);
+    return () => { activeFlag = false; };
+  }, [store, initial?.id]);
   const [at, setAt] = useState(() => { const d = new Date(); const zone = setting?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone; const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(d); return `${dayOfInstant(d, zone)}T${time}`; });
   const [expense, setExpense] = useState(!!initial && setting?.expenseDefaultAccountId === initial.id);
   const [income, setIncome] = useState(!!initial && setting?.incomeDefaultAccountId === initial.id);
@@ -62,7 +71,7 @@ export function AccountSetupPanel({ store, assets, accounts = [], setting, initi
         const occurrence = normalizeOccurrence({ date: at.slice(0, 10), time: at.slice(11), timezone: setting?.timezone });
         const account: Account = {
           id, createdAt: '', updatedAt: '', version: 1, isDeleted: false, ...initial, isActive: active,
-          name: name.trim(), kind, openingBalance: initial?.openingBalance ?? (initial ? undefined : D(amount).toString()), openingAssetId: initial?.openingAssetId ?? assetId,
+          name: name.trim(), kind, openingBalance: initial?.openingBalance ?? (initial ? undefined : D(amount).toString()), openingAssetId: initial ? (!hasFinancialRecords && initial.openingAssetId ? assetId : initial.openingAssetId) : assetId,
           platform: details.platform.trim(), note: details.note.trim(),
           creditLimit: kind === 'credit_card' && details.creditLimit.trim() ? D(details.creditLimit).toString() : undefined,
           loanPrincipal: kind === 'loan' && details.loanPrincipal.trim() ? D(details.loanPrincipal).toString() : undefined,
@@ -86,10 +95,10 @@ export function AccountSetupPanel({ store, assets, accounts = [], setting, initi
       {!initial && <label className="zc-field">起始余额<input className="zc-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></label>}
       {(kind === 'credit_card' || kind === 'loan') && <p className="zc-meta">欠款请填负数，例如欠款 500 元填写 -500。</p>}
       {kind === 'credit_card' && <div className="zc-account-credit-dates"><label className="zc-field">账单日<input className="zc-input" type="number" min="1" max="31" value={statementDay} onChange={(e) => setStatementDay(e.target.value)} /></label><label className="zc-field">还款日<input className="zc-input" type="number" min="1" max="31" value={paymentDay} onChange={(e) => setPaymentDay(e.target.value)} /></label></div>}
-      {!initial && <>
-      <div className="zc-field"><label htmlFor={`${title}-currency`}>币种</label><AssetPicker
+      {(!initial || (!hasFinancialRecords && Boolean(initial.openingAssetId))) && (
+      <div className="zc-field"><label htmlFor={`${title}-currency`}>{initial ? '起始币种' : '币种'}</label><AssetPicker
         id={`${title}-currency`}
-        label="币种"
+        label={initial ? '起始币种' : '币种'}
         value={assetId}
         required
         options={[...assets, ...createdAssets.filter((created) => !assets.some((row) => row.id === created.id))]
@@ -102,6 +111,8 @@ export function AccountSetupPanel({ store, assets, accounts = [], setting, initi
           setAssetId(asset.id);
         }}
       /></div>
+      )}
+      {!initial && <>
       <LocalDateTimeInput label="起始时间" dateLabel="起始日期" timeLabel="起始时间" value={at} onChange={setAt} required />
       <p className="zc-meta">这笔余额作为计算起点，不算收入。时间按账本时区 {setting?.timezone ?? '当前设备时区'} 记录。</p>
       </>}
