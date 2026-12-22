@@ -148,15 +148,17 @@ describe('mobile viewport sync', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it('keeps keyboard-open active on Android resizes-content even when height shrinks below width', () => {
+  it('keeps keyboard-open active on Android resizes-content and reclaims small bottom-bar viewport gaps', () => {
     installMobileViewportSync();
     // Simulate Android Chrome/Edge where opening the soft keyboard shrinks both
-    // innerHeight and visualViewport.height below innerWidth (390x350) in portrait.
-    win.innerHeight = 350;
+    // innerHeight and visualViewport.height below innerWidth in portrait, with
+    // visualViewport.height lagging ~30px behind innerHeight near the bottom URL bar.
+    win.innerHeight = 380;
     vv.height = 350;
     focusInput(true);
     expect(root.attrs.get('data-keyboard-open')).toBe('true');
-    expect(root.props.get('--zc-keyboard-inset')).toBe('450px');
+    expect(root.props.get('--zc-vvh')).toBe('380px');
+    expect(root.props.get('--zc-keyboard-inset')).toBe('420px');
 
     // A genuine rotation changes innerWidth and resets the baseline height.
     win.innerWidth = 800;

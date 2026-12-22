@@ -53,7 +53,17 @@ export function installMobileViewportSync(): () => void {
   const sync = () => {
     const currentWidth = window.innerWidth;
     const screenOrientation = readScreenOrientation();
-    const currentHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
+    const layoutHeight = Math.round(window.innerHeight);
+    const visualHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
+    // On Android Chrome/Edge with `interactive-widget=resizes-content`, the layout
+    // viewport (`window.innerHeight`) already shrinks above the soft keyboard, while
+    // `visualViewport.height` can report 20-40px less around the bottom URL bar,
+    // leaving an empty strip under full-screen modals. Reclaim that strip when layout
+    // and visual heights are close, while keeping `visualHeight` on iOS Safari where
+    // `layoutHeight` remains behind the keyboard.
+    const currentHeight = Math.abs(layoutHeight - visualHeight) <= 80
+      ? Math.max(layoutHeight, visualHeight)
+      : visualHeight;
     const offsetTop = Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
     // Never infer rotation from `innerWidth > innerHeight`: on Android Chrome/Edge
     // with `interactive-widget=resizes-content`, opening the soft keyboard shrinks
