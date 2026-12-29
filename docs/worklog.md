@@ -2,6 +2,16 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-29 — 物品资产清单默认仅显示使用中并在设置页提供开关
+
+- **背景**：物品资产清单原先默认展示全部状态（含闲置与已处置物品），日常查看当前在用物品时容易被历史已售出或清退记录干扰。
+- **改动**：
+  - `packages/core/src/fixed-workspace.ts`：在 `FixedWorkspacePreferences` 中新增可选字段 `defaultActiveOnly?: boolean`（缺省为 `true`）、`fixedDefaultActiveOnly()` 辅助函数与 `parseFixedWorkspace` 校验，并支持 `defaultFixedFilters(activeOnly)`。
+  - `apps/web/src/fixed-inventory-preferences.ts` 与 `apps/web/src/ui/FixedInventory.tsx`：物品清单默认按 `defaultActiveOnly` 设为仅筛选「使用中」（`status: 'active'`）；从提醒入口进入（`initialAttention`）或勾选「查看已归档」时自动放宽为全部状态；「清除筛选」按当前默认状态重置。
+  - `apps/web/src/ui/FixedSettings.tsx` 与 `apps/web/src/screens/Settings.tsx`：在设置页新增「物品资产」卡片及「物品清单默认仅显示使用中的物品」开关，通过 `updateFixedWorkspace` 随账本同步并在切换时清除当前标签页筛选缓存以立即生效。
+  - `packages/core/test/fixed-workspace.test.ts` 与 `apps/web/test/fixed-inventory-preferences.test.ts`：补充默认状态、关闭开关、待处理入口与会话缓存清理单元测试。
+- **验证**：`npm run build`、`npm run typecheck`、`npm test -w @zichan/core -- test/fixed-workspace.test.ts` 及 `npm test -w @zichan/web -- test/fixed-inventory-preferences.test.ts test/fixed-inventory.test.ts` 全部通过。
+
 ## 2026-12-29 — 编辑记账流水金额时自动联动更新一对一全额关联的物品资产金额
 
 - **背景**：物品资产的卖出、购买、维修、耗材和使用费用等记录将金额独立保存在 `fixed_asset_event` / `fixed_asset_consumable` 的 `amountBase` 及 `fixed_asset_cashflow_link` 中；此前在记账页修改关联流水金额（如将物品卖出收款从 `180` 改为 `100`）时，`saveTransactionAggregate` 未联动更新或校验物品资金关联，导致物品资产仍显示旧金额并触发一致性体检报「物品资金关联合计超过来源流水金额」。

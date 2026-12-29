@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyFixedWorkspace, fixedAssetCost, fixedDateReminders, fixedLocationContains, fixedLocationPath, parseFixedWorkspace, withFixedLocationMove, type FixedAsset } from '../src/index.js';
+import { emptyFixedWorkspace, fixedAssetCost, fixedDateReminders, fixedDefaultActiveOnly, fixedLocationContains, fixedLocationPath, parseFixedWorkspace, withFixedLocationMove, type FixedAsset } from '../src/index.js';
 
 const asset = (patch: Partial<FixedAsset> = {}): FixedAsset => ({ id: 'item', createdAt: '', updatedAt: '', version: 1, isDeleted: false, name: '咖啡机', categoryId: 'appliance', status: 'active', purchaseDate: '2024-01-01', baseCurrencyAssetId: 'CNY', ...patch });
 const locations = [{ id: 'home', name: '家' }, { id: 'room', name: '卧室', parentId: 'home' }, { id: 'cabinet', name: '衣柜', parentId: 'room' }];
@@ -15,6 +15,9 @@ describe('物品位置、日期精度与提醒', () => {
   it('rejects cycles and duplicate sibling names while allowing rooms in different homes', () => {
     const preferences = { ...emptyFixedWorkspace(), locations };
     expect(parseFixedWorkspace(JSON.stringify(preferences))).toEqual(preferences);
+    expect(fixedDefaultActiveOnly(preferences)).toBe(true);
+    expect(fixedDefaultActiveOnly(parseFixedWorkspace(JSON.stringify({ ...preferences, defaultActiveOnly: false })))).toBe(false);
+    expect(() => parseFixedWorkspace(JSON.stringify({ ...preferences, defaultActiveOnly: 'yes' }))).toThrow('默认状态筛选');
     expect(() => parseFixedWorkspace(JSON.stringify({ ...preferences, locations: locations.map((row) => row.id === 'home' ? { ...row, parentId: 'cabinet' } : row) }))).toThrow('循环');
     expect(() => parseFixedWorkspace(JSON.stringify({ ...preferences, locations: [...locations, { id: 'another', name: '卧室', parentId: 'home' }] }))).toThrow('重复');
   });

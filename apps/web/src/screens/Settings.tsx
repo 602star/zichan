@@ -4,6 +4,7 @@ import { CalendarSettings } from '../ui/CalendarSettings.js';
 import { CalendarDatePicker } from '../ui/CalendarDatePicker.js';
 import { CategoryDefaultSettings } from '../ui/CategoryDefaultSettings.js';
 import { DraftSettings } from '../ui/DraftSettings.js';
+import { FixedSettings } from '../ui/FixedSettings.js';
 
 import { readOnboarding, resumeOnboarding } from '../onboarding.js';
 import { navigateTo } from '../screen-target.js';
@@ -848,6 +849,7 @@ export function Settings({ theme, mode, resolvedMode, setTheme, setMode, section
           </div>
 
           <CalendarSettings snap={snap} />
+          <FixedSettings snap={snap} />
           <CategoryDefaultSettings categories={snap.categories} />
           <DraftSettings />
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { D, defaultFixedFilters, fixedLocationPath, newId, type FixedInventoryFilters, type FixedWorkspacePreferences } from '@zichan/core';
+import { D, defaultFixedFilters, fixedDefaultActiveOnly, fixedLocationPath, newId, type FixedInventoryFilters, type FixedWorkspacePreferences } from '@zichan/core';
 import { organizeFixedAssets, restoreFixedAssetArchive, updateFixedWorkspace } from '@zichan/db';
 import type { Snapshot } from '../db/snapshot.js';
 import { useStore } from '../db/store.js';
@@ -25,7 +25,8 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
   const compact = useCompactView();
   const [showFilters, setShowFilters] = useState(false);
   const ledgerId = snap.setting?.id ?? 'unbound';
-  const [filters, setFilters] = useState<FixedInventoryFilters>(() => loadFixedInventoryFilters(ledgerId, initialAttention));
+  const defaultActiveOnly = fixedDefaultActiveOnly(preferences);
+  const [filters, setFilters] = useState<FixedInventoryFilters>(() => loadFixedInventoryFilters(ledgerId, initialAttention, defaultActiveOnly));
   const [selection, setSelection] = useState<string[]>([]);
   const [batch, setBatch] = useState<'location' | 'category' | 'archive' | null>(null);
   const [savingView, setSavingView] = useState(false);
@@ -61,7 +62,13 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
       return cmp !== 0 ? cmp : left.index - right.index;
     })
     .map((entry) => entry.item);
-  const hasFilters = !!filters.query || filters.categoryId !== 'all' || filters.year !== 'all' || filters.locationId !== 'all' || filters.status !== 'all' || filters.attentionOnly;
+  const defaultStatus: FixedInventoryFilters['status'] = defaultActiveOnly && !showArchived ? 'active' : 'all';
+  const resetFilters = (archived = showArchived): FixedInventoryFilters => ({
+    ...defaultFixedFilters(defaultActiveOnly && !archived),
+    display: filters.display,
+    sort: filters.sort,
+  });
+  const hasFilters = !!filters.query || filters.categoryId !== 'all' || filters.year !== 'all' || filters.locationId !== 'all' || filters.status !== defaultStatus || filters.attentionOnly;
   const selected = rows.filter((item) => selection.includes(item.id));
   const roots = items.filter((item) => !item.raw.archivedAt && !(item.isComponent && item.installedHostId));
   const summary = summarizeFixedInventory(rows);
@@ -160,20 +167,20 @@ export function FixedInventory({ items, snap, preferences, onOpen, onNew, onFrom
         options={categoryOptions} onChange={(value) => update({ categoryId: value || 'all' })} /></label>
       <label>购置年份<select className="zc-select" aria-label="购置年份" value={filters.year} onChange={(event) => update({ year: event.target.value })}><option value="all">全部年份</option>{years.map((year) => <option key={year} value={year}>{year} 年</option>)}</select></label>
       <label>存放位置<select className="zc-select" aria-label="存放位置" value={filters.locationId} onChange={(event) => update({ locationId: event.target.value })}><option value="all">全部位置（含下级）</option>{preferences.locations.filter((row) => !row.archived).map((row) => <option key={row.id} value={row.id}>{fixedLocationPath(preferences.locations, row.id)}</option>)}<option value="unset">未设置位置</option></select></label>
-      </div>{compact && hasFilters && <div className="zc-fixed-actions"><button type="button" className="zc-btn" onClick={() => update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort })}>清除筛选</button></div>}</details>
+      </div>{compact && hasFilters && <div className="zc-fixed-actions"><button type="button" className="zc-btn" onClick={() => update(resetFilters())}>清除筛选</button></div>}</details>
     </div>
     <details className="zc-fixed-view-options"><summary>{compact ? `视图、排序与批量（${rows.length} 件）` : '视图、排序与导出'}</summary><div className="zc-fixed-actions">
       {compact && <div role="group" aria-label="物品展示方式" className="zc-fixed-actions">{(['cards', 'list'] as const).map((display) => <button type="button" className="zc-btn" key={display} aria-pressed={filters.display === display} onClick={() => update({ display })}>{display === 'list' ? '清单' : '卡片'}</button>)}</div>}
       <label>排序<select className="zc-select" value={filters.sort} onChange={(event) => update({ sort: event.target.value as FixedInventoryFilters['sort'] })}><option value="newest">购入时间：新到旧</option><option value="oldest">购入时间：旧到新</option><option value="net_desc">净投入：按币种从高到低</option><option value="name">名称</option></select></label>
       <label className="zc-fixed-check"><input type="checkbox" disabled={filters.display !== 'list'} checked={showParts} onChange={(event) => setShowParts(event.target.checked)} />清单中展开已归属配件</label>
-      {compact && <label className="zc-fixed-check"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort }); }} />查看已归档</label>}
+      {compact && <label className="zc-fixed-check"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); update(resetFilters(event.target.checked)); }} />查看已归档</label>}
       {compact && !!rows.length && !showArchived && <label className="zc-fixed-check"><input type="checkbox" aria-label="全选当前物品" checked={selected.length === rows.length} onChange={(event) => setSelection(event.target.checked ? rows.map((item) => item.id) : [])} />全选当前结果</label>}
       <button type="button" className="zc-btn" onClick={() => setSavingView(true)}>保存当前视图</button><button type="button" className="zc-btn" disabled={!exportRows.length} onClick={() => void run(async () => exportCsv())}>导出 CSV</button><button type="button" className="zc-btn" disabled={!exportRows.length} onClick={() => void run(async () => downloadReportPdf('物品清单.pdf', { title: '物品清单', range: `当前${selected.length ? '选中' : '筛选'} ${exportRows.length} 件 · 原币金额，未合并汇总`, table: fixedInventoryTable(exportRows) }))}>导出 PDF</button>
     </div></details>
     {!!preferences.views.length && <div className="zc-fixed-actions" aria-label="常用物品视图">{preferences.views.map((view) => <span key={view.id} className="zc-fixed-saved-view"><button type="button" className="zc-btn" onClick={() => update(view.filters)}>{view.name}</button><button type="button" className="zc-btn" aria-label={`删除视图 ${view.name}`} onClick={() => setRemoveView(view.id)}>删除</button></span>)}</div>}
     {error && <CardAlert tone="danger">{error}</CardAlert>}
     {!compact && (
-      <div className="zc-fixed-toolbar"><div className="zc-fixed-actions"><div role="group" aria-label="物品展示方式" className="zc-fixed-actions">{(['cards', 'list'] as const).map((display) => <button type="button" className="zc-btn" key={display} aria-pressed={filters.display === display} onClick={() => update({ display })}>{display === 'list' ? '清单' : '卡片'}</button>)}</div><span className="zc-caption" role="status">找到 {rows.length} 件{showArchived ? '已归档' : '独立'}物品{selected.length ? ` · 已选 ${selected.length} 件` : ''}</span>{hasFilters && <button type="button" className="zc-btn zc-btn--sm" onClick={() => update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort })}>清除筛选</button>}</div><div className="zc-fixed-actions"><label className="zc-fixed-check"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); update({ ...defaultFixedFilters(), display: filters.display, sort: filters.sort }); }} />查看已归档</label>{!!rows.length && !showArchived && <label className="zc-fixed-check"><input type="checkbox" aria-label="全选当前物品" checked={selected.length === rows.length} onChange={(event) => setSelection(event.target.checked ? rows.map((item) => item.id) : [])} />全选当前结果</label>}</div></div>
+      <div className="zc-fixed-toolbar"><div className="zc-fixed-actions"><div role="group" aria-label="物品展示方式" className="zc-fixed-actions">{(['cards', 'list'] as const).map((display) => <button type="button" className="zc-btn" key={display} aria-pressed={filters.display === display} onClick={() => update({ display })}>{display === 'list' ? '清单' : '卡片'}</button>)}</div><span className="zc-caption" role="status">找到 {rows.length} 件{showArchived ? '已归档' : '独立'}物品{selected.length ? ` · 已选 ${selected.length} 件` : ''}</span>{hasFilters && <button type="button" className="zc-btn zc-btn--sm" onClick={() => update(resetFilters())}>清除筛选</button>}</div><div className="zc-fixed-actions"><label className="zc-fixed-check"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); update(resetFilters(event.target.checked)); }} />查看已归档</label>{!!rows.length && !showArchived && <label className="zc-fixed-check"><input type="checkbox" aria-label="全选当前物品" checked={selected.length === rows.length} onChange={(event) => setSelection(event.target.checked ? rows.map((item) => item.id) : [])} />全选当前结果</label>}</div></div>
     )}
     {!!selected.length && !showArchived && <div className="zc-fixed-actions"><button type="button" className="zc-btn" onClick={() => setBatch('location')}>批量移动位置</button><button type="button" className="zc-btn" onClick={() => setBatch('category')}>批量修改分类</button><button type="button" className="zc-btn" onClick={() => setBatch('archive')}>归档所选档案</button><button type="button" className="zc-btn" onClick={() => setSelection([])}>取消选择</button></div>}
     {!rows.length ? <Card><CardEmpty>没有符合条件的物品，可调整筛选或新增一件。</CardEmpty></Card> : filters.display === 'cards' ? <div className="zc-fixed-photo-grid">{rows.map((item) => {

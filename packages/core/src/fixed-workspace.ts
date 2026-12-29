@@ -18,9 +18,12 @@ export interface FixedWorkspacePreferences {
   locations: FixedStorageLocation[];
   views: FixedSavedView[];
   categoryLocations: Record<string, string>;
+  /** Default to showing only 'active' items on the fixed asset inventory screen; defaults to true when omitted. */
+  defaultActiveOnly?: boolean;
 }
 export interface FixedLocationMove { at: string; from: string; to: string; }
-export const defaultFixedFilters = (): FixedInventoryFilters => ({ query: '', categoryId: 'all', status: 'all', year: 'all', locationId: 'all', attentionOnly: false, sort: 'newest', display: 'cards' });
+export const fixedDefaultActiveOnly = (preferences?: Pick<FixedWorkspacePreferences, 'defaultActiveOnly'>): boolean => preferences?.defaultActiveOnly !== false;
+export const defaultFixedFilters = (activeOnly = false): FixedInventoryFilters => ({ query: '', categoryId: 'all', status: activeOnly ? 'active' : 'all', year: 'all', locationId: 'all', attentionOnly: false, sort: 'newest', display: 'cards' });
 export const emptyFixedWorkspace = (): FixedWorkspacePreferences => ({ version: 1, locations: [], views: [], categoryLocations: {} });
 
 export function fixedLocationPath(locations: readonly FixedStorageLocation[], id?: string): string {
@@ -52,6 +55,7 @@ export function parseFixedWorkspace(json?: string): FixedWorkspacePreferences {
   const value = JSON.parse(json) as FixedWorkspacePreferences;
   if (value.version !== 1 || !Array.isArray(value.locations) || !Array.isArray(value.views)
     || !value.categoryLocations || typeof value.categoryLocations !== 'object') throw new Error('物品目录格式无效');
+  if (value.defaultActiveOnly !== undefined && typeof value.defaultActiveOnly !== 'boolean') throw new Error('物品默认状态筛选设置无效');
   if (value.locations.length > 1000 || value.views.length > 100) throw new Error('物品位置或视图过多');
   const ids = new Set<string>();
   for (const location of value.locations) {
