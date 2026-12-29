@@ -1,11 +1,13 @@
 import {
   D,
+  round,
   endOfMonth,
   isValidDay,
   defaultTransactionAccount,
   Decimal,
   isTransactionActive,
   newId,
+  parseFixedOperatingCost,
   refundAppliedAmount,
   assertTransactionShape,
   transactionReportingEffect,
@@ -13,6 +15,9 @@ import {
   DEFAULT_ENABLED_CATEGORY_IDS,
   systemCategory,
   type Category,
+  type FixedAssetCashflowLink,
+  type FixedAssetConsumable,
+  type FixedAssetEvent,
   type Transaction,
   type TransactionCategory,
   type TransactionSplit,
@@ -454,6 +459,106 @@ async function replaceTransactionChildren<T extends { id: string; version: numbe
   return saved;
 }
 
+interface FixedCashflowSyncPlan {
+  link: FixedAssetCashflowLink;
+  event?: FixedAssetEvent;
+  consumable?: FixedAssetConsumable;
+}
+
+async function planFixedCashflowSync(
+  store: SqlLedgerStore,
+  existing: Transaction | null | undefined,
+  next: Transaction,
+): Promise<FixedCashflowSyncPlan | undefined> {
+  if (!existing) return undefined;
+  const fixedLinks = (await store.fixedAssetCashflowLinks.list({ where: { transactionId: next.id } }))
+    .filter((row) => !row.isDeleted);
+  if (!fixedLinks.length) return undefined;
+
+  if (existing.type !== next.type) {
+    validation('该流水已关联物品资产，请先在物品资产中解除关联后再修改类型', 'type');
+  }
+  if (existing.assetId !== next.assetId) {
+    validation('该流水已关联物品资产，请先在物品资产中解除关联后再修改币种', 'assetId');
+  }
+  if (D(existing.amount).eq(next.amount)) return undefined;
+
+  const link = fixedLinks.length === 1 ? fixedLinks[0] : undefined;
+  const isSingleFullLink = !!link && D(link.sourceAmount).eq(existing.amount);
+  if (!isSingleFullLink || !link) {
+    const totalAllocated = fixedLinks.reduce((sum, row) => sum.plus(row.sourceAmount), D(0));
+    if (D(next.amount).lt(totalAllocated)) {
+      validation(`该流水已向物品资产分配 ${totalAllocated.toString()}，修改后的金额不能低于已分配合计，请先在物品资产中调整关联金额`, 'amount');
+    }
+    return undefined;
+  }
+
+  const nextSourceAmount = D(next.amount);
+  let nextAmountBase: Decimal;
+  let nextFxRateSnapshot: string;
+  if (link.sourceAssetId === link.baseAssetId) {
+    nextAmountBase = nextSourceAmount;
+    nextFxRateSnapshot = '1';
+  } else {
+    const baseAsset = await store.assets.get(link.baseAssetId);
+    const decimals = baseAsset?.decimals ?? 2;
+    const oldRate = D(link.fxRateSnapshot ?? D(link.amountBase).div(link.sourceAmount));
+    const exactBase = nextSourceAmount.times(oldRate);
+    nextAmountBase = D(round(exactBase, decimals));
+    if (!nextAmountBase.gt(0)) {
+      validation('修改后的流水金额换算为物品记账币种后必须大于 0', 'amount');
+    }
+    nextFxRateSnapshot = exactBase.eq(nextAmountBase)
+      ? oldRate.toString()
+      : nextAmountBase.div(nextSourceAmount).toString();
+  }
+
+  const nextAmountBaseText = nextAmountBase.toString();
+  const nextExpression = link.sourceAssetId === link.baseAssetId ? next.amountExpression : undefined;
+  const nextLink: FixedAssetCashflowLink = {
+    ...link,
+    sourceAmount: nextSourceAmount.toString(),
+    amountBase: nextAmountBaseText,
+    fxRateSnapshot: nextFxRateSnapshot,
+  };
+
+  if (link.sourceType === 'event') {
+    const event = await store.fixedAssetEvents.get(link.sourceId);
+    if (!event || event.isDeleted) return { link: nextLink };
+    let operatingCostJson = event.operatingCostJson;
+    if (event.type === 'operating_cost') {
+      const parsed = parseFixedOperatingCost(event.operatingCostJson);
+      if (parsed) {
+        operatingCostJson = JSON.stringify({
+          ...parsed,
+          billedAmount: nextAmountBaseText,
+          costKnown: true,
+        });
+      }
+    }
+    return {
+      link: nextLink,
+      event: {
+        ...event,
+        amountBase: nextAmountBaseText,
+        amountExpression: nextExpression,
+        operatingCostJson,
+      },
+    };
+  }
+
+  const consumable = await store.fixedAssetConsumables.get(link.sourceId);
+  if (!consumable || consumable.isDeleted) return { link: nextLink };
+  return {
+    link: nextLink,
+    consumable: {
+      ...consumable,
+      amountBase: nextAmountBaseText,
+      amountExpression: nextExpression,
+    },
+  };
+}
+
 /** Save a transaction, its exact split set, and immutable refund allocation as one command. */
 export async function saveTransactionAggregate(
   store: SqlLedgerStore,
@@ -594,6 +699,8 @@ export async function saveTransactionAggregate(
       if (!allocationTotal.eq(next.refundAppliedAmount!)) validation('退款分配合计与退款冲减金额不一致');
     }
 
+    const fixedCashflowSync = await planFixedCashflowSync(store, existing, next);
+
     await store.assertTransactionAggregate({
       transaction: next,
       splits: nextSplits,
@@ -613,6 +720,11 @@ export async function saveTransactionAggregate(
         (row) => aggregateStore.refundAllocations.put(row),
         (id, version) => aggregateStore.refundAllocations.remove(id, version),
       );
+      if (fixedCashflowSync) {
+        if (fixedCashflowSync.event) await aggregateStore.fixedAssetEvents.put(fixedCashflowSync.event);
+        if (fixedCashflowSync.consumable) await aggregateStore.fixedAssetConsumables.put(fixedCashflowSync.consumable);
+        await aggregateStore.fixedAssetCashflowLinks.put(fixedCashflowSync.link);
+      }
       return { transaction: savedTransaction, splits: savedSplits, refundAllocations: savedAllocations };
     });
   });

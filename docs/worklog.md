@@ -2,6 +2,17 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2026-12-29 — 编辑记账流水金额时自动联动更新一对一全额关联的物品资产金额
+
+- **背景**：物品资产的卖出、购买、维修、耗材和使用费用等记录将金额独立保存在 `fixed_asset_event` / `fixed_asset_consumable` 的 `amountBase` 及 `fixed_asset_cashflow_link` 中；此前在记账页修改关联流水金额（如将物品卖出收款从 `180` 改为 `100`）时，`saveTransactionAggregate` 未联动更新或校验物品资金关联，导致物品资产仍显示旧金额并触发一致性体检报「物品资金关联合计超过来源流水金额」。
+- **改动**：
+  - `packages/db/src/services/transaction.ts`：在 `saveTransactionAggregate` 中新增 `planFixedCashflowSync`，与流水写入在同一事务与审计批次中执行：
+    - 当流水仅关联 1 条物品事件/耗材且原先为全额关联时，修改流水金额自动同步更新 `fixed_asset_cashflow_link` 的 `sourceAmount` / `amountBase` / `fxRateSnapshot` 以及对应 `fixed_asset_event`（含 `operating_cost` 的 `operatingCostJson.billedAmount`）或 `fixed_asset_consumable` 的 `amountBase` 与金额表达式；跨币种场景按冻结汇率换算并按物品记账币种精度舍入；撤销流水修改时也会自动还原。
+    - 当流水存在部分分配或拆给多个物品资产时，不覆盖各物品金额；若修改后金额低于已分配合计则拦截保存并提示先调整物品资金关联。
+    - 禁止在仍关联物品资产时直接修改流水类型或币种。
+  - `packages/db/test/fixed-cashflow-sync.test.ts`：新增单元测试覆盖一对一全额卖出/耗材/使用费用同步与撤销、跨币种按冻结汇率换算、部分与多物品分配保护、类型/币种修改拦截及 `checkConsistency` 一致性校验。
+- **验证**：`npm run typecheck`、`npm run build` 及 `npm test -w @zichan/db`（31 个测试文件、259 项测试）全部通过。
+
 ## 2026-12-21 — 修复安卓软键盘弹起时误判横屏导致底栏未隐藏及底部露底色块
 
 - **背景**：在安卓浏览器（带底部地址栏与五排输入法）打开全屏记账弹窗并聚焦商家输入框时，可视高度会被压到小于屏幕宽度（如 `390×350`），`mobile-viewport.ts` 原先用 `window.innerWidth > window.innerHeight` 判断横竖屏，导致把软键盘弹起误判为旋转横屏并把 `baselineHeight` 重置为当前高度，`data-keyboard-open="true"` 未生效，底栏「再记一笔 / 保存」未能隐藏，下方也露出 `body` 的米色底（`--bg`）。
