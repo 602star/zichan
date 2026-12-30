@@ -139,12 +139,16 @@ test('event tasks buy and scrap a tracked battery, change idle status, and archi
   await page.getByRole('button', { name: '返回物品', exact: true }).click();
   await page.getByRole('checkbox', { name: '选择 巡检无人机', exact: true }).check(); await page.getByRole('button', { name: '归档所选档案', exact: true }).click();
   await page.getByRole('dialog', { name: '归档所选档案', exact: true }).getByRole('button', { name: '归档档案', exact: true }).click();
+  await expect(page.locator('[data-fixed-item]')).toHaveCount(0);
+  await page.getByRole('combobox', { name: '物品状态筛选', exact: true }).selectOption('all');
   await expect(page.locator('[data-fixed-item]')).toHaveCount(1);
   await expect(page.locator('[data-fixed-item]')).toContainText('飞行电池');
   await page.getByRole('checkbox', { name: '查看已归档', exact: true }).check();
   await expect(page.locator('[data-fixed-item]')).toHaveCount(1); await expect(page.locator('.zc-fixed-card-status')).toHaveText('已归档 · 使用中');
   await page.getByRole('button', { name: '恢复档案', exact: true }).click(); await expect(page.locator('[data-fixed-item]')).toHaveCount(0);
   await page.getByRole('checkbox', { name: '查看已归档', exact: true }).uncheck();
+  await expect(page.locator('[data-fixed-item]')).toHaveCount(1);
+  await page.getByRole('combobox', { name: '物品状态筛选', exact: true }).selectOption('all');
   await expect(page.locator('[data-fixed-item]')).toHaveCount(2);
   await expect(page.locator('[data-fixed-item]').filter({ has: page.getByRole('button', { name: '巡检无人机', exact: true }) })).toContainText('2,799.00');
   await go(page, 'transactions', 'records'); await expect(page.locator('.zc-transaction-row')).toHaveCount(0);
