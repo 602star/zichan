@@ -387,7 +387,11 @@
     padding: calc(4px + env(safe-area-inset-top)) var(--sp-4) 4px;
   }
   html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal, .zc-quick-expense-dialog, .zc-calendar-editor, .zc-cost-opening) > .zc-dialog-foot {
-    display: none !important;
+    padding: 6px var(--sp-4);
+  }
+  html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal, .zc-quick-expense-dialog, .zc-calendar-editor, .zc-cost-opening) > .zc-dialog-foot .zc-btn {
+    min-height: 40px;
+    padding-block: 6px;
   }
   html[data-keyboard-open="true"] :is(.zc-entity-modal, .zc-conversion-modal, .zc-quick-expense-dialog, .zc-calendar-editor, .zc-cost-opening) > .zc-dialog-body {
     padding-bottom: var(--sp-4);

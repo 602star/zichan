@@ -299,7 +299,7 @@ export function Filters(props: { snap: Snapshot; filters: TransactionFilters; se
       )}
       <input aria-label="最低金额" className="zc-input" value={filters.amountMin ?? ''} placeholder="最低金额" onChange={(e) => setFilters((f) => ({ ...f, amountMin: e.target.value }))} />
       <input aria-label="最高金额" className="zc-input" value={filters.amountMax ?? ''} placeholder="最高金额" onChange={(e) => setFilters((f) => ({ ...f, amountMax: e.target.value }))} />
-      <input aria-label="流水搜索" className="zc-input" value={filters.search} placeholder="搜索描述、交易对象、备注、标签、地点" onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} style={{ gridColumn: 'span 2' }} />
+      <input aria-label="流水搜索" className="zc-input" value={filters.search} placeholder="搜索描述、交易对象、金额、备注、标签、地点" onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} style={{ gridColumn: 'span 2' }} />
     </div>
   );
 }

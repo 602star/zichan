@@ -1547,7 +1547,7 @@ export function Transactions({ entryOnly = false, accountsOnly = false, initialA
                 <input
                   aria-label="快速搜索流水"
                   className="zc-input"
-                  placeholder="搜索描述、交易对象、备注或标签"
+                  placeholder="搜索描述、交易对象、金额、备注或标签"
                   value={viewFilters.search}
                   onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
                 />

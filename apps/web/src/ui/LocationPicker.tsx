@@ -17,8 +17,14 @@ export function LocationPicker({ id, options, locationId, name, onChange, device
   const value = selected?.name ?? selected?.label ?? name;
   const query = locationId ? '' : name.trim().toLocaleLowerCase();
   const matches = options.filter((option) => option.label.toLocaleLowerCase().includes(query));
-  const choose = (id: string, name: string) => { onChange(id, name); setOpen(false); };
-  const dismiss = usePickerDismiss(open, () => setOpen(false));
+  const choose = (nextId: string, nextName: string) => {
+    onChange(nextId, nextName);
+    setOpen(false);
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+      document.getElementById(id)?.blur();
+    }
+  };
+  const dismiss = usePickerDismiss(open, () => setOpen(false), id);
   return <div
     ref={dismiss.rootRef}
     className="zc-location-picker"
@@ -29,7 +35,7 @@ export function LocationPicker({ id, options, locationId, name, onChange, device
     <div className="zc-location-input-row">
       <input id={id} className="zc-input" role="combobox" aria-expanded={open} aria-controls={`${id}-suggestions`} aria-autocomplete="list"
         autoComplete="off" placeholder="搜索或输入地点" value={value}
-        onFocus={() => setOpen(true)} onChange={(event) => { onChange('', event.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={(event) => { onChange('', event.target.value); setOpen(true); }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); }

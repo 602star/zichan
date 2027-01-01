@@ -374,6 +374,17 @@ export function transactionConditionSql(
   return `EXISTS (SELECT 1 FROM (${set}) v WHERE ${comparable} >= ? AND ${comparable} <= ?)`;
 }
 
+function parseSearchAmountCandidate(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[,，\s]/g, '').replace(/^[¥￥$€£+-]+/, '');
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return null;
+  try {
+    const key = decimalComparisonKey(cleaned);
+    return key.sign > 0 ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
+
 export function transactionBrowseFilter(input: TransactionBrowseInput, includeCursor: boolean): SqlFilter {
   const clauses = ['t.is_deleted = 0'];
   const params: SqlParam[] = [];
@@ -431,20 +442,33 @@ export function transactionBrowseFilter(input: TransactionBrowseInput, includeCu
   const search = input.search?.trim().toLowerCase();
   if (search) {
     const like = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
-    clauses.push(`(
-      LOWER(COALESCE(t.description, '')) LIKE ? ESCAPE '\\'
-      OR LOWER(COALESCE(t.merchant, '')) LIKE ? ESCAPE '\\'
-      OR LOWER(COALESCE(t.note, '')) LIKE ? ESCAPE '\\'
-      OR EXISTS (SELECT 1 FROM payees p WHERE p.id = t.payee_id AND p.is_deleted = 0 AND LOWER(p.name) LIKE ? ESCAPE '\\')
-      OR EXISTS (SELECT 1 FROM transaction_locations l WHERE l.id = t.location_id AND l.is_deleted = 0
-        AND (LOWER(l.name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(l.address, '')) LIKE ? ESCAPE '\\'))
-      OR EXISTS (
+    const amountCandidate = parseSearchAmountCandidate(search);
+    const amountLike = amountCandidate
+      ? `%${amountCandidate.replace(/[\\%_]/g, '\\$&')}%`
+      : like;
+    const searchClauses = [
+      `LOWER(COALESCE(t.description, '')) LIKE ? ESCAPE '\\'`,
+      `LOWER(COALESCE(t.merchant, '')) LIKE ? ESCAPE '\\'`,
+      `LOWER(COALESCE(t.note, '')) LIKE ? ESCAPE '\\'`,
+      `COALESCE(t.amount, '') LIKE ? ESCAPE '\\'`,
+      `COALESCE(t.transfer_amount, '') LIKE ? ESCAPE '\\'`,
+      `COALESCE(t.gross_amount, '') LIKE ? ESCAPE '\\'`,
+      `EXISTS (SELECT 1 FROM payees p WHERE p.id = t.payee_id AND p.is_deleted = 0 AND LOWER(p.name) LIKE ? ESCAPE '\\')`,
+      `EXISTS (SELECT 1 FROM transaction_locations l WHERE l.id = t.location_id AND l.is_deleted = 0
+        AND (LOWER(l.name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(l.address, '')) LIKE ? ESCAPE '\\'))`,
+      `EXISTS (
         SELECT 1 FROM json_each(COALESCE(t.tag_ids, '[]')) j
         JOIN transaction_tags tag ON tag.id = j.value AND tag.is_deleted = 0
         WHERE LOWER(COALESCE(tag.group_name || ' ', '') || tag.name) LIKE ? ESCAPE '\\'
-      )
-    )`);
-    params.push(like, like, like, like, like, like, like);
+      )`,
+    ];
+    params.push(like, like, like, amountLike, amountLike, amountLike, like, like, like, like);
+    if (amountCandidate) {
+      searchClauses.push(exactPositiveDecimalPredicate('t.amount', '=', amountCandidate, params));
+      searchClauses.push(`(t.transfer_amount IS NOT NULL AND ${exactPositiveDecimalPredicate('t.transfer_amount', '=', amountCandidate, params)})`);
+      searchClauses.push(`(t.gross_amount IS NOT NULL AND ${exactPositiveDecimalPredicate('t.gross_amount', '=', amountCandidate, params)})`);
+    }
+    clauses.push(`(${searchClauses.join(' OR ')})`);
   }
   const groups = input.advanced?.groups
     .map((group) => group.conditions.filter((condition) => condition.field && condition.op))

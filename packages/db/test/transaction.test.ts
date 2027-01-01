@@ -343,6 +343,27 @@ describe('transactions persistence', () => {
     });
     expect(new Set([...categoryPage.transactions, ...categoryNext.transactions].map((row) => row.id)))
       .toEqual(new Set(['tx-coffee', 'tx-split']));
+
+    const exactAmountPage = await store.transactionBrowsePage({
+      from: '2026-03-01',
+      to: '2026-03-31',
+      search: '900.00',
+    });
+    expect(exactAmountPage.transactions.map((row) => row.id)).toEqual(['tx-housing']);
+
+    const currencyPrefixedAmountPage = await store.transactionBrowsePage({
+      from: '2026-03-01',
+      to: '2026-03-31',
+      search: '¥18.5',
+    });
+    expect(currencyPrefixedAmountPage.transactions.map((row) => row.id)).toEqual(['tx-coffee']);
+
+    const partialAmountPage = await store.transactionBrowsePage({
+      from: '2026-03-01',
+      to: '2026-03-31',
+      search: '18.5',
+    });
+    expect(partialAmountPage.transactions.map((row) => row.id)).toEqual(['tx-coffee']);
     expect(categoryNext.transactionSplits).toHaveLength(2);
     await store.close();
   });

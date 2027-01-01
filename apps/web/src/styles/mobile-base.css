@@ -159,7 +159,7 @@
   .zc-transaction-table .zc-record-more:hover { color: var(--accent); background: var(--accent-soft); }
   .zc-transaction-table .zc-record-refund { display: none; }
   .zc-action-sheet-backdrop { align-items: flex-end; padding: max(12px, env(safe-area-inset-top)) 0 0; }
-  .zc-action-sheet { width: 100%; max-height: calc(100dvh - max(12px, env(safe-area-inset-top))); border-bottom: 0; border-radius: var(--r-md) var(--r-md) 0 0; padding: 16px 20px max(16px, env(safe-area-inset-bottom)); }
+  .zc-action-sheet { width: 100%; max-height: calc(var(--zc-vvh, 100dvh) - max(12px, env(safe-area-inset-top))); border-bottom: 0; border-radius: var(--r-md) var(--r-md) 0 0; padding: 16px 20px max(16px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 767px) and (pointer: coarse) {
   .zc-transaction-row { -webkit-touch-callout: none; user-select: none; }

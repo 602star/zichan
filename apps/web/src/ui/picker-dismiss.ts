@@ -19,6 +19,7 @@ export function shouldClosePickerOnBlur(
 export function usePickerDismiss(
   open: boolean,
   onClose: () => void,
+  triggerId?: string,
 ): {
   rootRef: RefObject<HTMLDivElement>;
   onPointerDownCapture: () => void;
@@ -45,7 +46,7 @@ export function usePickerDismiss(
     resetTimer.current = window.setTimeout(() => {
       interactingInside.current = false;
       resetTimer.current = null;
-    }, 300);
+    }, 600);
   };
 
   useEffect(() => clearResetTimer, []);
@@ -56,9 +57,14 @@ export function usePickerDismiss(
       clearResetTimer();
       return;
     }
+    const isAssociatedLabel = (target: Node | null): boolean => {
+      if (!triggerId || !(target instanceof Element)) return false;
+      const label = target.closest('label[for]');
+      return label?.getAttribute('for') === triggerId;
+    };
     const onOutsideInteraction = (event: Event) => {
       const target = event.target as Node | null;
-      if (target && rootRef.current?.contains(target)) return;
+      if (target && (rootRef.current?.contains(target) || isAssociatedLabel(target))) return;
       interactingInside.current = false;
       clearResetTimer();
       onCloseRef.current();
@@ -69,7 +75,7 @@ export function usePickerDismiss(
       document.removeEventListener('pointerdown', onOutsideInteraction, true);
       document.removeEventListener('touchstart', onOutsideInteraction, true);
     };
-  }, [open]);
+  }, [open, triggerId]);
 
   return {
     rootRef,
@@ -83,11 +89,9 @@ export function usePickerDismiss(
       }
     },
     onSuggestionsMouseDown: (event: MouseEvent<HTMLElement>) => {
-      // On touch devices, allow the input to blur so tapping browse/filter controls
-      // dismisses the soft keyboard while `interactingInside` keeps the panel open.
-      if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
-      // Prevent desktop Safari from blurring the combobox input before click
-      // when clicking buttons inside the suggestions panel.
+      // Prevent blurring the combobox input before click fires when tapping or
+      // clicking buttons inside the suggestions panel; otherwise soft-keyboard
+      // dismissal can shift layout and swallow the first tap's click.
       event.preventDefault();
     },
   };

@@ -18,14 +18,19 @@ describe('Safari-safe picker blur dismiss', () => {
     expect(shouldClosePickerOnBlur(false, false, false)).toBe(true);
   });
 
-  it('wires both PayeePicker and LocationPicker through usePickerDismiss', () => {
+  it('wires PayeePicker, TagPicker, and LocationPicker with click reopen and dismiss protection', () => {
     const payeeSource = readFileSync(new URL('../src/ui/PayeePicker.tsx', import.meta.url), 'utf8');
+    const tagSource = readFileSync(new URL('../src/ui/TagPicker.tsx', import.meta.url), 'utf8');
     const locationSource = readFileSync(new URL('../src/ui/LocationPicker.tsx', import.meta.url), 'utf8');
-    for (const source of [payeeSource, locationSource]) {
+    for (const source of [payeeSource, tagSource, locationSource]) {
       expect(source).toContain('usePickerDismiss(');
       expect(source).toContain('onPointerDownCapture={dismiss.onPointerDownCapture}');
       expect(source).toContain('onTouchStartCapture={dismiss.onTouchStartCapture}');
-      expect(source).toContain('onMouseDown={dismiss.onSuggestionsMouseDown}');
+      expect(source).toContain('onClick={() => setOpen(true)}');
     }
+    expect(payeeSource).toContain('onMouseDown={dismiss.onSuggestionsMouseDown}');
+    expect(locationSource).toContain('onMouseDown={dismiss.onSuggestionsMouseDown}');
+    expect(payeeSource).toContain('<ActionSheet');
+    expect(tagSource).toContain('<ActionSheet');
   });
 });

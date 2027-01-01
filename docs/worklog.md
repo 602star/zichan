@@ -2,6 +2,17 @@
 
 记录项目的重要改动、原因与验证方式，按时间倒序排列。旧条目反映当时状态；现行行为以对应主题文档和代码为准。历史条目提到的已删除文件仍可从 Git 历史查看。
 
+## 2027-01-01 — 移动端商家/标签改为弹窗面板、保留键盘态保存底栏并支持流水按金额搜索
+
+- **背景**：移动端记账时点击商家输入框会直接弹出输入法，且因 `onSuggestionsMouseDown` 在触屏上放行失焦，第一次点选商家仅收起输入法、第二次才能选中；`PayeePicker`/`LocationPicker` 缺少 `onClick` 导致偶发点击面板出不来；选完标签后若输入框未失焦，软键盘规则将 `.zc-dialog-foot` 隐藏导致确认按钮消失；流水快速搜索未匹配金额字段。
+- **改动**：
+  - `apps/web/src/ui/PayeePicker.tsx` 与 `apps/web/src/ui/TagPicker.tsx`：移动端（`useCompactView()`）改为触发按钮 + `ActionSheet` 弹窗选择面板，打开时不自动聚焦搜索框，点选常用商家/场景或勾选标签不弹输入法；面板内提供按需搜索与新建入口。桌面端保留行内 combobox 并补齐 `onClick` 重开及触屏选完主动 `blur()`。
+  - `apps/web/src/ui/picker-dismiss.ts` 与 `apps/web/src/ui/LocationPicker.tsx`：点击建议项不再在触屏上跳过 `preventDefault()`，放行关联 `<label htmlFor>` 防止误关，延长内部交互保护窗口至 `600ms`，并给 `LocationPicker` 补齐 `onClick` 与触屏选完 `blur()`。
+  - `apps/web/src/styles/screens.css` 与 `apps/web/src/styles/mobile-base.css`：将 `html[data-keyboard-open="true"]` 下的 `.zc-dialog-foot` 从 `display: none !important` 改为紧凑内边距，保持保存按钮始终可见可点；移动端 `ActionSheet` 最大高度对齐 `--zc-vvh`。
+  - `packages/db/src/repository/query-filters.ts`、`apps/web/src/screens/Transactions.tsx` 与 `apps/web/src/screens/transactions/AdvancedQueryBuilder.tsx`：流水 `search` 增加 `amount` / `transfer_amount` / `gross_amount` 模糊匹配与合法正数精确 `Decimal` 等值匹配（支持 `900.00`、`¥18.5` 等），并更新搜索框提示文案。
+  - `packages/db/test/transaction.test.ts` 与 `apps/web/test/picker-dismiss.test.ts`：补充金额搜索与选择器交互契约测试。
+- **验证**：`npm run build -w @zichan/db`、`npm run typecheck`、`npm test -w @zichan/db -- test/transaction.test.ts` 及 `npm test -w @zichan/web -- test/picker-dismiss.test.ts test/mobile-viewport.test.ts` 全部通过。
+
 ## 2026-12-29 — 物品资产清单默认仅显示使用中并在设置页提供开关
 
 - **背景**：物品资产清单原先默认展示全部状态（含闲置与已处置物品），日常查看当前在用物品时容易被历史已售出或清退记录干扰。
