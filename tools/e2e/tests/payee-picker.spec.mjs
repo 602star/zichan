@@ -65,20 +65,24 @@ test('scene browsing stays usable on a phone and custom counterpart text saves d
   await register(page);
   const entry = page.getByRole('dialog');
   await entry.getByRole('button', { name: '字段模式：完整', exact: true }).click();
-  const input = entry.getByRole('combobox', { name: '商家 / 平台', exact: true });
-  await input.click();
-  await entry.getByRole('button', { name: '按场景浏览', exact: true }).click();
+  await entry.getByLabel('商家 / 平台', { exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: '选择交易对象', exact: true });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: '按场景浏览', exact: true }).click();
   for (const name of ['外卖与餐饮', '商超与生鲜', '电商购物', '打车与用车', '旅行与住宿', '电影与演出', '会员与数字服务', '通信缴费', '快递物流']) {
-    await expect(entry.getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(sheet.getByRole('button', { name, exact: true })).toBeVisible();
   }
-  expect(await entry.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await sheet.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/payee-picker-mobile.png' });
-  await input.fill('楼下便利店');
+  await sheet.getByRole('searchbox', { name: '选择交易对象', exact: true }).fill('楼下便利店');
+  await sheet.getByRole('button', { name: '使用', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(entry.getByLabel('商家 / 平台', { exact: true })).toContainText('楼下便利店');
   await entry.getByLabel(/^金额/).fill('12');
   await entry.getByLabel('描述', { exact: true }).fill('自定义交易对象');
   await entry.getByRole('button', { name: '保存', exact: true }).last().click();
   await expect(entry).toBeHidden();
   await page.locator('.zc-transaction-row').filter({ hasText: '自定义交易对象' }).getByRole('button', { name: '打开 自定义交易对象 的流水操作', exact: true }).click();
   await page.getByRole('button', { name: '编辑流水', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('combobox', { name: '商家 / 平台', exact: true })).toHaveValue('楼下便利店');
+  await expect(page.getByRole('dialog').getByLabel('商家 / 平台', { exact: true })).toContainText('楼下便利店');
 });

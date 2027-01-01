@@ -20,15 +20,17 @@ for (const device of [
       const form = page.getByRole('dialog', { name: '新增 · 游戏赛季', exact: true });
       await form.getByLabel('赛季名称').fill('日历赛季');
       if (!device.hasTouch) {
+        const now = new Date();
+        const sampleStartDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-20`;
         const date = form.getByLabel('开始日期', { exact: true });
-        await fillDateTime(date, '2026-11-20');
+        await fillDateTime(date, sampleStartDate);
         await date.click();
         await expect(page.getByRole('dialog', { name: '开始日期', exact: true })).toBeHidden();
         await pressDateTime(date, 'Alt+ArrowDown');
         await expect(page.getByRole('dialog', { name: '开始日期', exact: true })).toBeVisible();
         await page.keyboard.press('Escape');
         await expectDateTimeFocused(date);
-        await expectDateTimeValue(date, '2026-11-20');
+        await expectDateTimeValue(date, sampleStartDate);
       }
       await form.getByRole('button', { name: /^(?:选择)?开始日期$/ }).click();
       let calendar = page.getByRole('dialog', { name: '开始日期', exact: true });

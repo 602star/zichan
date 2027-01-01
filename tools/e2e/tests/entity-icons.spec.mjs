@@ -53,9 +53,16 @@ for (const width of [390, 1280]) test(`payee uploads survive reload and reset at
   const entry = page.getByRole('dialog', { name: '新增 · 日常收支', exact: true });
   if (width === 390) {
     await entry.getByRole('button', { name: '字段模式：完整', exact: true }).click();
+    await entry.getByLabel('商家 / 平台', { exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: '选择交易对象', exact: true });
+    await sheet.getByRole('searchbox', { name: '选择交易对象', exact: true }).fill('我的图标商店');
+    await expect(sheet.getByRole('button', { name: '我的图标商店', exact: true }).locator('img')).toHaveAttribute('src', source);
+    await sheet.getByRole('button', { name: '我的图标商店', exact: true }).click();
+    await expect(sheet).toBeHidden();
+  } else {
+    await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).fill('我的图标商店');
+    await expect(entry.getByRole('button', { name: '我的图标商店', exact: true }).locator('img')).toHaveAttribute('src', source);
   }
-  await entry.getByRole('combobox', { name: '商家 / 平台', exact: true }).fill('我的图标商店');
-  await expect(entry.getByRole('button', { name: '我的图标商店', exact: true }).locator('img')).toHaveAttribute('src', source);
   await entry.getByRole('button', { name: /^(取消|关闭)$/ }).first().click();
   await page.getByRole('button', { name: /保留草稿/ }).click();
   await openLedgerSection(page, 'manage', 'labels');
